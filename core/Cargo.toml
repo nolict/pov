@@ -1,0 +1,16 @@
+[package]
+name = "pov-core"
+version = "0.1.0"
+edition = "2021"
+publish = false
+
+[lib]
+name = "pov_core"
+crate-type = ["cdylib", "rlib"]
+
+[target.'cfg(target_os = "android")'.dependencies]
+jni = "0.21"
+
+[profile.release]
+strip = true
+lto = true

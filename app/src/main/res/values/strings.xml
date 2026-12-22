@@ -1,0 +1,8 @@
+<resources>
+    <string name="app_name">Pov Browser</string>
+    <string name="back">Kembali</string>
+    <string name="forward">Maju</string>
+    <string name="reload">Muat ulang</string>
+    <string name="stop">Berhenti</string>
+    <string name="address_hint">Cari atau ketik URL</string>
+</resources>
