@@ -44,7 +44,11 @@ case "${1:-}" in
     ./gradlew :app:assembleDebug --console=plain
     mkdir -p dist
     cp app/build/outputs/apk/debug/app-debug.apk dist/pov-browser-debug.apk
-    unzip -l dist/pov-browser-debug.apk | grep -q 'lib/arm64-v8a/libpov_core.so'
+    check="$(unzip -l dist/pov-browser-debug.apk)"
+    case "$check" in
+      *lib/arm64-v8a/libpov_core.so*) ;;
+      *) echo "libpov_core.so tidak ada di APK" >&2; exit 1 ;;
+    esac
     echo "APK: /home/agent/pov/dist/pov-browser-debug.apk"
     ;;
   *)

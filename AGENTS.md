@@ -13,7 +13,8 @@ Repository map:
 | `app/` | Modul Android (`BrowserScreen.kt`, `MainActivity.kt`, `core/PovCore.kt`) |
 | `core/` | Crate Rust `pov-core`: `omnibox.rs`, `jni_bridge.rs` |
 | `tools/sbx.sh` | Satu-satunya jalan build/test: salin repo + eksekusi di sandbox `vps/abib` |
-| `.agents/` | Semua dokumentasi: `plan.md`, `architecture.md`, `adr/` |
+| `.github/workflows/release.yml` | Release manual (bump version -> tag, build APK, GitHub Release) |
+| `.agents/` | Semua dokumentasi: `plan.md`, `architecture.md`, `adr/`, `release.md` |
 
 ## Commands
 Semua perintah dijalankan dari root repo di mesin lokal, tetapi eksekusi nyata terjadi di sandbox `vps/abib`.
@@ -24,6 +25,7 @@ Semua perintah dijalankan dari root repo di mesin lokal, tetapi eksekusi nyata t
 | test (cargo test + clippy + fmt) | `bash tools/sbx.sh test` |
 | build APK debug | `bash tools/sbx.sh build` |
 | ambil APK ke `dist/` | `bash tools/sbx.sh pull` |
+| release | GitHub Actions -> Release (lihat `.agents/release.md`) |
 
 APK di sandbox: `/home/agent/pov/dist/pov-browser-debug.apk`.
 
@@ -63,3 +65,4 @@ Wajib bahasa Inggris, satu baris, Conventional Commits.
 - Baca `.agents/plan.md` untuk lingkup dan asumsi.
 - Baca `.agents/architecture.md` sebelum mengubah batas modul atau WebView.
 - Keputusan engine/Rust core: `.agents/adr/0001-android-webview-rust-core.md`.
+- Release: `.agents/release.md`.
