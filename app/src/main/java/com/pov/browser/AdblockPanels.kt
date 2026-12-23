@@ -394,7 +394,7 @@ fun AdblockPanel(controller: BrowserController, onClose: () -> Unit) {
 }
 
 @Composable
-private fun SwitchCard(
+fun SwitchCard(
     title: String,
     description: String,
     checked: Boolean,

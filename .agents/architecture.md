@@ -8,7 +8,8 @@ flowchart LR
   UI[Compose UI<br/>BrowserScreen + Panels] -->|navigate / goBack / tab| CTL[BrowserController]
   CTL -->|loadUrl| WV[WebView per tab<br/>Chromium]
   CTL -->|simpan/muat| STORE[BrowserStore<br/>SharedPreferences]
-  CTL -->|enqueue/query| DM[DownloadManager]
+  CTL -->|add/pause/resume| DL[Downloads<br/>antrean + DownloadTask]
+  CTL -->|daftar unduhan lama| DM[DownloadManager]
   UI -->|resolveAddress| JNI[PovCore.kt<br/>System.loadLibrary]
   JNI --> CORE[Rust pov-core<br/>omnibox]
   WV -->|callback URL, judul, progress, error, download| CTL
@@ -21,11 +22,13 @@ flowchart LR
 | `app/src/main/java/com/pov/browser/Theme.kt` | Tema Material 3: palet Oceanic (dark) + Lighter (light) dari material-theme.com, typography kustom |
 | `app/src/main/java/com/pov/browser/BrowserScreen.kt` | Chrome UI: bottom bar overlay gaya Ardia (address pill mentok kiri + load wash, tombol tab baru, tab counter di kanan, digeser via `graphicsLayer` mengikuti IME tanpa me-resize WebView), tombol tiga titik membuka menu overlay in-window ikon+label+divider (Tab baru/Unduhan/Riwayat/Bookmark/Terjemahkan/Mode desktop) plus baris shortcut ikon tanpa teks di bawah menu (tab sebelumnya, tab berikutnya, refresh/stop, bookmark), auto-select semua teks saat address field fokus, host WebView, overlay beranda, banner prompt terjemahan di atas bottom bar, bar notifikasi terjemahan di atas halaman (Lihat asli + gear), panel overlay, pemilih bahasa, back handler. |
 | `app/src/main/java/com/pov/browser/HomePage.kt` | Beranda internal (`pov://home`): kolom pencarian/URL + grid "Sering dikunjungi" dari riwayat (urut jumlah kunjungan) |
-| `app/src/main/java/com/pov/browser/BrowserController.kt` | State tab (termasuk `desktopMode`), WebView per tab, navigasi, home page internal (`HOME_PAGE = "pov://home"`), download (`DownloadManager`), riwayat + hitungan kunjungan, bookmark, halaman error, sesi/bridge terjemahan in-page, pengaturan UA dan viewport mode desktop |
+| `app/src/main/java/com/pov/browser/BrowserController.kt` | State tab (termasuk `desktopMode`), WebView per tab, navigasi, home page internal (`HOME_PAGE = "pov://home"`), penawaran unduhan, riwayat + hitungan kunjungan, bookmark, halaman error, sesi/bridge terjemahan in-page, pengaturan UA dan viewport mode desktop |
 | `app/src/main/java/com/pov/browser/BrowserStore.kt` | Persistensi tab aktif (termasuk flag mode desktop), riwayat (termasuk jumlah kunjungan), bookmark, bahasa target terjemahan di `SharedPreferences` (JSON via `org.json`) + migrasi tab home DuckDuckGo lama ke beranda internal |
-| `app/src/main/java/com/pov/browser/Panels.kt` | Panel Tab (deck stack ala Ardia: kartu preview tertumpuk horizontal dengan geometri proporsional layar, header favicon/judul/tutup di atas kartu, geser horizontal + snap, geser atas tutup tab, geser bawah pin/unpin tab, menu tutup semua tab, thumbnail WebView, bar bawah pill jumlah tab + kolom cari tab + tombol tab baru), Unduhan, Riwayat, Bookmark |
+| `app/src/main/java/com/pov/browser/Panels.kt` | Panel Tab (deck stack ala Ardia: kartu preview tertumpuk horizontal dengan geometri proporsional layar, header favicon/judul/tutup di atas kartu, geser horizontal + snap, geser atas tutup tab, geser bawah pin/unpin tab, menu tutup semua tab, thumbnail WebView, bar bawah pill jumlah tab + kolom cari tab + tombol tab baru), Riwayat, Bookmark |
 | `app/src/main/java/com/pov/browser/Translation.kt` | Daftar bahasa Google Translate statis, normalisasi/deteksi bahasa lokal, label bahasa, klien HTTP batch `clients5.google.com`, skrip JS pengumpul text node + deteksi halaman, parser payload/response |
 | `app/src/main/java/com/pov/browser/TranslationUi.kt` | Banner prompt/status terjemahan di atas bottom bar, bar notifikasi atas "Diterjemahkan ke ..." dengan tombol "Lihat asli" dan gear, panel pemilih bahasa dengan pencarian |
+| `app/src/main/java/com/pov/browser/DownloadPanels.kt` | Panel Unduhan, pengaturan unduhan, lembar konfirmasi |
+| `app/src/main/java/com/pov/browser/download/` | Mesin unduh tersegmentasi, antrean, penyimpanan state, host latar belakang |
 | `app/src/main/java/com/pov/browser/core/PovCore.kt` | Deklarasi `external fun resolveAddress` + `System.loadLibrary("pov_core")` |
 | `core/src/omnibox.rs` | Pure function `resolve_address(input)` + konstanta homepage/search; unit test |
 | `core/src/jni_bridge.rs` | Simbol JNI `Java_com_pov_browser_core_PovCore_resolveAddress` |
@@ -38,7 +41,7 @@ flowchart LR
 4. `BrowserController.navigate(url)` memperbarui tab aktif dan memanggil `WebView.loadUrl(url)` (WebView dibuat saat tab pertama kali meninggalkan beranda).
 5. Callback WebView (`onPageStarted`, `onPageFinished`, `doUpdateVisitedHistory`, `onReceivedTitle`, `onProgressChanged`, `onReceivedError`) memperbarui state tab: URL, judul, progress, loading, canGoBack/canGoForward; `onPageFinished` mencatat riwayat + menambah jumlah kunjungan per URL, `onReceivedTitle` memperbarui judul entri riwayat.
 6. Multi-tab: tiap tab punya `WebView` sendiri di map `BrowserController`; host `FrameLayout` menampilkan WebView tab aktif. Tab bisa dibuat, ditutup, dipilih dari panel Tab; URL/judul/tab aktif disimpan dan dipulihkan. Tab home lama (`duckduckgo.com`) dimigrasi sekali ke beranda internal saat restore.
-7. Unduhan: `DownloadListener` -> `DownloadManager.Request` (nama file aman & unik, cookie + User-Agent diteruskan, tujuan direktori eksternal khusus aplikasi). Panel Unduhan query `DownloadManager`, bisa membuka (URI + `FLAG_GRANT_READ_URI_PERMISSION`) dan menghapus.
+7. Unduhan: `DownloadListener` -> lembar konfirmasi (`DownloadSheet`) -> antrean `Downloads` -> `DownloadTask`. Lihat bagian Unduhan.
 8. Riwayat (maks 200, dedupe per URL, plus jumlah kunjungan) dan bookmark disimpan di `SharedPreferences`; bookmark halaman aktif di-toggle dari menu overflow.
 9. Navigasi: tombol tiga titik membuka menu berisi Tab baru, Unduhan, Riwayat, Bookmark, Terjemahkan/Tampilkan asli, Mode desktop, dan baris shortcut ikon tanpa teks di bagian bawah menu (pindah tab sebelumnya/berikutnya dengan wrap-around, refresh/stop, bookmark); tombol/gestur sistem via `BackHandler` ke `goBack()` WebView, atau keluar jika tidak ada riwayat.
 10. Back Android: jika panel terbuka -> tutup panel; jika tab aktif `canGoBack` -> `goBack()`; selain itu keluar.
@@ -56,13 +59,23 @@ Target: setara Brave Shields. Mesin `adblock-rust` (crate resmi Brave), katalog 
 - **Skip countdown:** timer yang membuat angka di elemen bernuansa "tunggu" berkurang satu dipercepat. Jam, promo, kuis, OTP, dan pembayaran dikecualikan. Hanya hitung mundur sisi klien; waktu tunggu yang divalidasi server tetap berlaku.
 - **Belum setara Brave:** CNAME uncloaking, `$removeparam` pada subresource, dan farbling tidak tersedia lewat API WebView.
 
+## Unduhan
+Latar belakang pilihan: `.agents/research/adm-download.md`.
+- **`SegmentPlan`/`DownloadTask`** (JVM murni, diuji dengan server HTTP lokal): request pertama `Range: bytes=0-`. Bila server menjawab `206` dengan validator kuat dan file >= 2 MiB, dibuka 4 koneksi, lalu 8 dan 16 selama tiap kenaikan menambah kecepatan >= 15%; kalau tidak, kembali ke jumlah sebelumnya. Tidak ada pengaturan manual. Koneksi yang selesai mengambil separuh segmen terbesar (minimal 1 MiB). Tanpa `Range`, tanpa validator kuat, atau ukuran tidak diketahui: satu koneksi.
+- **Penyambungan** hanya dengan `If-Range` (ETag kuat, atau `Last-Modified` >= 60 detik lebih tua dari `Date`). File berubah atau tidak bisa dibuktikan sama: mulai dari nol. Balasan HTML untuk file non-HTML dianggap tautan kedaluwarsa, file parsial dipertahankan.
+- **Error:** 5 kali percobaan per segmen dengan backoff dan `Retry-After`; koneksi tambahan yang ditolak dilepas dan sisanya melanjutkan. Jaringan hilang = menunggu, bukan gagal.
+- **`Downloads`** (singleton per proses): 1-5 file bersamaan (default 3), "Hanya Wi-Fi", state di `files/downloads.json` tiap 5 detik setelah data di-flush.
+- **File:** parsial di `Android/data/com.pov.browser/files/partial/<id>`, lalu disalin ke `Download` publik (MediaStore di API 29+, path langsung di API 26-28). Butuh ruang 2x ukuran file.
+- **`DownloadKeepAlive`:** user-initiated data transfer job di API 34+, foreground service `dataSync` di bawahnya. Bila proses mati saat job aktif, sistem menjalankan job lagi dan unduhan lanjut sendiri; setelah reboot pengguna menekan "Lanjutkan".
+- Unduhan `blob:`/`data:` belum didukung. Unduhan `DownloadManager` lama tetap tampil di panel.
+
 ## Batas keamanan
 - Hanya `http://` dan `https://` yang diterima sebagai URL; input lain jadi query pencarian (termasuk `javascript:`, `file:`, `data:`).
 - WebView: `allowFileAccess=false`, `allowContentAccess=false`, `mixedContentMode=MIXED_CONTENT_NEVER_ALLOW`, `safeBrowsingEnabled=true`, `javaScriptCanOpenWindowsAutomatically=false`, `setSupportMultipleWindows=true` (lihat Popup), `mediaPlaybackRequiresUserGesture=true`, geolocation mati.
-- `usesCleartextTraffic=false` di manifest; izin hanya `INTERNET` (tanpa izin penyimpanan/runtime).
 - User-Agent WebView dinormalisasi (hapus penanda `; wv` dan `Version/4.0`) agar situs tidak menganggapnya embedded WebView; tetap memakai versi Chromium dari Android System WebView perangkat. Mode desktop mengganti UA dan viewport serta menjalankan override JS terbatas (`navigator.platform`, `maxTouchPoints`, `userAgentData`, meta viewport); header/client hints sisi server tetap tidak diubah dan batas keamanan WebView lainnya tidak berubah.
 - Bridge JS `PovTranslate` hanya mengekspos `submitBatch`/`noText` dengan validasi sesi UUID; tidak ada akses file/context. Deteksi bahasa berjalan lokal tanpa network; teks halaman baru dikirim ke Google setelah user menekan tombol terjemahkan. Endpoint Google tidak resmi dan bisa berubah atau kena limit.
-- Unduhan hanya untuk URL `http(s)`; nama file disanitasi dan dibuat unik; file disimpan di direktori eksternal khusus aplikasi (`Android/data/com.pov.browser/files/Download`).
+- `usesCleartextTraffic=false` di manifest; izin: `INTERNET`, `ACCESS_NETWORK_STATE`, `RUN_USER_INITIATED_JOBS`, `FOREGROUND_SERVICE(_DATA_SYNC)`, serta izin runtime `POST_NOTIFICATIONS` (API 33+) dan `WRITE_EXTERNAL_STORAGE` (API 26-28 saja).
+- Unduhan selalu butuh konfirmasi, hanya lewat HTTPS (juga di tiap redirect), dan nama file disanitasi. Cookie dibaca ulang dari `CookieManager` per host untuk tiap request dan tidak disimpan di state unduhan; Referer lintas situs hanya berisi origin.
 - Build output (`.so`, APK) tidak di-commit.
 
 ## Build

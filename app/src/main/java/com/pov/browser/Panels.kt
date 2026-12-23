@@ -1,6 +1,5 @@
 package com.pov.browser
 
-import android.app.DownloadManager
 import android.graphics.Bitmap
 import android.net.Uri
 import androidx.activity.compose.BackHandler
@@ -24,7 +23,6 @@ import androidx.compose.foundation.layout.Row
 import androidx.compose.foundation.layout.Spacer
 import androidx.compose.foundation.layout.WindowInsets
 import androidx.compose.foundation.layout.defaultMinSize
-import androidx.compose.foundation.layout.fillMaxHeight
 import androidx.compose.foundation.layout.fillMaxSize
 import androidx.compose.foundation.layout.fillMaxWidth
 import androidx.compose.foundation.layout.height
@@ -52,7 +50,6 @@ import androidx.compose.material3.DropdownMenu
 import androidx.compose.material3.DropdownMenuItem
 import androidx.compose.material3.Icon
 import androidx.compose.material3.IconButton
-import androidx.compose.material3.LinearProgressIndicator
 import androidx.compose.material3.MaterialTheme
 import androidx.compose.material3.Surface
 import androidx.compose.material3.Text
@@ -963,90 +960,6 @@ private fun tabHost(url: String): String = runCatching { Uri.parse(url).host }
     ?: url
 
 @Composable
-fun DownloadsPanel(controller: BrowserController, onClose: () -> Unit) {
-    var downloads by remember { mutableStateOf(controller.listDownloads()) }
-
-    Column(Modifier.fillMaxSize()) {
-        PanelHeader(
-            title = stringResource(R.string.downloads),
-            onClose = onClose,
-            action = {
-                TextButton(onClick = { downloads = controller.listDownloads() }) {
-                    Text(stringResource(R.string.reload))
-                }
-            },
-        )
-        if (downloads.isEmpty()) {
-            EmptyHint(stringResource(R.string.downloads_empty))
-        } else {
-            LazyColumn(
-                modifier = Modifier.fillMaxSize(),
-                contentPadding = PaddingValues(start = 16.dp, end = 16.dp, top = 4.dp, bottom = 24.dp),
-                verticalArrangement = Arrangement.spacedBy(10.dp),
-            ) {
-                items(downloads, key = { it.id }) { item ->
-                    Surface(
-                        modifier = Modifier.fillMaxWidth(),
-                        shape = RoundedCornerShape(20.dp),
-                        color = MaterialTheme.colorScheme.surfaceContainer,
-                        tonalElevation = 1.dp,
-                    ) {
-                        Row(
-                            modifier = Modifier
-                                .fillMaxWidth()
-                                .padding(start = 16.dp, top = 12.dp, bottom = 12.dp, end = 6.dp),
-                            verticalAlignment = Alignment.CenterVertically,
-                        ) {
-                            Column(Modifier.weight(1f)) {
-                                Text(
-                                    text = item.title,
-                                    style = MaterialTheme.typography.titleMedium,
-                                    maxLines = 1,
-                                    overflow = TextOverflow.Ellipsis,
-                                )
-                                Spacer(Modifier.height(2.dp))
-                                Text(
-                                    text = downloadStatusText(item.status),
-                                    style = MaterialTheme.typography.bodySmall,
-                                    color = MaterialTheme.colorScheme.onSurfaceVariant,
-                                )
-                                if (item.status == DownloadManager.STATUS_RUNNING && item.progress >= 0) {
-                                    LinearProgressIndicator(
-                                        progress = { item.progress / 100f },
-                                        modifier = Modifier
-                                            .fillMaxWidth()
-                                            .padding(top = 8.dp)
-                                            .height(4.dp)
-                                            .clip(RoundedCornerShape(2.dp)),
-                                    )
-                                }
-                            }
-                            if (item.status == DownloadManager.STATUS_SUCCESSFUL) {
-                                TextButton(onClick = { controller.openDownload(item) }) {
-                                    Text(stringResource(R.string.open))
-                                }
-                            }
-                            IconButton(
-                                onClick = {
-                                    controller.removeDownload(item.id)
-                                    downloads = controller.listDownloads()
-                                },
-                            ) {
-                                Icon(
-                                    Icons.Filled.Delete,
-                                    contentDescription = stringResource(R.string.delete),
-                                    modifier = Modifier.size(20.dp),
-                                )
-                            }
-                        }
-                    }
-                }
-            }
-        }
-    }
-}
-
-@Composable
 fun HistoryPanel(controller: BrowserController, onClose: () -> Unit, onOpen: (String) -> Unit) {
     Column(Modifier.fillMaxSize()) {
         PanelHeader(
@@ -1162,7 +1075,7 @@ private fun UrlCard(
 }
 
 @Composable
-private fun EmptyHint(text: String) {
+fun EmptyHint(text: String) {
     Box(
         modifier = Modifier
             .fillMaxSize()
@@ -1175,14 +1088,4 @@ private fun EmptyHint(text: String) {
             color = MaterialTheme.colorScheme.onSurfaceVariant,
         )
     }
-}
-
-@Composable
-private fun downloadStatusText(status: Int): String = when (status) {
-    DownloadManager.STATUS_PENDING -> stringResource(R.string.download_status_pending)
-    DownloadManager.STATUS_RUNNING -> stringResource(R.string.download_status_running)
-    DownloadManager.STATUS_PAUSED -> stringResource(R.string.download_status_paused)
-    DownloadManager.STATUS_SUCCESSFUL -> stringResource(R.string.download_status_successful)
-    DownloadManager.STATUS_FAILED -> stringResource(R.string.download_status_failed)
-    else -> stringResource(R.string.download_status_failed)
 }

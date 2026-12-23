@@ -29,7 +29,6 @@
     <string name="bookmarks_empty">Belum ada bookmark</string>
     <string name="download_started">Mengunduh: %1$s</string>
     <string name="download_unsupported">Unduhan tidak didukung untuk tautan ini</string>
-    <string name="download_failed">Gagal memulai unduhan</string>
     <string name="download_file_missing">File unduhan tidak ditemukan</string>
     <string name="download_open_failed">Tidak ada aplikasi untuk membuka file ini</string>
     <string name="untitled_tab">Tab tanpa judul</string>
@@ -61,6 +60,39 @@
     <string name="translated_to">Diterjemahkan ke %1$s</string>
     <string name="view_original">Lihat asli</string>
     <string name="change_language">Ganti bahasa</string>
+    <string name="download_status_waiting_network">Menunggu jaringan</string>
+    <string name="download_status_saving">Menyimpan ke folder Download</string>
+    <string name="download_error_network">Gagal terhubung</string>
+    <string name="download_error_link">Tautan ditolak atau kedaluwarsa</string>
+    <string name="download_error_space">Ruang penyimpanan tidak cukup</string>
+    <string name="download_error_storage">Gagal menulis file</string>
+    <string name="download_error_insecure">Ditolak: tautan tidak memakai HTTPS</string>
+    <string name="download_speed">%1$s/dtk</string>
+    <string name="download_progress">%1$s dari %2$s</string>
+    <string name="download_pause">Jeda</string>
+    <string name="download_resume">Lanjutkan</string>
+    <string name="download_renew_link">Perbarui tautan</string>
+    <string name="download_renew_hint">Mulai lagi unduhannya di halaman ini</string>
+    <string name="download_settings">Pengaturan</string>
+    <string name="download_max_files">File bersamaan</string>
+    <string name="download_wifi_only">Hanya Wi-Fi</string>
+    <string name="download_wifi_only_desc">Unduhan menunggu sampai Wi-Fi tersambung</string>
+    <string name="download_confirm_title">Unduh file</string>
+    <string name="download_file_name">Nama file</string>
+    <string name="download_size_unknown">Ukuran tidak diketahui</string>
+    <string name="download_continue_old">Lanjutkan %1$s</string>
+    <string name="download_start">Unduh</string>
+    <string name="download_storage_denied">Izin penyimpanan dibutuhkan untuk mengunduh</string>
+    <string name="download_delete_title">Hapus unduhan?</string>
+    <string name="download_delete_file">Hapus file</string>
+    <string name="download_delete_entry">Hapus dari daftar</string>
+    <string name="cancel">Batal</string>
+    <plurals name="download_connection_count">
+        <item quantity="other">%1$d koneksi</item>
+    </plurals>
+    <plurals name="downloads_active">
+        <item quantity="other">%1$d unduhan</item>
+    </plurals>
     <string name="adblock_title">Adblock &amp; filter</string>
     <string name="site_protection">Perlindungan situs</string>
     <string name="site_protection_off">Filter nonaktif untuk situs ini</string>

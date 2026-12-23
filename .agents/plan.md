@@ -20,7 +20,7 @@ Browser Android milik sendiri: UI Jetpack Compose (Kotlin), engine Chromium dari
 - Multi-tab: buat, tutup, pilih tab; satu WebView per tab dipertahankan; judul tab, progress, dan back Android mengikuti tab aktif.
 - Toolbar: omnibox + indikator jumlah tab + menu overflow; bottom bar Kembali, Maju, Muat ulang/Berhenti, Tab baru.
 - Panel Tab, Unduhan, Riwayat, Bookmark.
-- Unduhan via `DownloadManager`: nama file dari `Content-Disposition`/URL, nama unik, cookie + User-Agent WebView diteruskan, file di direktori eksternal khusus aplikasi, daftar unduhan bisa dibuka/dihapus.
+- Unduhan tersegmentasi dengan mesin sendiri (jeda, lanjut, antrean, latar belakang), hasil di folder `Download` publik; detail di `architecture.md` bagian Unduhan.
 - Riwayat (maks 200 entri, dedupe URL) dan bookmark persisten di `SharedPreferences`; tab (URL, judul, tab aktif) juga dipulihkan saat aplikasi dibuka lagi.
 - Menu overflow gaya panel ikon+label berdivider: Tab baru, Unduhan, Riwayat, Bookmark, Tambah/Hapus bookmark halaman aktif.
 - Beranda internal `pov://home`: kolom cari/URL, tombol cari, grid "Sering dikunjungi" (riwayat urut jumlah kunjungan).
@@ -37,7 +37,7 @@ Browser Android milik sendiri: UI Jetpack Compose (Kotlin), engine Chromium dari
 ## Non-goals M2
 - Mode privat, pengaturan, sync, ekstensi, tab restore WebView state penuh (hanya URL/judul).
 - Fork/build Chromium sendiri, CEF, desktop/iOS.
-- Izin runtime (kamera, mikrofon, lokasi, notifikasi), file chooser, upload, autofill.
+- Izin runtime (kamera, mikrofon, lokasi), file chooser, upload, autofill.
 - Publikasi rilis GitHub dari mesin lokal (dilakukan via GitHub Actions; build lokal sandbox memakai keystore sementara).
 - Terjemahan konten dinamis/SPA berkelanjutan, aturan "selalu/jangan terjemahkan" per situs atau bahasa, spoof client hints/header untuk mode desktop.
 
@@ -46,7 +46,7 @@ Browser Android milik sendiri: UI Jetpack Compose (Kotlin), engine Chromium dari
 - `minSdk = 26`, `targetSdk = 37`, ABI `arm64-v8a`.
 - Beranda default: halaman internal `pov://home` (pencarian + "Sering dikunjungi" dari riwayat); mesin pencari default Google (`https://www.google.com/search?q=`), konstanta di `core/src/omnibox.rs`.
 - Engine Chromium = Android System WebView di perangkat (versi mengikuti perangkat).
-- Unduhan disimpan di direktori eksternal khusus aplikasi (`Android/data/com.pov.browser/files/Download`), tanpa izin penyimpanan.
+- Unduhan selesai disimpan di folder `Download` publik; izin penyimpanan hanya di API 26-28.
 - Semua build/uji di sandbox `vps/abib` lewat `tools/sbx.sh`; lokal hanya edit file.
 
 ## Stack

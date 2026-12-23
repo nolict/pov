@@ -10,7 +10,6 @@ import android.graphics.BitmapFactory
 import android.graphics.Canvas
 import android.net.Uri
 import android.util.Base64
-import android.os.Environment
 import android.os.Message
 import android.view.ViewGroup
 import android.webkit.CookieManager
@@ -46,6 +45,10 @@ import com.pov.browser.adblock.PopupDecision
 import com.pov.browser.adblock.PopupPolicy
 import com.pov.browser.adblock.SiteKey
 import com.pov.browser.core.PovCore
+import com.pov.browser.download.DownloadNotifications
+import com.pov.browser.download.DownloadRecord
+import com.pov.browser.download.DownloadState
+import com.pov.browser.download.Downloads
 import java.io.ByteArrayInputStream
 import java.io.File
 import java.io.FileOutputStream
@@ -75,6 +78,18 @@ data class BrowserTab(
 
 /** A popup held back until the user chooses to open it. */
 data class BlockedPopup(val id: Long, val url: String)
+
+/** A download waiting for the user to confirm it. */
+data class PendingDownload(
+    val url: String,
+    val pageUrl: String?,
+    val fileName: String,
+    val mimeType: String?,
+    val userAgent: String?,
+    val size: Long,
+    /** An unfinished download this link may continue. */
+    val continues: DownloadRecord?,
+)
 
 data class DownloadItem(
     val id: Long,
@@ -120,6 +135,11 @@ class BrowserController(private val activity: Activity) {
     private val tabIcons = mutableStateMapOf<Long, Bitmap>()
     private val siteIcons = mutableStateMapOf<String, Bitmap>()
     private val requestedSiteIcons = mutableSetOf<String>()
+    val downloads: Downloads = Downloads.getInstance(activity)
+    var pendingDownload by mutableStateOf<PendingDownload?>(null)
+        private set
+    private var renewingId: Long? = null
+    private val popupOpeners = mutableMapOf<Long, String>()
     var blockedPopup by mutableStateOf<BlockedPopup?>(null)
         private set
 
@@ -368,48 +388,96 @@ class BrowserController(private val activity: Activity) {
         }
     }
 
-    fun enqueueDownload(
+    /** Shows the confirmation sheet; one at a time, so a page cannot stack them up. */
+    private fun offerDownload(
+        tabId: Long,
+        view: WebView,
         url: String,
         userAgent: String?,
-        contentDisposition: String?,
-        mimetype: String?,
-    ): Boolean {
+        disposition: String?,
+        mimeType: String?,
+        size: Long,
+    ) {
         if (!isWebUrl(url)) {
             toast(R.string.download_unsupported)
-            return false
+            return
         }
-        val manager = activity.getSystemService(DownloadManager::class.java)
-        if (manager == null) {
-            toast(R.string.download_failed)
-            return false
+        // The address already points at the file; go back to the page that is still on screen.
+        val shown = view.copyBackForwardList().currentItem?.url?.takeIf { isWebUrl(it) && it != url }
+        restoreAddress(tabId, view, shown)
+        if (pendingDownload != null) return
+        val page = shown ?: popupOpeners[tabId]
+        val old = downloads.items.firstOrNull { it.id == renewingId && !it.isActive && it.state != DownloadState.COMPLETED }
+        pendingDownload = PendingDownload(
+            url = url,
+            pageUrl = page,
+            fileName = sanitizeFileName(URLUtil.guessFileName(url, disposition, mimeType)),
+            mimeType = mimeType,
+            userAgent = userAgent,
+            size = size,
+            continues = old?.takeIf { size <= 0 || it.total <= 0 || size == it.total },
+        )
+    }
+
+    private fun restoreAddress(tabId: Long, view: WebView, shown: String?) {
+        if (shown == null && tabId in popupOpeners && tabs.size > 1) {
+            // A tab opened only for this download has nothing to show.
+            view.post { closeTab(tabId) }
+            return
         }
-        val guessed = URLUtil.guessFileName(url, contentDisposition, mimetype)
-        val fileName = uniqueDownloadName(sanitizeFileName(guessed))
-        val request = DownloadManager.Request(Uri.parse(url))
-            .setTitle(fileName)
-            .setDescription(url)
-            .setNotificationVisibility(DownloadManager.Request.VISIBILITY_VISIBLE_NOTIFY_COMPLETED)
-            .setDestinationInExternalFilesDir(
-                activity.applicationContext,
-                Environment.DIRECTORY_DOWNLOADS,
-                fileName,
-            )
-            .setAllowedOverMetered(true)
-            .setAllowedOverRoaming(false)
-        if (!mimetype.isNullOrBlank()) request.setMimeType(mimetype)
-        if (!userAgent.isNullOrBlank()) request.addRequestHeader("User-Agent", userAgent)
-        val cookie = CookieManager.getInstance().getCookie(url)
-        if (!cookie.isNullOrBlank()) request.addRequestHeader("Cookie", cookie)
-        return try {
-            manager.enqueue(request)
-            toast(activity.getString(R.string.download_started, fileName))
-            true
-        } catch (e: RuntimeException) {
-            toast(R.string.download_failed)
-            false
+        if (shown != null) tabPageUrls[tabId] = shown else tabPageUrls.remove(tabId)
+        updateTab(tabId) { it.copy(url = shown ?: HOME_PAGE, title = if (shown == null) "" else it.title, loading = false) }
+        if (shown == null && tabId == activeTabId) showActiveTab()
+        persistTabs()
+    }
+
+    fun startDownload(pending: PendingDownload, name: String) {
+        pendingDownload = null
+        val fileName = sanitizeFileName(name)
+        downloads.add(pending.url, pending.pageUrl, fileName, pending.mimeType, pending.userAgent)
+        toast(activity.getString(R.string.download_started, fileName))
+    }
+
+    fun continueDownload(old: DownloadRecord, pending: PendingDownload) {
+        pendingDownload = null
+        renewingId = null
+        downloads.replaceLink(old.id, pending.url, pending.userAgent)
+        toast(activity.getString(R.string.download_started, old.fileName))
+    }
+
+    fun dismissDownload() {
+        pendingDownload = null
+    }
+
+    fun onStorageDenied() {
+        pendingDownload = null
+        toast(R.string.download_storage_denied)
+    }
+
+    /** Opens the page a download came from; the next download there may continue the old file. */
+    fun renewLink(record: DownloadRecord) {
+        renewingId = record.id
+        newTab(record.pageUrl ?: return)
+        toast(R.string.download_renew_hint)
+    }
+
+    fun openDownload(record: DownloadRecord) {
+        val uri = record.contentUri?.let(Uri::parse)
+        val exists = uri != null && runCatching {
+            activity.contentResolver.openFileDescriptor(uri, "r")?.close()
+        }.isSuccess
+        if (uri == null || !exists) {
+            toast(R.string.download_file_missing)
+            return
+        }
+        try {
+            activity.startActivity(DownloadNotifications.viewIntent(activity, uri, record.mimeType))
+        } catch (_: ActivityNotFoundException) {
+            toast(R.string.download_open_failed)
         }
     }
 
+    /** Files from the system downloader, which Pov used before it had its own. */
     fun listDownloads(): List<DownloadItem> {
         val manager = activity.getSystemService(DownloadManager::class.java) ?: return emptyList()
         val cursor = manager.query(DownloadManager.Query()) ?: return emptyList()
@@ -512,6 +580,7 @@ class BrowserController(private val activity: Activity) {
 
     private fun adoptPopup(id: Long, popup: PendingPopup, url: String) {
         pendingPopups.remove(id)
+        popup.openerUrl?.let { popupOpeners[id] = it }
         val openerIndex = tabs.indexOfFirst { it.id == popup.openerId }
         val index = if (openerIndex >= 0) openerIndex + 1 else tabs.size
         tabs.add(index, BrowserTab(id = id, url = url, loading = true))
@@ -767,8 +836,8 @@ class BrowserController(private val activity: Activity) {
             }
         }
 
-        webView.setDownloadListener { url, userAgent, contentDisposition, mimetype, _ ->
-            enqueueDownload(url, userAgent, contentDisposition, mimetype)
+        webView.setDownloadListener { url, userAgent, disposition, mimeType, size ->
+            offerDownload(tabId, webView, url, userAgent, disposition, mimeType, size)
         }
 
         webViews[tabId] = webView
@@ -1346,6 +1415,7 @@ class BrowserController(private val activity: Activity) {
         baseUserAgents.remove(id)
         mainFrameErrors.remove(id)
         resetTranslation(id)
+        popupOpeners.remove(id)
         tabLoadGenerations[id] = loadCounter.incrementAndGet()
         tabScriptlets.remove(id)
         tabPageUrls.remove(id)
@@ -1364,17 +1434,6 @@ class BrowserController(private val activity: Activity) {
     private fun sanitizeFileName(name: String): String {
         val cleaned = name.replace(Regex("""[\\/:*?"<>|\p{Cntrl}]"""), "_").trim().trim('.')
         return cleaned.ifEmpty { "download.bin" }.take(120)
-    }
-
-    private fun uniqueDownloadName(name: String): String {
-        val dir = activity.getExternalFilesDir(Environment.DIRECTORY_DOWNLOADS)
-        if (dir == null || !File(dir, name).exists()) return name
-        val dot = name.lastIndexOf('.')
-        val base = if (dot > 0) name.substring(0, dot) else name
-        val extension = if (dot > 0) name.substring(dot) else ""
-        var index = 1
-        while (File(dir, "$base-$index$extension").exists()) index++
-        return "$base-$index$extension"
     }
 
     private fun isWebUrl(url: String): Boolean =

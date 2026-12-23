@@ -327,6 +327,7 @@ fun BrowserScreen() {
                 }
             }
         }
+        controller.pendingDownload?.let { DownloadSheet(controller, it) }
         if (menuOpen) {
             Box(
                 modifier = Modifier
