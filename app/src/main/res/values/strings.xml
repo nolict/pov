@@ -61,4 +61,26 @@
     <string name="translated_to">Diterjemahkan ke %1$s</string>
     <string name="view_original">Lihat asli</string>
     <string name="change_language">Ganti bahasa</string>
+    <string name="adblock_title">Adblock &amp; filter</string>
+    <string name="site_protection">Perlindungan situs</string>
+    <string name="site_protection_off">Filter nonaktif untuk situs ini</string>
+    <string name="site_protection_on">Filter aktif untuk situs ini</string>
+    <string name="site_filter_switch">Filter untuk situs ini</string>
+    <string name="site_global_off_note">Adblock global sedang nonaktif. Aktifkan dulu di menu Adblock &amp; filter.</string>
+    <string name="site_protection_desc">Pengaturan ini mematikan filter jaringan dan kosmetik sekaligus untuk domain ini.</string>
+    <string name="site_unknown">Situs ini tidak dapat dikenali</string>
+    <string name="adblock_global">Aktifkan adblock</string>
+    <string name="adblock_global_desc">Filter jaringan dan kosmetik aktif secara global</string>
+    <string name="adblock_update">Perbarui filter</string>
+    <string name="adblock_updating">Memperbarui…</string>
+    <string name="adblock_last_checked">Terakhir diperiksa: %1$s</string>
+    <string name="adblock_never_checked">Belum pernah diperbarui</string>
+    <string name="adblock_builtin_lists">Daftar filter bawaan</string>
+    <string name="adblock_custom_lists">Daftar kustom</string>
+    <string name="adblock_custom_hint">https://contoh.com/filter.txt</string>
+    <string name="adblock_add">Tambah</string>
+    <string name="adblock_custom_empty">Belum ada daftar kustom</string>
+    <string name="adblock_exceptions">Pengecualian situs</string>
+    <string name="adblock_exceptions_empty">Belum ada pengecualian situs</string>
+    <string name="adblock_remove_list">Hapus daftar</string>
 </resources>

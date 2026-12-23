@@ -1,3 +1,4 @@
+pub mod adblock;
 pub mod omnibox;
 
 #[cfg(target_os = "android")]

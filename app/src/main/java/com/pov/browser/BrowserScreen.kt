@@ -81,9 +81,10 @@ import androidx.compose.ui.text.input.TextFieldValue
 import androidx.compose.ui.text.style.TextOverflow
 import androidx.compose.ui.unit.dp
 import androidx.compose.ui.viewinterop.AndroidView
+import com.pov.browser.adblock.SiteKey
 import com.pov.browser.core.PovCore
 
-private enum class Panel { Tabs, Downloads, History, Bookmarks }
+private enum class Panel { Tabs, Downloads, History, Bookmarks, Site, Adblock }
 
 @Composable
 fun BrowserScreen() {
@@ -163,6 +164,12 @@ fun BrowserScreen() {
             translation.phase == TranslationPhase.TRANSLATING ||
             translation.phase == TranslationPhase.ERROR)
     val showTranslationNotice = canBookmark && translation.phase == TranslationPhase.TRANSLATED
+    val adblockManager = controller.adblock
+    val adblockPolicy = adblockManager.policy
+    val currentSite = remember(currentUrl) { SiteKey.fromUrl(currentUrl) }
+    val shieldVisible = canBookmark && currentSite != null
+    val shieldExcepted = currentSite != null && adblockPolicy.isSiteExcepted(currentSite)
+    val shieldReady = adblockManager.ready
 
     Box(
         modifier = Modifier
@@ -258,6 +265,14 @@ fun BrowserScreen() {
                 clearInput()
                 menuOpen = true
             },
+            onShieldClick = {
+                clearInput()
+                panel = Panel.Site
+            },
+            shieldVisible = shieldVisible,
+            shieldGlobalOff = !adblockPolicy.globalEnabled,
+            shieldExcepted = shieldExcepted,
+            shieldReady = shieldReady,
         )
         val currentPanel = panel
         if (currentPanel != null) {
@@ -286,6 +301,14 @@ fun BrowserScreen() {
                             controller = controller,
                             onClose = { panel = null },
                             onOpen = { url -> openUrl(url) },
+                        )
+                        Panel.Site -> SiteProtectionPanel(
+                            controller = controller,
+                            onClose = { panel = null },
+                        )
+                        Panel.Adblock -> AdblockPanel(
+                            controller = controller,
+                            onClose = { panel = null },
                         )
                     }
                 }
@@ -336,6 +359,10 @@ fun BrowserScreen() {
                 onBookmarks = {
                     menuOpen = false
                     panel = Panel.Bookmarks
+                },
+                onAdblock = {
+                    menuOpen = false
+                    panel = Panel.Adblock
                 },
                 onBookmarkToggle = {
                     menuOpen = false
@@ -411,6 +438,7 @@ private fun BrowserMenu(
     onDownloads: () -> Unit,
     onHistory: () -> Unit,
     onBookmarks: () -> Unit,
+    onAdblock: () -> Unit,
     onBookmarkToggle: () -> Unit,
     onDesktopToggle: () -> Unit,
     onTranslate: () -> Unit,
@@ -445,6 +473,11 @@ private fun BrowserMenu(
                 iconRes = R.drawable.ic_bookmarks,
                 label = stringResource(R.string.bookmarks),
                 onClick = onBookmarks,
+            )
+            MenuActionRow(
+                iconRes = R.drawable.ic_shield,
+                label = stringResource(R.string.adblock_title),
+                onClick = onAdblock,
             )
             MenuDivider()
             MenuActionRow(
@@ -516,6 +549,11 @@ private fun BrowserBar(
     onTabs: () -> Unit,
     onNewTab: () -> Unit,
     onMenuOpen: () -> Unit,
+    onShieldClick: () -> Unit,
+    shieldVisible: Boolean,
+    shieldGlobalOff: Boolean,
+    shieldExcepted: Boolean,
+    shieldReady: Boolean,
     modifier: Modifier = Modifier,
 ) {
     val scheme = MaterialTheme.colorScheme
@@ -647,6 +685,30 @@ private fun BrowserBar(
                                                     keyboard?.show()
                                                 }
                                             },
+                                    )
+                                }
+                            }
+                            if (shieldVisible) {
+                                val shieldTint = when {
+                                    shieldGlobalOff -> scheme.onSurfaceVariant.copy(alpha = 0.38f)
+                                    shieldExcepted || !shieldReady -> scheme.onSurfaceVariant
+                                    else -> scheme.primary
+                                }
+                                IconButton(
+                                    onClick = onShieldClick,
+                                    modifier = Modifier.size(34.dp),
+                                ) {
+                                    Icon(
+                                        painter = painterResource(
+                                            if (shieldGlobalOff || shieldExcepted) {
+                                                R.drawable.ic_shield_off
+                                            } else {
+                                                R.drawable.ic_shield
+                                            },
+                                        ),
+                                        contentDescription = stringResource(R.string.site_protection),
+                                        tint = shieldTint,
+                                        modifier = Modifier.size(19.dp),
                                     )
                                 }
                             }

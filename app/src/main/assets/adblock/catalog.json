@@ -1,0 +1,261 @@
+{
+  "version": 2,
+  "lists": [
+    {
+      "id": "ublock-filters",
+      "title": "uBlock Origin Filters",
+      "url": "https://raw.githubusercontent.com/uBlockOrigin/uAssets/master/filters/filters.txt",
+      "asset": "adblock/lists/ublock-filters.txt",
+      "defaultEnabled": true,
+      "source": "Brave Default Adblock Filters"
+    },
+    {
+      "id": "ublock-2020",
+      "title": "uBlock Origin 2020 Filters",
+      "url": "https://raw.githubusercontent.com/uBlockOrigin/uAssets/master/filters/filters-2020.txt",
+      "asset": "adblock/lists/ublock-2020.txt",
+      "defaultEnabled": true,
+      "source": "Brave Default Adblock Filters"
+    },
+    {
+      "id": "ublock-2021",
+      "title": "uBlock Origin 2021 Filters",
+      "url": "https://raw.githubusercontent.com/uBlockOrigin/uAssets/master/filters/filters-2021.txt",
+      "asset": "adblock/lists/ublock-2021.txt",
+      "defaultEnabled": true,
+      "source": "Brave Default Adblock Filters"
+    },
+    {
+      "id": "ublock-2022",
+      "title": "uBlock Origin 2022 Filters",
+      "url": "https://raw.githubusercontent.com/uBlockOrigin/uAssets/master/filters/filters-2022.txt",
+      "asset": "adblock/lists/ublock-2022.txt",
+      "defaultEnabled": true,
+      "source": "Brave Default Adblock Filters"
+    },
+    {
+      "id": "ublock-2023",
+      "title": "uBlock Origin 2023 Filters",
+      "url": "https://raw.githubusercontent.com/uBlockOrigin/uAssets/master/filters/filters-2023.txt",
+      "asset": "adblock/lists/ublock-2023.txt",
+      "defaultEnabled": true,
+      "source": "Brave Default Adblock Filters"
+    },
+    {
+      "id": "ublock-2024",
+      "title": "uBlock Origin 2024 Filters",
+      "url": "https://raw.githubusercontent.com/uBlockOrigin/uAssets/master/filters/filters-2024.txt",
+      "asset": "adblock/lists/ublock-2024.txt",
+      "defaultEnabled": true,
+      "source": "Brave Default Adblock Filters"
+    },
+    {
+      "id": "ublock-2025",
+      "title": "uBlock Origin 2025 Filters",
+      "url": "https://raw.githubusercontent.com/uBlockOrigin/uAssets/master/filters/filters-2025.txt",
+      "asset": "adblock/lists/ublock-2025.txt",
+      "defaultEnabled": true,
+      "source": "Brave Default Adblock Filters"
+    },
+    {
+      "id": "ublock-2026",
+      "title": "uBlock Origin 2026 Filters",
+      "url": "https://raw.githubusercontent.com/uBlockOrigin/uAssets/master/filters/filters-2026.txt",
+      "asset": "adblock/lists/ublock-2026.txt",
+      "defaultEnabled": true,
+      "source": "Brave Default Adblock Filters"
+    },
+    {
+      "id": "ublock-general",
+      "title": "uBlock Origin filters - General",
+      "url": "https://raw.githubusercontent.com/uBlockOrigin/uAssets/master/filters/filters-general.txt",
+      "asset": "adblock/lists/ublock-general.txt",
+      "defaultEnabled": true,
+      "source": "Brave Default Adblock Filters"
+    },
+    {
+      "id": "ublock-badware",
+      "title": "uBlock Origin filters - Badware risks",
+      "url": "https://raw.githubusercontent.com/uBlockOrigin/uAssets/master/filters/badware.txt",
+      "asset": "adblock/lists/ublock-badware.txt",
+      "defaultEnabled": true,
+      "source": "Brave Default Adblock Filters"
+    },
+    {
+      "id": "ublock-resource-abuse",
+      "title": "uBlock Origin filters \u2013 Resource abuse",
+      "url": "https://raw.githubusercontent.com/uBlockOrigin/uAssets/master/filters/resource-abuse.txt",
+      "asset": "adblock/lists/ublock-resource-abuse.txt",
+      "defaultEnabled": true,
+      "source": "Brave Default Adblock Filters"
+    },
+    {
+      "id": "ublock-unbreak",
+      "title": "uBlock Origin filters - Unbreak",
+      "url": "https://raw.githubusercontent.com/uBlockOrigin/uAssets/master/filters/unbreak.txt",
+      "asset": "adblock/lists/ublock-unbreak.txt",
+      "defaultEnabled": true,
+      "source": "Brave Default Adblock Filters"
+    },
+    {
+      "id": "ublock-quick-fixes",
+      "title": "uBlock Origin filters - Quick Fixes",
+      "url": "https://raw.githubusercontent.com/uBlockOrigin/uAssets/master/filters/quick-fixes.txt",
+      "asset": "adblock/lists/ublock-quick-fixes.txt",
+      "defaultEnabled": true,
+      "source": "Brave Default Adblock Filters"
+    },
+    {
+      "id": "ublock-link-shorteners",
+      "title": "uBlock Origin filters - link shortners",
+      "url": "https://raw.githubusercontent.com/uBlockOrigin/uAssets/master/filters/ubo-link-shorteners.txt",
+      "asset": "adblock/lists/ublock-link-shorteners.txt",
+      "defaultEnabled": true,
+      "source": "Brave Default Adblock Filters"
+    },
+    {
+      "id": "easylist",
+      "title": "EasyList",
+      "url": "https://easylist.to/easylist/easylist.txt",
+      "asset": "adblock/lists/easylist.txt",
+      "defaultEnabled": true,
+      "source": "Brave Default Adblock Filters"
+    },
+    {
+      "id": "urlhaus",
+      "title": "URLhaus Malicious URL Blocklist",
+      "url": "https://malware-filter.gitlab.io/malware-filter/urlhaus-filter-agh-online.txt",
+      "asset": "adblock/lists/urlhaus.txt",
+      "defaultEnabled": false,
+      "source": "Brave Default Adblock Filters"
+    },
+    {
+      "id": "brave-unbreak",
+      "title": "Brave Unbreak",
+      "url": "https://raw.githubusercontent.com/brave/adblock-lists/master/brave-unbreak.txt",
+      "asset": "adblock/lists/brave-unbreak.txt",
+      "defaultEnabled": true,
+      "source": "Brave Default Adblock Filters"
+    },
+    {
+      "id": "brave-specific",
+      "title": "Brave Specific",
+      "url": "https://raw.githubusercontent.com/brave/adblock-lists/master/brave-lists/brave-specific.txt",
+      "asset": "adblock/lists/brave-specific.txt",
+      "defaultEnabled": true,
+      "source": "Brave Default Adblock Filters"
+    },
+    {
+      "id": "brave-social",
+      "title": "Brave Social",
+      "url": "https://raw.githubusercontent.com/brave/adblock-lists/master/brave-lists/brave-social.txt",
+      "asset": "adblock/lists/brave-social.txt",
+      "defaultEnabled": false,
+      "source": "Brave Default Adblock Filters"
+    },
+    {
+      "id": "brave-android-specific",
+      "title": "Brave Android-Specific Rules",
+      "url": "https://raw.githubusercontent.com/brave/adblock-lists/master/brave-lists/brave-android-specific.txt",
+      "asset": "adblock/lists/brave-android-specific.txt",
+      "defaultEnabled": true,
+      "source": "Brave Default Adblock Filters"
+    },
+    {
+      "id": "brave-sugarcoat",
+      "title": "SugarCoat Rules",
+      "url": "https://raw.githubusercontent.com/brave/adblock-lists/master/brave-lists/brave-sugarcoat.txt",
+      "asset": "adblock/lists/brave-sugarcoat.txt",
+      "defaultEnabled": true,
+      "source": "Brave Default Adblock Filters"
+    },
+    {
+      "id": "easyprivacy",
+      "title": "EasyPrivacy",
+      "url": "https://easylist.to/easylist/easyprivacy.txt",
+      "asset": "adblock/lists/easyprivacy.txt",
+      "defaultEnabled": true,
+      "source": "Brave Default Privacy Filters"
+    },
+    {
+      "id": "ublock-privacy",
+      "title": "uBlock Origin filters \u2013 Privacy",
+      "url": "https://raw.githubusercontent.com/uBlockOrigin/uAssets/master/filters/privacy.txt",
+      "asset": "adblock/lists/ublock-privacy.txt",
+      "defaultEnabled": true,
+      "source": "Brave Default Privacy Filters"
+    },
+    {
+      "id": "abpindo",
+      "title": "ABPindo (Indonesian)",
+      "url": "https://raw.githubusercontent.com/ABPindo/indonesianadblockrules/master/subscriptions/abpindo.txt",
+      "asset": "adblock/lists/abpindo.txt",
+      "defaultEnabled": true,
+      "source": "ABPindo"
+    },
+    {
+      "id": "fanboy-cookie-monster",
+      "title": "EasyList Cookie (Fanboy)",
+      "url": "https://secure.fanboy.co.nz/fanboy-cookiemonster_ubo.txt",
+      "asset": "adblock/lists/fanboy-cookie-monster.txt",
+      "defaultEnabled": false,
+      "source": "Brave Cookie Notices"
+    },
+    {
+      "id": "ublock-annoyances-cookies",
+      "title": "uBlock filters - Cookie Notices",
+      "url": "https://raw.githubusercontent.com/uBlockOrigin/uAssets/master/filters/annoyances-cookies.txt",
+      "asset": "adblock/lists/ublock-annoyances-cookies.txt",
+      "defaultEnabled": false,
+      "source": "Brave Cookie Notices"
+    },
+    {
+      "id": "brave-cookie-specific",
+      "title": "Brave Cookie Specific",
+      "url": "https://raw.githubusercontent.com/brave/adblock-lists/master/brave-lists/brave-cookie-specific.txt",
+      "asset": "adblock/lists/brave-cookie-specific.txt",
+      "defaultEnabled": false,
+      "source": "Brave Cookie Notices"
+    },
+    {
+      "id": "brave-cookie-exceptions",
+      "title": "Brave Cookie Notice Exceptions",
+      "url": "https://raw.githubusercontent.com/brave/adblock-lists/master/brave-lists/brave-cookie-notice-blocker-exceptions.txt",
+      "asset": "adblock/lists/brave-cookie-exceptions.txt",
+      "defaultEnabled": false,
+      "source": "Brave Cookie Notices"
+    },
+    {
+      "id": "fanboy-annoyance",
+      "title": "Fanboy Annoyances",
+      "url": "https://secure.fanboy.co.nz/fanboy-annoyance_ubo.txt",
+      "asset": "adblock/lists/fanboy-annoyance.txt",
+      "defaultEnabled": false,
+      "source": "Brave Annoyances"
+    },
+    {
+      "id": "ublock-annoyances-others",
+      "title": "uBlock filters - Annoyances Other",
+      "url": "https://raw.githubusercontent.com/uBlockOrigin/uAssets/master/filters/annoyances-others.txt",
+      "asset": "adblock/lists/ublock-annoyances-others.txt",
+      "defaultEnabled": false,
+      "source": "Brave Annoyances"
+    },
+    {
+      "id": "mobile-promo",
+      "title": "Mobile App Promo Blocker",
+      "url": "https://secure.fanboy.co.nz/fanboy-mobile-notifications.txt",
+      "asset": "adblock/lists/mobile-promo.txt",
+      "defaultEnabled": false,
+      "source": "Brave Mobile Promo"
+    },
+    {
+      "id": "social-media-blocker",
+      "title": "Social Media Blocker (Fanboy)",
+      "url": "https://easylist-downloads.adblockplus.org/fanboy-social.txt",
+      "asset": "adblock/lists/social-media-blocker.txt",
+      "defaultEnabled": false,
+      "source": "Brave Social Media Blocker"
+    }
+  ]
+}
