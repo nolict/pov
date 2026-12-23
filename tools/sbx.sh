@@ -25,8 +25,8 @@ remote() {
 
 pull_apk() {
   mkdir -p "$HERE/dist"
-  sbx --cloud cp "$SBX:$REMOTE/dist/pov-browser-debug.apk" "$HERE/dist/pov-browser-debug.apk"
-  echo "APK -> $HERE/dist/pov-browser-debug.apk"
+  sbx --cloud cp "$SBX:$REMOTE/dist/pov-browser-release.apk" "$HERE/dist/pov-browser-release.apk"
+  echo "APK -> $HERE/dist/pov-browser-release.apk"
 }
 
 case "${1:-}" in
@@ -41,6 +41,11 @@ case "${1:-}" in
   build)
     sync
     remote build
+    pull_apk
+    if [ -d /mnt/sdcard ]; then
+      cp "$HERE/dist/pov-browser-release.apk" /mnt/sdcard/pov-browser-release.apk
+      echo "APK -> /mnt/sdcard/pov-browser-release.apk"
+    fi
     ;;
   pull)
     pull_apk

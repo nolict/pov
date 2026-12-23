@@ -41,15 +41,24 @@ case "${1:-}" in
     cd ..
     mkdir -p app/src/main/jniLibs/arm64-v8a
     cp core/target/aarch64-linux-android/release/libpov_core.so app/src/main/jniLibs/arm64-v8a/libpov_core.so
-    ./gradlew :app:assembleDebug --console=plain
+    keystore="${POV_KEYSTORE:-$HOME/pov-release.keystore}"
+    if [ ! -f "$keystore" ]; then
+      "$JAVA_HOME/bin/keytool" -genkeypair -keystore "$keystore" -alias pov -keyalg RSA -keysize 2048 -validity 10000 \
+        -storepass povbrowser -keypass povbrowser -dname "CN=Pov Browser, O=Pov, C=ID" >/dev/null 2>&1
+    fi
+    ./gradlew :app:assembleRelease --console=plain \
+      -PRELEASE_STORE_FILE="$keystore" \
+      -PRELEASE_STORE_PASSWORD=povbrowser \
+      -PRELEASE_KEY_ALIAS=pov \
+      -PRELEASE_KEY_PASSWORD=povbrowser
     mkdir -p dist
-    cp app/build/outputs/apk/debug/app-debug.apk dist/pov-browser-debug.apk
-    check="$(unzip -l dist/pov-browser-debug.apk)"
+    cp app/build/outputs/apk/release/app-release.apk dist/pov-browser-release.apk
+    check="$(unzip -l dist/pov-browser-release.apk)"
     case "$check" in
       *lib/arm64-v8a/libpov_core.so*) ;;
       *) echo "libpov_core.so tidak ada di APK" >&2; exit 1 ;;
     esac
-    echo "APK: /home/agent/pov/dist/pov-browser-debug.apk"
+    echo "APK: /home/agent/pov/dist/pov-browser-release.apk"
     ;;
   *)
     echo "unknown command: ${1:-}" >&2

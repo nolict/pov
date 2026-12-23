@@ -4,7 +4,12 @@ import android.content.Context
 import org.json.JSONArray
 import org.json.JSONObject
 
-data class HistoryEntry(val url: String, val title: String, val timestamp: Long)
+data class HistoryEntry(
+    val url: String,
+    val title: String,
+    val timestamp: Long,
+    val visits: Int = 1,
+)
 
 data class Bookmark(val url: String, val title: String)
 
@@ -58,12 +63,23 @@ class BrowserStore(context: Context) {
         return normalized == "https://duckduckgo.com" || normalized == "https://www.duckduckgo.com"
     }
 
+    fun loadTabGridMode(): Boolean = prefs.getBoolean(KEY_TAB_GRID, false)
+
+    fun saveTabGridMode(grid: Boolean) {
+        prefs.edit().putBoolean(KEY_TAB_GRID, grid).apply()
+    }
+
     fun loadHistory(): List<HistoryEntry> = parseArray(KEY_HISTORY) { obj ->
         val url = obj.optString("url")
         if (url.isEmpty()) {
             null
         } else {
-            HistoryEntry(url, obj.optString("title"), obj.optLong("timestamp"))
+            HistoryEntry(
+                url = url,
+                title = obj.optString("title"),
+                timestamp = obj.optLong("timestamp"),
+                visits = obj.optInt("visits", 1).coerceAtLeast(1),
+            )
         }
     }
 
@@ -74,7 +90,8 @@ class BrowserStore(context: Context) {
                 JSONObject()
                     .put("url", entry.url)
                     .put("title", entry.title)
-                    .put("timestamp", entry.timestamp),
+                    .put("timestamp", entry.timestamp)
+                    .put("visits", entry.visits),
             )
         }
         prefs.edit().putString(KEY_HISTORY, array.toString()).apply()
@@ -112,5 +129,6 @@ class BrowserStore(context: Context) {
         const val KEY_HISTORY = "history"
         const val KEY_BOOKMARKS = "bookmarks"
         const val KEY_LEGACY_HOME_MIGRATED = "legacy_home_migrated"
+        const val KEY_TAB_GRID = "tab_grid_mode"
     }
 }

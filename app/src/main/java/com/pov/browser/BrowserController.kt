@@ -23,9 +23,11 @@ import androidx.annotation.StringRes
 import androidx.compose.runtime.getValue
 import androidx.compose.runtime.mutableLongStateOf
 import androidx.compose.runtime.mutableStateListOf
+import androidx.compose.runtime.mutableStateOf
 import androidx.compose.runtime.setValue
-import com.pov.browser.core.PovCore
 import java.io.File
+
+const val HOME_PAGE = "pov://home"
 
 data class BrowserTab(
     val id: Long,
@@ -57,6 +59,8 @@ class BrowserController(private val activity: Activity) {
         private set
     val history = mutableStateListOf<HistoryEntry>()
     val bookmarks = mutableStateListOf<Bookmark>()
+    var tabGridMode by mutableStateOf(store.loadTabGridMode())
+        private set
 
     val activeTab: BrowserTab?
         get() = tabs.firstOrNull { it.id == activeTabId } ?: tabs.firstOrNull()
@@ -68,12 +72,12 @@ class BrowserController(private val activity: Activity) {
     }
 
     private fun restoreTabs() {
-        val (saved, activeIndex) = store.migrateLegacyHome(PovCore.resolveAddress(""))
+        val (saved, activeIndex) = store.migrateLegacyHome(HOME_PAGE)
         for ((url, title) in saved) {
             tabs.add(BrowserTab(id = nextId++, url = url, title = title))
         }
         if (tabs.isEmpty()) {
-            tabs.add(BrowserTab(id = nextId++, url = PovCore.resolveAddress("")))
+            tabs.add(BrowserTab(id = nextId++, url = HOME_PAGE))
         }
         activeTabId = tabs[activeIndex.coerceIn(0, tabs.size - 1)].id
     }
@@ -106,6 +110,7 @@ class BrowserController(private val activity: Activity) {
         val container = host ?: return
         container.removeAllViews()
         val tab = activeTab ?: return
+        if (tab.url == HOME_PAGE) return
         val webView = webViews[tab.id] ?: createWebView(tab)
         (webView.parent as? ViewGroup)?.removeView(webView)
         container.addView(
@@ -124,7 +129,7 @@ class BrowserController(private val activity: Activity) {
         persistTabs()
     }
 
-    fun newTab(url: String = PovCore.resolveAddress(""), select: Boolean = true) {
+    fun newTab(url: String = HOME_PAGE, select: Boolean = true) {
         val tab = BrowserTab(id = nextId++, url = url)
         tabs.add(tab)
         if (select) {
@@ -152,18 +157,26 @@ class BrowserController(private val activity: Activity) {
 
     fun navigate(url: String) {
         val tab = activeTab ?: return
+        val home = url == HOME_PAGE
         updateTab(tab.id) {
             it.copy(
                 url = url,
                 title = "",
-                loading = true,
-                progress = 0,
+                loading = !home,
+                progress = if (home) 100 else 0,
                 canGoBack = false,
                 canGoForward = false,
             )
         }
         val webView = webViews[tab.id]
-        if (webView != null) webView.loadUrl(url) else showActiveTab()
+        if (home) {
+            destroyWebView(tab.id)
+            showActiveTab()
+        } else if (webView != null) {
+            webView.loadUrl(url)
+        } else {
+            showActiveTab()
+        }
         persistTabs()
     }
 
@@ -177,7 +190,7 @@ class BrowserController(private val activity: Activity) {
 
     fun reload() {
         val webView = activeWebView
-        if (webView != null) webView.reload() else showActiveTab()
+        if (webView != null) webView.reload() else if (activeTab?.url != HOME_PAGE) showActiveTab()
     }
 
     fun stopLoading() {
@@ -189,6 +202,15 @@ class BrowserController(private val activity: Activity) {
         history.clear()
         store.saveHistory(history)
     }
+
+    fun toggleTabGridMode() {
+        tabGridMode = !tabGridMode
+        store.saveTabGridMode(tabGridMode)
+    }
+
+    fun frequentlyVisited(limit: Int = 8): List<HistoryEntry> = history
+        .sortedWith(compareByDescending<HistoryEntry> { it.visits }.thenByDescending { it.timestamp })
+        .take(limit)
 
     fun toggleBookmark() {
         val tab = activeTab ?: return
@@ -335,6 +357,11 @@ class BrowserController(private val activity: Activity) {
             setSupportZoom(true)
             builtInZoomControls = true
             displayZoomControls = false
+            // Buang penanda WebView ("; wv" / "Version/4.0") agar situs seperti Google
+            // tidak menganggap browser ini embedded WebView dan memicu verifikasi manusia.
+            userAgentString = userAgentString
+                .replace("; wv", "")
+                .replace(" Version/4.0", "")
         }
         CookieManager.getInstance().setAcceptCookie(true)
 
@@ -365,7 +392,7 @@ class BrowserController(private val activity: Activity) {
                     )
                 }
                 if (current != null && isWebUrl(current)) {
-                    recordHistory(current, view.title?.trim().orEmpty().ifEmpty { current })
+                    recordVisit(current, view.title?.trim().orEmpty())
                 }
                 persistTabs()
             }
@@ -421,7 +448,7 @@ class BrowserController(private val activity: Activity) {
                 updateTab(tabId) { if (it.title == clean) it else it.copy(title = clean) }
                 val currentUrl = tabs.firstOrNull { it.id == tabId }?.url
                 if (currentUrl != null && isWebUrl(currentUrl)) {
-                    recordHistory(currentUrl, clean)
+                    updateHistoryTitle(currentUrl, clean)
                 }
                 persistTabs()
             }
@@ -441,15 +468,30 @@ class BrowserController(private val activity: Activity) {
         if (index >= 0) tabs[index] = transform(tabs[index])
     }
 
-    private fun recordHistory(url: String, title: String) {
+    private fun recordVisit(url: String, title: String) {
         if (!isWebUrl(url)) return
         val existing = history.indexOfFirst { it.url == url }
-        val entry = HistoryEntry(url, title.trim().ifEmpty { url }, System.currentTimeMillis())
-        if (existing >= 0) history.removeAt(existing)
+        val previous = if (existing >= 0) history.removeAt(existing) else null
+        val entry = HistoryEntry(
+            url = url,
+            title = title.trim().ifEmpty { previous?.title?.ifEmpty { url } ?: url },
+            timestamp = System.currentTimeMillis(),
+            visits = (previous?.visits ?: 0) + 1,
+        )
         history.add(0, entry)
         while (history.size > MAX_HISTORY) {
             history.removeAt(history.lastIndex)
         }
+        store.saveHistory(history)
+    }
+
+    private fun updateHistoryTitle(url: String, title: String) {
+        if (!isWebUrl(url) || title.isBlank()) return
+        val index = history.indexOfFirst { it.url == url }
+        if (index < 0) return
+        val entry = history[index]
+        if (entry.title == title) return
+        history[index] = entry.copy(title = title)
         store.saveHistory(history)
     }
 

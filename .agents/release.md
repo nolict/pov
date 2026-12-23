@@ -29,4 +29,4 @@ Jangan commit `release.keystore`.
 
 ## Catatan
 - Rilis pertama adalah `0.1.0` (belum ada tag).
-- Workflow ini belum pernah dijalankan di GitHub; verifikasi build release dilakukan di sandbox `vps/abib` dengan keystore sementara.
+- Workflow ini belum pernah dijalankan di GitHub; verifikasi build release dilakukan di sandbox `vps/abib` dengan keystore sementara (`/home/agent/pov-release.keystore`, dibuat otomatis oleh `tools/remote.sh build`), hasil di `dist/pov-browser-release.apk`.

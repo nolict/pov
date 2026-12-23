@@ -4,10 +4,12 @@ import android.app.Activity
 import android.content.Context
 import android.content.ContextWrapper
 import android.widget.FrameLayout
+import androidx.annotation.DrawableRes
 import androidx.activity.compose.BackHandler
 import androidx.compose.foundation.background
 import androidx.compose.foundation.border
 import androidx.compose.foundation.clickable
+import androidx.compose.foundation.gestures.detectTapGestures
 import androidx.compose.foundation.layout.Box
 import androidx.compose.foundation.layout.Column
 import androidx.compose.foundation.layout.Row
@@ -15,12 +17,18 @@ import androidx.compose.foundation.layout.Spacer
 import androidx.compose.foundation.layout.WindowInsets
 import androidx.compose.foundation.layout.WindowInsetsSides
 import androidx.compose.foundation.layout.defaultMinSize
+import androidx.compose.foundation.layout.displayCutout
+import androidx.compose.foundation.layout.fillMaxHeight
 import androidx.compose.foundation.layout.fillMaxSize
 import androidx.compose.foundation.layout.fillMaxWidth
 import androidx.compose.foundation.layout.height
+import androidx.compose.foundation.layout.ime
+import androidx.compose.foundation.layout.navigationBars
 import androidx.compose.foundation.layout.only
+import androidx.compose.foundation.layout.systemBars
 import androidx.compose.foundation.layout.padding
 import androidx.compose.foundation.layout.safeDrawing
+import androidx.compose.foundation.layout.union
 import androidx.compose.foundation.layout.size
 import androidx.compose.foundation.layout.width
 import androidx.compose.foundation.layout.windowInsetsPadding
@@ -30,16 +38,11 @@ import androidx.compose.foundation.text.BasicTextField
 import androidx.compose.foundation.text.KeyboardActions
 import androidx.compose.foundation.text.KeyboardOptions
 import androidx.compose.material.icons.Icons
-import androidx.compose.material.icons.automirrored.filled.ArrowBack
-import androidx.compose.material.icons.automirrored.filled.ArrowForward
 import androidx.compose.material.icons.filled.Add
-import androidx.compose.material.icons.filled.Close
 import androidx.compose.material.icons.filled.Lock
 import androidx.compose.material.icons.filled.MoreVert
-import androidx.compose.material.icons.filled.Refresh
 import androidx.compose.material.icons.filled.Search
-import androidx.compose.material3.DropdownMenu
-import androidx.compose.material3.DropdownMenuItem
+import androidx.compose.material3.HorizontalDivider
 import androidx.compose.material3.Icon
 import androidx.compose.material3.IconButton
 import androidx.compose.material3.MaterialTheme
@@ -48,6 +51,7 @@ import androidx.compose.material3.Text
 import androidx.compose.runtime.Composable
 import androidx.compose.runtime.DisposableEffect
 import androidx.compose.runtime.LaunchedEffect
+import androidx.compose.runtime.derivedStateOf
 import androidx.compose.runtime.getValue
 import androidx.compose.runtime.mutableStateOf
 import androidx.compose.runtime.remember
@@ -56,15 +60,23 @@ import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.draw.clip
 import androidx.compose.ui.draw.drawBehind
+import androidx.compose.ui.focus.FocusRequester
+import androidx.compose.ui.focus.focusRequester
 import androidx.compose.ui.focus.onFocusChanged
 import androidx.compose.ui.geometry.Size
 import androidx.compose.ui.graphics.SolidColor
+import androidx.compose.ui.graphics.graphicsLayer
+import androidx.compose.ui.input.pointer.pointerInput
 import androidx.compose.ui.platform.LocalContext
 import androidx.compose.ui.platform.LocalFocusManager
 import androidx.compose.ui.platform.LocalSoftwareKeyboardController
+import androidx.compose.ui.res.painterResource
 import androidx.compose.ui.res.stringResource
+import androidx.compose.ui.semantics.Role
+import androidx.compose.ui.text.TextRange
 import androidx.compose.ui.text.input.ImeAction
 import androidx.compose.ui.text.input.KeyboardType
+import androidx.compose.ui.text.input.TextFieldValue
 import androidx.compose.ui.text.style.TextOverflow
 import androidx.compose.ui.unit.dp
 import androidx.compose.ui.viewinterop.AndroidView
@@ -85,25 +97,26 @@ fun BrowserScreen() {
     val focusManager = LocalFocusManager.current
     val keyboard = LocalSoftwareKeyboardController.current
     val activeTab = controller.activeTab
+    val homeSites by remember(controller) { derivedStateOf { controller.frequentlyVisited() } }
 
     DisposableEffect(controller) {
         onDispose { controller.dispose() }
     }
 
     LaunchedEffect(activeTab?.id, activeTab?.url) {
-        if (!editing) address = activeTab?.url.orEmpty()
+        if (!editing) address = displayAddress(activeTab)
     }
 
     fun clearInput() {
         editing = false
         focusManager.clearFocus()
         keyboard?.hide()
-        address = controller.activeTab?.url.orEmpty()
+        address = displayAddress(controller.activeTab)
     }
 
     fun openUrl(url: String) {
         controller.navigate(url)
-        address = url
+        address = if (url == HOME_PAGE) "" else url
         editing = false
         focusManager.clearFocus()
         keyboard?.hide()
@@ -111,8 +124,12 @@ fun BrowserScreen() {
     }
 
     fun navigate(input: String) {
-        openUrl(PovCore.resolveAddress(input))
+        val trimmed = input.trim()
+        openUrl(if (trimmed.isEmpty()) HOME_PAGE else PovCore.resolveAddress(trimmed))
     }
+
+    val onHomeSearch: (String) -> Unit = remember { { input: String -> navigate(input) } }
+    val onHomeOpen: (String) -> Unit = remember { { url: String -> openUrl(url) } }
 
     fun selectTab(id: Long) {
         controller.selectTab(id)
@@ -145,80 +162,62 @@ fun BrowserScreen() {
             modifier = Modifier
                 .fillMaxSize()
                 .windowInsetsPadding(
-                    WindowInsets.safeDrawing.only(WindowInsetsSides.Top + WindowInsetsSides.Horizontal),
+                    WindowInsets.systemBars
+                        .union(WindowInsets.displayCutout)
+                        .only(WindowInsetsSides.Top + WindowInsetsSides.Horizontal),
                 ),
         ) {
-            NavPill(
-                canGoBack = activeTab?.canGoBack == true,
-                canGoForward = activeTab?.canGoForward == true,
-                loading = activeTab?.loading == true,
-                onBack = { controller.goBack() },
-                onForward = { controller.goForward() },
-                onReloadOrStop = {
-                    if (activeTab?.loading == true) controller.stopLoading() else controller.reload()
-                },
-                modifier = Modifier.padding(start = 12.dp, top = 6.dp, bottom = 4.dp),
-            )
-            AndroidView(
+            Box(
                 modifier = Modifier
                     .fillMaxWidth()
-                    .weight(1f),
-                factory = { ctx ->
-                    FrameLayout(ctx).also { container ->
-                        controller.attachHost(container)
-                    }
-                },
-            )
-            BrowserBar(
-                tabCount = controller.tabs.size,
-                address = address,
-                onAddressChange = { address = it },
-                onAddressFocus = { focused ->
-                    if (focused) {
-                        editing = true
-                    } else {
-                        editing = false
-                        address = controller.activeTab?.url.orEmpty()
-                    }
-                },
-                onGo = { navigate(address) },
-                progress = activeTab?.progress ?: 0,
-                loading = activeTab?.loading == true,
-                onTabs = {
-                    clearInput()
-                    panel = Panel.Tabs
-                },
-                onNewTab = { newTab() },
-                menuOpen = menuOpen,
-                onMenuOpen = {
-                    clearInput()
-                    menuOpen = true
-                },
-                onMenuDismiss = { menuOpen = false },
-                onMenuNewTab = {
-                    menuOpen = false
-                    newTab()
-                },
-                onMenuDownloads = {
-                    menuOpen = false
-                    panel = Panel.Downloads
-                },
-                onMenuHistory = {
-                    menuOpen = false
-                    panel = Panel.History
-                },
-                onMenuBookmarks = {
-                    menuOpen = false
-                    panel = Panel.Bookmarks
-                },
-                canBookmark = canBookmark,
-                bookmarked = bookmarked,
-                onBookmarkToggle = {
-                    menuOpen = false
-                    controller.toggleBookmark()
-                },
-            )
+                    .weight(1f)
+                    .padding(bottom = 68.dp)
+                    .windowInsetsPadding(WindowInsets.navigationBars.only(WindowInsetsSides.Bottom)),
+            ) {
+                AndroidView(
+                    modifier = Modifier.fillMaxSize(),
+                    factory = { ctx ->
+                        FrameLayout(ctx).also { container ->
+                            controller.attachHost(container)
+                        }
+                    },
+                )
+                if (currentUrl == HOME_PAGE) {
+                    HomePage(
+                        sites = homeSites,
+                        onSearch = onHomeSearch,
+                        onOpen = onHomeOpen,
+                        modifier = Modifier.fillMaxSize(),
+                    )
+                }
+            }
         }
+        BrowserBar(
+            modifier = Modifier.fillMaxSize(),
+            tabCount = controller.tabs.size,
+            address = address,
+            onAddressChange = { address = it },
+            onAddressFocus = { focused ->
+                if (focused) {
+                    editing = true
+                } else {
+                    editing = false
+                    address = displayAddress(controller.activeTab)
+                }
+            },
+            onGo = { navigate(address) },
+            progress = activeTab?.progress ?: 0,
+            loading = activeTab?.loading == true,
+            onTabs = {
+                clearInput()
+                panel = Panel.Tabs
+            },
+            onNewTab = { newTab() },
+            onMenuOpen = {
+                clearInput()
+                menuOpen = true
+            },
+        )
         val currentPanel = panel
         if (currentPanel != null) {
             Surface(
@@ -251,60 +250,106 @@ fun BrowserScreen() {
                 }
             }
         }
+        if (menuOpen) {
+            Box(
+                modifier = Modifier
+                    .fillMaxSize()
+                    .pointerInput(Unit) { detectTapGestures { menuOpen = false } },
+            )
+            BrowserMenu(
+                loading = activeTab?.loading == true,
+                canBookmark = canBookmark,
+                bookmarked = bookmarked,
+                onNewTab = {
+                    menuOpen = false
+                    newTab()
+                },
+                onReload = {
+                    menuOpen = false
+                    if (activeTab?.loading == true) controller.stopLoading() else controller.reload()
+                },
+                onDownloads = {
+                    menuOpen = false
+                    panel = Panel.Downloads
+                },
+                onHistory = {
+                    menuOpen = false
+                    panel = Panel.History
+                },
+                onBookmarks = {
+                    menuOpen = false
+                    panel = Panel.Bookmarks
+                },
+                onBookmarkToggle = {
+                    menuOpen = false
+                    controller.toggleBookmark()
+                },
+                modifier = Modifier
+                    .align(Alignment.BottomEnd)
+                    .padding(end = 12.dp, bottom = 76.dp)
+                    .windowInsetsPadding(WindowInsets.navigationBars.only(WindowInsetsSides.Bottom)),
+            )
+        }
+        BackHandler(enabled = menuOpen) { menuOpen = false }
     }
 }
 
 @Composable
-private fun NavPill(
-    canGoBack: Boolean,
-    canGoForward: Boolean,
+private fun BrowserMenu(
     loading: Boolean,
-    onBack: () -> Unit,
-    onForward: () -> Unit,
-    onReloadOrStop: () -> Unit,
+    canBookmark: Boolean,
+    bookmarked: Boolean,
+    onNewTab: () -> Unit,
+    onReload: () -> Unit,
+    onDownloads: () -> Unit,
+    onHistory: () -> Unit,
+    onBookmarks: () -> Unit,
+    onBookmarkToggle: () -> Unit,
     modifier: Modifier = Modifier,
 ) {
-    val scheme = MaterialTheme.colorScheme
     Surface(
-        modifier = modifier.height(44.dp),
-        shape = CircleShape,
-        color = scheme.surfaceContainer,
-        tonalElevation = 1.dp,
-        shadowElevation = 2.dp,
+        modifier = modifier.width(264.dp),
+        shape = RoundedCornerShape(20.dp),
+        color = MaterialTheme.colorScheme.surfaceContainerHigh,
+        tonalElevation = 2.dp,
+        shadowElevation = 6.dp,
     ) {
-        Row(
-            modifier = Modifier.padding(horizontal = 2.dp),
-            verticalAlignment = Alignment.CenterVertically,
-        ) {
-            IconButton(onClick = onBack, enabled = canGoBack, modifier = Modifier.size(40.dp)) {
-                Icon(
-                    Icons.AutoMirrored.Filled.ArrowBack,
-                    contentDescription = stringResource(R.string.back),
-                    modifier = Modifier.size(20.dp),
-                )
-            }
-            IconButton(onClick = onForward, enabled = canGoForward, modifier = Modifier.size(40.dp)) {
-                Icon(
-                    Icons.AutoMirrored.Filled.ArrowForward,
-                    contentDescription = stringResource(R.string.forward),
-                    modifier = Modifier.size(20.dp),
-                )
-            }
-            IconButton(onClick = onReloadOrStop, modifier = Modifier.size(40.dp)) {
-                if (loading) {
-                    Icon(
-                        Icons.Filled.Close,
-                        contentDescription = stringResource(R.string.stop),
-                        modifier = Modifier.size(20.dp),
-                    )
-                } else {
-                    Icon(
-                        Icons.Filled.Refresh,
-                        contentDescription = stringResource(R.string.reload),
-                        modifier = Modifier.size(20.dp),
-                    )
-                }
-            }
+        Column(modifier = Modifier.padding(vertical = 8.dp)) {
+            MenuActionRow(
+                iconRes = R.drawable.ic_add,
+                label = stringResource(R.string.new_tab),
+                onClick = onNewTab,
+            )
+            MenuDivider()
+            MenuActionRow(
+                iconRes = if (loading) R.drawable.ic_close else R.drawable.ic_refresh,
+                label = stringResource(if (loading) R.string.stop else R.string.reload),
+                onClick = onReload,
+            )
+            MenuActionRow(
+                iconRes = R.drawable.ic_download,
+                label = stringResource(R.string.downloads),
+                onClick = onDownloads,
+            )
+            MenuActionRow(
+                iconRes = R.drawable.ic_history,
+                label = stringResource(R.string.history),
+                onClick = onHistory,
+            )
+            MenuActionRow(
+                iconRes = R.drawable.ic_bookmarks,
+                label = stringResource(R.string.bookmarks),
+                onClick = onBookmarks,
+            )
+            MenuDivider()
+            MenuActionRow(
+                iconRes = if (bookmarked) R.drawable.ic_bookmark else R.drawable.ic_bookmark_border,
+                label = stringResource(
+                    if (bookmarked) R.string.remove_bookmark else R.string.add_bookmark,
+                ),
+                onClick = onBookmarkToggle,
+                enabled = canBookmark,
+            )
         }
     }
 }
@@ -320,25 +365,38 @@ private fun BrowserBar(
     loading: Boolean,
     onTabs: () -> Unit,
     onNewTab: () -> Unit,
-    menuOpen: Boolean,
     onMenuOpen: () -> Unit,
-    onMenuDismiss: () -> Unit,
-    onMenuNewTab: () -> Unit,
-    onMenuDownloads: () -> Unit,
-    onMenuHistory: () -> Unit,
-    onMenuBookmarks: () -> Unit,
-    canBookmark: Boolean,
-    bookmarked: Boolean,
-    onBookmarkToggle: () -> Unit,
+    modifier: Modifier = Modifier,
 ) {
     val scheme = MaterialTheme.colorScheme
+    val imeInsets = WindowInsets.ime
+    val navInsets = WindowInsets.navigationBars
+    var fieldValue by remember { mutableStateOf(TextFieldValue(address)) }
+    var addressFocused by remember { mutableStateOf(false) }
+    val focusRequester = remember { FocusRequester() }
+    val keyboard = LocalSoftwareKeyboardController.current
+    LaunchedEffect(address) {
+        if (!addressFocused && fieldValue.text != address) {
+            fieldValue = TextFieldValue(address, TextRange(address.length))
+        }
+    }
     Box(
-        modifier = Modifier
-            .fillMaxWidth()
-            .windowInsetsPadding(WindowInsets.safeDrawing.only(WindowInsetsSides.Bottom))
-            .padding(horizontal = 16.dp, vertical = 6.dp),
+        modifier = modifier,
+        contentAlignment = Alignment.BottomCenter,
     ) {
-        Surface(
+        Box(
+            modifier = Modifier
+                .fillMaxWidth()
+                .windowInsetsPadding(WindowInsets.navigationBars.only(WindowInsetsSides.Bottom))
+                .graphicsLayer {
+                    // Geser bar di layer GPU saja; layout (WebView) tidak ikut berubah tiap frame IME.
+                    val ime = imeInsets.getBottom(this)
+                    val nav = navInsets.getBottom(this)
+                    translationY = -(ime - nav).coerceAtLeast(0).toFloat()
+                }
+                .padding(horizontal = 16.dp, vertical = 6.dp),
+        ) {
+            Surface(
             modifier = Modifier
                 .fillMaxWidth()
                 .height(56.dp),
@@ -399,7 +457,7 @@ private fun BrowserBar(
                             .padding(start = 12.dp, end = 2.dp),
                         verticalAlignment = Alignment.CenterVertically,
                     ) {
-                        val secure = address.startsWith("https://")
+                        val secure = fieldValue.text.startsWith("https://")
                         Icon(
                             imageVector = if (secure) Icons.Filled.Lock else Icons.Filled.Search,
                             contentDescription = null,
@@ -407,83 +465,74 @@ private fun BrowserBar(
                             modifier = Modifier.size(18.dp),
                         )
                         Spacer(Modifier.width(8.dp))
-                        BasicTextField(
-                            value = address,
-                            onValueChange = onAddressChange,
+                        Box(
                             modifier = Modifier
                                 .weight(1f)
-                                .onFocusChanged { onAddressFocus(it.isFocused) },
-                            singleLine = true,
-                            textStyle = MaterialTheme.typography.bodyMedium.copy(color = scheme.onSurface),
-                            cursorBrush = SolidColor(scheme.primary),
-                            keyboardOptions = KeyboardOptions(
-                                keyboardType = KeyboardType.Uri,
-                                imeAction = ImeAction.Go,
-                            ),
-                            keyboardActions = KeyboardActions(onGo = { onGo() }),
-                            decorationBox = { innerTextField ->
-                                Box(contentAlignment = Alignment.CenterStart) {
-                                    if (address.isEmpty()) {
-                                        Text(
-                                            text = stringResource(R.string.address_hint),
-                                            style = MaterialTheme.typography.bodyMedium,
-                                            color = scheme.onSurfaceVariant,
-                                            maxLines = 1,
-                                            overflow = TextOverflow.Ellipsis,
-                                        )
-                                    }
-                                    innerTextField()
-                                }
-                            },
-                        )
-                        Box {
-                            IconButton(
-                                onClick = onMenuOpen,
-                                modifier = Modifier.size(38.dp),
-                            ) {
-                                Icon(
-                                    Icons.Filled.MoreVert,
-                                    contentDescription = stringResource(R.string.menu),
-                                    tint = scheme.onSurfaceVariant,
-                                    modifier = Modifier.size(20.dp),
-                                )
-                            }
-                            DropdownMenu(
-                                expanded = menuOpen,
-                                onDismissRequest = onMenuDismiss,
-                            ) {
-                                DropdownMenuItem(
-                                    text = { Text(stringResource(R.string.new_tab)) },
-                                    onClick = onMenuNewTab,
-                                )
-                                DropdownMenuItem(
-                                    text = { Text(stringResource(R.string.downloads)) },
-                                    onClick = onMenuDownloads,
-                                )
-                                DropdownMenuItem(
-                                    text = { Text(stringResource(R.string.history)) },
-                                    onClick = onMenuHistory,
-                                )
-                                DropdownMenuItem(
-                                    text = { Text(stringResource(R.string.bookmarks)) },
-                                    onClick = onMenuBookmarks,
-                                )
-                                DropdownMenuItem(
-                                    text = {
-                                        Text(
-                                            stringResource(
-                                                if (bookmarked) {
-                                                    R.string.remove_bookmark
-                                                } else {
-                                                    R.string.add_bookmark
-                                                },
-                                            ),
-                                        )
+                                .fillMaxHeight(),
+                            contentAlignment = Alignment.CenterStart,
+                        ) {
+                            BasicTextField(
+                                value = fieldValue,
+                                onValueChange = {
+                                    fieldValue = it
+                                    onAddressChange(it.text)
+                                },
+                                modifier = Modifier
+                                    .fillMaxWidth()
+                                    .focusRequester(focusRequester)
+                                    .onFocusChanged { state ->
+                                        addressFocused = state.isFocused
+                                        onAddressFocus(state.isFocused)
                                     },
-                                    onClick = onBookmarkToggle,
-                                    enabled = canBookmark,
+                                singleLine = true,
+                                textStyle = MaterialTheme.typography.bodyMedium.copy(color = scheme.onSurface),
+                                cursorBrush = SolidColor(scheme.primary),
+                                keyboardOptions = KeyboardOptions(
+                                    keyboardType = KeyboardType.Uri,
+                                    imeAction = ImeAction.Go,
+                                ),
+                                keyboardActions = KeyboardActions(onGo = { onGo() }),
+                                decorationBox = { innerTextField ->
+                                    Box(contentAlignment = Alignment.CenterStart) {
+                                        if (fieldValue.text.isEmpty()) {
+                                            Text(
+                                                text = stringResource(R.string.address_hint),
+                                                style = MaterialTheme.typography.bodyMedium,
+                                                color = scheme.onSurfaceVariant,
+                                                maxLines = 1,
+                                                overflow = TextOverflow.Ellipsis,
+                                            )
+                                        }
+                                        innerTextField()
+                                    }
+                                },
+                            )
+                            if (!addressFocused) {
+                                Box(
+                                    modifier = Modifier
+                                        .matchParentSize()
+                                        .pointerInput(Unit) {
+                                            detectTapGestures {
+                                                fieldValue = fieldValue.copy(
+                                                    selection = TextRange(0, fieldValue.text.length),
+                                                )
+                                                focusRequester.requestFocus()
+                                                keyboard?.show()
+                                            }
+                                        },
                                 )
                             }
+                        }
+                        IconButton(
+                            onClick = onMenuOpen,
+                            modifier = Modifier.size(38.dp),
+                        ) {
+                            Icon(
+                                Icons.Filled.MoreVert,
+                                contentDescription = stringResource(R.string.menu),
+                                tint = scheme.onSurfaceVariant,
+                                modifier = Modifier.size(20.dp),
+                            )
                         }
                     }
                 }
@@ -501,8 +550,55 @@ private fun BrowserBar(
                 }
             }
         }
+        }
     }
 }
+
+@Composable
+private fun MenuActionRow(
+    @DrawableRes iconRes: Int,
+    label: String,
+    onClick: () -> Unit,
+    enabled: Boolean = true,
+) {
+    val scheme = MaterialTheme.colorScheme
+    val contentColor = if (enabled) scheme.onSurface else scheme.onSurface.copy(alpha = 0.38f)
+    Row(
+        modifier = Modifier
+            .fillMaxWidth()
+            .height(48.dp)
+            .clickable(enabled = enabled, role = Role.Button, onClick = onClick)
+            .padding(horizontal = 12.dp),
+        verticalAlignment = Alignment.CenterVertically,
+    ) {
+        Icon(
+            painter = painterResource(iconRes),
+            contentDescription = null,
+            tint = contentColor,
+            modifier = Modifier.size(24.dp),
+        )
+        Spacer(Modifier.width(16.dp))
+        Text(
+            text = label,
+            style = MaterialTheme.typography.bodyLarge,
+            color = contentColor,
+            maxLines = 1,
+            overflow = TextOverflow.Ellipsis,
+        )
+    }
+}
+
+@Composable
+private fun MenuDivider() {
+    HorizontalDivider(
+        modifier = Modifier.padding(horizontal = 12.dp, vertical = 6.dp),
+        thickness = 1.dp,
+        color = MaterialTheme.colorScheme.outlineVariant.copy(alpha = 0.6f),
+    )
+}
+
+private fun displayAddress(tab: BrowserTab?): String =
+    tab?.url?.takeUnless { it == HOME_PAGE }.orEmpty()
 
 private fun Context.findActivity(): Activity? = when (this) {
     is Activity -> this

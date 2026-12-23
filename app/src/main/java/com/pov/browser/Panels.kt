@@ -17,6 +17,9 @@ import androidx.compose.foundation.layout.padding
 import androidx.compose.foundation.layout.size
 import androidx.compose.foundation.layout.width
 import androidx.compose.foundation.lazy.LazyColumn
+import androidx.compose.foundation.lazy.grid.GridCells
+import androidx.compose.foundation.lazy.grid.LazyVerticalGrid
+import androidx.compose.foundation.lazy.grid.items
 import androidx.compose.foundation.lazy.items
 import androidx.compose.foundation.shape.CircleShape
 import androidx.compose.foundation.shape.RoundedCornerShape
@@ -38,6 +41,7 @@ import androidx.compose.runtime.setValue
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.draw.clip
+import androidx.compose.ui.res.painterResource
 import androidx.compose.ui.res.stringResource
 import androidx.compose.ui.text.style.TextOverflow
 import androidx.compose.ui.unit.dp
@@ -83,6 +87,20 @@ fun TabsPanel(controller: BrowserController, onClose: () -> Unit, onSelect: (Lon
             title = stringResource(R.string.tabs),
             onClose = onClose,
             action = {
+                IconButton(
+                    onClick = { controller.toggleTabGridMode() },
+                    modifier = Modifier.size(40.dp),
+                ) {
+                    Icon(
+                        painter = painterResource(
+                            if (controller.tabGridMode) R.drawable.ic_view_list else R.drawable.ic_view_grid,
+                        ),
+                        contentDescription = stringResource(
+                            if (controller.tabGridMode) R.string.tab_view_list else R.string.tab_view_grid,
+                        ),
+                        modifier = Modifier.size(20.dp),
+                    )
+                }
                 TextButton(
                     onClick = {
                         controller.newTab()
@@ -93,6 +111,9 @@ fun TabsPanel(controller: BrowserController, onClose: () -> Unit, onSelect: (Lon
                 }
             },
         )
+        if (controller.tabGridMode) {
+            TabsGrid(controller, onSelect)
+        } else {
         LazyColumn(
             modifier = Modifier.fillMaxSize(),
             contentPadding = PaddingValues(start = 16.dp, end = 16.dp, top = 4.dp, bottom = 24.dp),
@@ -100,6 +121,12 @@ fun TabsPanel(controller: BrowserController, onClose: () -> Unit, onSelect: (Lon
         ) {
             items(controller.tabs, key = { it.id }) { tab ->
                 val active = tab.id == controller.activeTabId
+                val isHome = tab.url == HOME_PAGE
+                val title = if (isHome) {
+                    stringResource(R.string.home_title)
+                } else {
+                    tab.title.ifBlank { stringResource(R.string.untitled_tab) }
+                }
                 Surface(
                     modifier = Modifier
                         .fillMaxWidth()
@@ -132,8 +159,7 @@ fun TabsPanel(controller: BrowserController, onClose: () -> Unit, onSelect: (Lon
                             contentAlignment = Alignment.Center,
                         ) {
                             Text(
-                                text = tab.title.ifBlank { tab.url }
-                                    .trim()
+                                text = title.trim()
                                     .take(1)
                                     .uppercase()
                                     .ifEmpty { "?" },
@@ -144,13 +170,17 @@ fun TabsPanel(controller: BrowserController, onClose: () -> Unit, onSelect: (Lon
                         Spacer(Modifier.width(12.dp))
                         Column(Modifier.weight(1f)) {
                             Text(
-                                text = tab.title.ifBlank { stringResource(R.string.untitled_tab) },
+                                text = title,
                                 style = MaterialTheme.typography.titleMedium,
                                 maxLines = 1,
                                 overflow = TextOverflow.Ellipsis,
                             )
                             Text(
-                                text = tab.url,
+                                text = if (isHome) {
+                                    stringResource(R.string.app_name)
+                                } else {
+                                    tab.url
+                                },
                                 style = MaterialTheme.typography.bodySmall,
                                 color = MaterialTheme.colorScheme.onSurfaceVariant,
                                 maxLines = 1,
@@ -164,6 +194,94 @@ fun TabsPanel(controller: BrowserController, onClose: () -> Unit, onSelect: (Lon
                                 modifier = Modifier.size(20.dp),
                             )
                         }
+                    }
+                }
+            }
+        }
+        }
+    }
+}
+
+@Composable
+private fun TabsGrid(controller: BrowserController, onSelect: (Long) -> Unit) {
+    LazyVerticalGrid(
+        columns = GridCells.Fixed(2),
+        modifier = Modifier.fillMaxSize(),
+        contentPadding = PaddingValues(start = 16.dp, end = 16.dp, top = 4.dp, bottom = 24.dp),
+        horizontalArrangement = Arrangement.spacedBy(10.dp),
+        verticalArrangement = Arrangement.spacedBy(10.dp),
+    ) {
+        items(controller.tabs, key = { it.id }) { tab ->
+            val active = tab.id == controller.activeTabId
+            val isHome = tab.url == HOME_PAGE
+            val title = if (isHome) {
+                stringResource(R.string.home_title)
+            } else {
+                tab.title.ifBlank { stringResource(R.string.untitled_tab) }
+            }
+            val scheme = MaterialTheme.colorScheme
+            Surface(
+                modifier = Modifier
+                    .fillMaxWidth()
+                    .height(140.dp)
+                    .clip(RoundedCornerShape(18.dp))
+                    .clickable { onSelect(tab.id) },
+                shape = RoundedCornerShape(18.dp),
+                color = if (active) scheme.secondaryContainer else scheme.surfaceContainer,
+                border = if (active) {
+                    BorderStroke(1.dp, scheme.primary.copy(alpha = 0.5f))
+                } else {
+                    null
+                },
+                tonalElevation = 1.dp,
+            ) {
+                Box(
+                    modifier = Modifier
+                        .fillMaxSize()
+                        .padding(start = 12.dp, top = 12.dp, end = 8.dp, bottom = 10.dp),
+                ) {
+                    Column(Modifier.fillMaxSize()) {
+                        Box(
+                            modifier = Modifier
+                                .size(34.dp)
+                                .clip(RoundedCornerShape(10.dp))
+                                .background(scheme.surfaceContainerHigh),
+                            contentAlignment = Alignment.Center,
+                        ) {
+                            Text(
+                                text = title.trim().take(1).uppercase().ifEmpty { "?" },
+                                style = MaterialTheme.typography.titleSmall,
+                                color = scheme.primary,
+                            )
+                        }
+                        Spacer(Modifier.height(8.dp))
+                        Text(
+                            text = title,
+                            style = MaterialTheme.typography.titleSmall,
+                            maxLines = 2,
+                            overflow = TextOverflow.Ellipsis,
+                            modifier = Modifier.padding(end = 22.dp),
+                        )
+                        Spacer(Modifier.weight(1f))
+                        Text(
+                            text = if (isHome) stringResource(R.string.app_name) else tab.url,
+                            style = MaterialTheme.typography.bodySmall,
+                            color = scheme.onSurfaceVariant,
+                            maxLines = 1,
+                            overflow = TextOverflow.Ellipsis,
+                        )
+                    }
+                    IconButton(
+                        onClick = { controller.closeTab(tab.id) },
+                        modifier = Modifier
+                            .size(28.dp)
+                            .align(Alignment.TopEnd),
+                    ) {
+                        Icon(
+                            Icons.Filled.Close,
+                            contentDescription = stringResource(R.string.close),
+                            modifier = Modifier.size(16.dp),
+                        )
                     }
                 }
             }

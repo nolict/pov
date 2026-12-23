@@ -23,11 +23,12 @@ Semua perintah dijalankan dari root repo di mesin lokal, tetapi eksekusi nyata t
 |------|---------|
 | setup (sekali) | `bash tools/sbx.sh setup` |
 | test (cargo test + clippy + fmt) | `bash tools/sbx.sh test` |
-| build APK debug | `bash tools/sbx.sh build` |
-| ambil APK ke `dist/` | `bash tools/sbx.sh pull` |
-| release | GitHub Actions -> Release (lihat `.agents/release.md`) |
+|build APK release|`bash tools/sbx.sh build` (otomatis pull ke `dist/` + salin ke `/mnt/sdcard/pov-browser-release.apk`)|
+|ambil APK ke `dist/`|`bash tools/sbx.sh pull`|
+|release|GitHub Actions -> Release (lihat `.agents/release.md`)|
 
-APK di sandbox: `/home/agent/pov/dist/pov-browser-debug.apk`.
+APK di sandbox: `/home/agent/pov/dist/pov-browser-release.apk`.
+Wajib: setiap selesai build, APK release disalin ke `/mnt/sdcard/pov-browser-release.apk`.
 
 ## Commit message
 Wajib bahasa Inggris, satu baris, Conventional Commits.
@@ -57,7 +58,7 @@ Wajib bahasa Inggris, satu baris, Conventional Commits.
 
 ## Definition of Done
 1. `bash tools/sbx.sh test` lulus (test, clippy, fmt).
-2. `bash tools/sbx.sh build` lulus dan APK berisi `lib/arm64-v8a/libpov_core.so`.
+2. `bash tools/sbx.sh build` lulus, APK release berisi `lib/arm64-v8a/libpov_core.so`.
 3. Docs di `.agents/` diperbarui kalau perilaku/struktur berubah.
 4. Klaim verifikasi hanya dari perintah yang benar-benar dijalankan.
 
