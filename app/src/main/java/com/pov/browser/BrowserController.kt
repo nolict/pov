@@ -138,6 +138,13 @@ class BrowserController(private val activity: Activity) {
         persistTabs()
     }
 
+    fun switchTab(delta: Int) {
+        if (tabs.size < 2) return
+        val index = tabs.indexOfFirst { it.id == activeTabId }
+        if (index < 0) return
+        selectTab(tabs[(index + delta).mod(tabs.size)].id)
+    }
+
     fun newTab(url: String = HOME_PAGE, select: Boolean = true) {
         val tab = BrowserTab(id = nextId++, url = url)
         tabs.add(tab)

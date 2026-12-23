@@ -10,6 +10,7 @@ import androidx.compose.foundation.background
 import androidx.compose.foundation.border
 import androidx.compose.foundation.clickable
 import androidx.compose.foundation.gestures.detectTapGestures
+import androidx.compose.foundation.layout.Arrangement
 import androidx.compose.foundation.layout.Box
 import androidx.compose.foundation.layout.Column
 import androidx.compose.foundation.layout.Row
@@ -257,12 +258,24 @@ fun BrowserScreen() {
                     .pointerInput(Unit) { detectTapGestures { menuOpen = false } },
             )
             BrowserMenu(
+                canSwitchTab = controller.tabs.size > 1,
+                canReload = currentUrl != HOME_PAGE,
                 loading = activeTab?.loading == true,
                 canBookmark = canBookmark,
                 bookmarked = bookmarked,
                 onNewTab = {
                     menuOpen = false
                     newTab()
+                },
+                onPrevTab = {
+                    menuOpen = false
+                    controller.switchTab(-1)
+                    clearInput()
+                },
+                onNextTab = {
+                    menuOpen = false
+                    controller.switchTab(1)
+                    clearInput()
                 },
                 onReload = {
                     menuOpen = false
@@ -296,10 +309,14 @@ fun BrowserScreen() {
 
 @Composable
 private fun BrowserMenu(
+    canSwitchTab: Boolean,
+    canReload: Boolean,
     loading: Boolean,
     canBookmark: Boolean,
     bookmarked: Boolean,
     onNewTab: () -> Unit,
+    onPrevTab: () -> Unit,
+    onNextTab: () -> Unit,
     onReload: () -> Unit,
     onDownloads: () -> Unit,
     onHistory: () -> Unit,
@@ -322,11 +339,6 @@ private fun BrowserMenu(
             )
             MenuDivider()
             MenuActionRow(
-                iconRes = if (loading) R.drawable.ic_close else R.drawable.ic_refresh,
-                label = stringResource(if (loading) R.string.stop else R.string.reload),
-                onClick = onReload,
-            )
-            MenuActionRow(
                 iconRes = R.drawable.ic_download,
                 label = stringResource(R.string.downloads),
                 onClick = onDownloads,
@@ -342,14 +354,40 @@ private fun BrowserMenu(
                 onClick = onBookmarks,
             )
             MenuDivider()
-            MenuActionRow(
-                iconRes = if (bookmarked) R.drawable.ic_bookmark else R.drawable.ic_bookmark_border,
-                label = stringResource(
-                    if (bookmarked) R.string.remove_bookmark else R.string.add_bookmark,
-                ),
-                onClick = onBookmarkToggle,
-                enabled = canBookmark,
-            )
+            Row(
+                modifier = Modifier
+                    .fillMaxWidth()
+                    .padding(horizontal = 8.dp, vertical = 4.dp),
+                horizontalArrangement = Arrangement.SpaceEvenly,
+                verticalAlignment = Alignment.CenterVertically,
+            ) {
+                ShortcutButton(
+                    iconRes = R.drawable.ic_arrow_back,
+                    label = stringResource(R.string.previous_tab),
+                    enabled = canSwitchTab,
+                    onClick = onPrevTab,
+                )
+                ShortcutButton(
+                    iconRes = R.drawable.ic_arrow_forward,
+                    label = stringResource(R.string.next_tab),
+                    enabled = canSwitchTab,
+                    onClick = onNextTab,
+                )
+                ShortcutButton(
+                    iconRes = if (loading) R.drawable.ic_close else R.drawable.ic_refresh,
+                    label = stringResource(if (loading) R.string.stop else R.string.reload),
+                    enabled = canReload,
+                    onClick = onReload,
+                )
+                ShortcutButton(
+                    iconRes = if (bookmarked) R.drawable.ic_bookmark else R.drawable.ic_bookmark_border,
+                    label = stringResource(
+                        if (bookmarked) R.string.remove_bookmark else R.string.add_bookmark,
+                    ),
+                    enabled = canBookmark,
+                    onClick = onBookmarkToggle,
+                )
+            }
         }
     }
 }
@@ -394,163 +432,183 @@ private fun BrowserBar(
                     val nav = navInsets.getBottom(this)
                     translationY = -(ime - nav).coerceAtLeast(0).toFloat()
                 }
-                .padding(horizontal = 16.dp, vertical = 6.dp),
+                .padding(horizontal = 8.dp, vertical = 6.dp),
         ) {
             Surface(
-            modifier = Modifier
-                .fillMaxWidth()
-                .height(56.dp),
-            shape = CircleShape,
-            color = scheme.surfaceContainer,
-            tonalElevation = 2.dp,
-            shadowElevation = 4.dp,
-        ) {
-            Row(
                 modifier = Modifier
-                    .fillMaxSize()
-                    .padding(horizontal = 4.dp),
-                verticalAlignment = Alignment.CenterVertically,
+                    .fillMaxWidth()
+                    .height(56.dp),
+                shape = CircleShape,
+                color = scheme.surfaceContainer,
+                tonalElevation = 2.dp,
+                shadowElevation = 4.dp,
             ) {
-                Box(
+                Row(
                     modifier = Modifier
-                        .size(48.dp)
-                        .clip(CircleShape)
-                        .clickable(onClick = onTabs),
-                    contentAlignment = Alignment.Center,
+                        .fillMaxSize()
+                        .padding(horizontal = 4.dp),
+                    verticalAlignment = Alignment.CenterVertically,
                 ) {
                     Box(
                         modifier = Modifier
-                            .defaultMinSize(minWidth = 22.dp, minHeight = 20.dp)
-                            .height(20.dp)
-                            .border(2.dp, scheme.onSurfaceVariant, RoundedCornerShape(6.dp))
-                            .padding(horizontal = 4.dp),
+                            .weight(1f)
+                            .height(42.dp)
+                            .clip(CircleShape)
+                            .background(scheme.surfaceContainerHigh)
+                            .drawBehind {
+                                if (loading) {
+                                    val fraction = (progress.coerceIn(0, 100) / 100f).coerceAtLeast(0.08f)
+                                    drawRect(
+                                        color = scheme.primary.copy(alpha = 0.16f),
+                                        size = Size(size.width * fraction, size.height),
+                                    )
+                                }
+                            },
                         contentAlignment = Alignment.Center,
                     ) {
-                        Text(
-                            text = if (tabCount > 99) "99+" else tabCount.toString(),
-                            style = MaterialTheme.typography.labelSmall,
-                            color = scheme.onSurfaceVariant,
-                        )
-                    }
-                }
-                Spacer(Modifier.width(4.dp))
-                Box(
-                    modifier = Modifier
-                        .weight(1f)
-                        .height(42.dp)
-                        .clip(CircleShape)
-                        .background(scheme.surfaceContainerHigh)
-                        .drawBehind {
-                            if (loading) {
-                                val fraction = (progress.coerceIn(0, 100) / 100f).coerceAtLeast(0.08f)
-                                drawRect(
-                                    color = scheme.primary.copy(alpha = 0.16f),
-                                    size = Size(size.width * fraction, size.height),
+                        Row(
+                            modifier = Modifier
+                                .fillMaxSize()
+                                .padding(start = 12.dp, end = 2.dp),
+                            verticalAlignment = Alignment.CenterVertically,
+                        ) {
+                            val secure = fieldValue.text.startsWith("https://")
+                            Icon(
+                                imageVector = if (secure) Icons.Filled.Lock else Icons.Filled.Search,
+                                contentDescription = null,
+                                tint = if (secure) scheme.primary else scheme.onSurfaceVariant,
+                                modifier = Modifier.size(18.dp),
+                            )
+                            Spacer(Modifier.width(8.dp))
+                            Box(
+                                modifier = Modifier
+                                    .weight(1f)
+                                    .fillMaxHeight(),
+                                contentAlignment = Alignment.CenterStart,
+                            ) {
+                                BasicTextField(
+                                    value = fieldValue,
+                                    onValueChange = {
+                                        fieldValue = it
+                                        onAddressChange(it.text)
+                                    },
+                                    modifier = Modifier
+                                        .fillMaxWidth()
+                                        .focusRequester(focusRequester)
+                                        .onFocusChanged { state ->
+                                            addressFocused = state.isFocused
+                                            onAddressFocus(state.isFocused)
+                                        },
+                                    singleLine = true,
+                                    textStyle = MaterialTheme.typography.bodyMedium.copy(color = scheme.onSurface),
+                                    cursorBrush = SolidColor(scheme.primary),
+                                    keyboardOptions = KeyboardOptions(
+                                        keyboardType = KeyboardType.Uri,
+                                        imeAction = ImeAction.Go,
+                                    ),
+                                    keyboardActions = KeyboardActions(onGo = { onGo() }),
+                                    decorationBox = { innerTextField ->
+                                        Box(contentAlignment = Alignment.CenterStart) {
+                                            if (fieldValue.text.isEmpty()) {
+                                                Text(
+                                                    text = stringResource(R.string.address_hint),
+                                                    style = MaterialTheme.typography.bodyMedium,
+                                                    color = scheme.onSurfaceVariant,
+                                                    maxLines = 1,
+                                                    overflow = TextOverflow.Ellipsis,
+                                                )
+                                            }
+                                            innerTextField()
+                                        }
+                                    },
+                                )
+                                if (!addressFocused) {
+                                    Box(
+                                        modifier = Modifier
+                                            .matchParentSize()
+                                            .pointerInput(Unit) {
+                                                detectTapGestures {
+                                                    fieldValue = fieldValue.copy(
+                                                        selection = TextRange(0, fieldValue.text.length),
+                                                    )
+                                                    focusRequester.requestFocus()
+                                                    keyboard?.show()
+                                                }
+                                            },
+                                    )
+                                }
+                            }
+                            IconButton(
+                                onClick = onMenuOpen,
+                                modifier = Modifier.size(38.dp),
+                            ) {
+                                Icon(
+                                    Icons.Filled.MoreVert,
+                                    contentDescription = stringResource(R.string.menu),
+                                    tint = scheme.onSurfaceVariant,
+                                    modifier = Modifier.size(20.dp),
                                 )
                             }
-                        },
-                    contentAlignment = Alignment.Center,
-                ) {
-                    Row(
-                        modifier = Modifier
-                            .fillMaxSize()
-                            .padding(start = 12.dp, end = 2.dp),
-                        verticalAlignment = Alignment.CenterVertically,
+                        }
+                    }
+                    IconButton(
+                        onClick = onNewTab,
+                        modifier = Modifier.size(48.dp),
                     ) {
-                        val secure = fieldValue.text.startsWith("https://")
                         Icon(
-                            imageVector = if (secure) Icons.Filled.Lock else Icons.Filled.Search,
-                            contentDescription = null,
-                            tint = if (secure) scheme.primary else scheme.onSurfaceVariant,
-                            modifier = Modifier.size(18.dp),
+                            Icons.Filled.Add,
+                            contentDescription = stringResource(R.string.new_tab),
+                            tint = scheme.primary,
+                            modifier = Modifier.size(24.dp),
                         )
-                        Spacer(Modifier.width(8.dp))
+                    }
+                    Box(
+                        modifier = Modifier
+                            .size(48.dp)
+                            .clip(CircleShape)
+                            .clickable(onClick = onTabs),
+                        contentAlignment = Alignment.Center,
+                    ) {
                         Box(
                             modifier = Modifier
-                                .weight(1f)
-                                .fillMaxHeight(),
-                            contentAlignment = Alignment.CenterStart,
+                                .defaultMinSize(minWidth = 22.dp, minHeight = 20.dp)
+                                .height(20.dp)
+                                .border(2.dp, scheme.onSurfaceVariant, RoundedCornerShape(6.dp))
+                                .padding(horizontal = 4.dp),
+                            contentAlignment = Alignment.Center,
                         ) {
-                            BasicTextField(
-                                value = fieldValue,
-                                onValueChange = {
-                                    fieldValue = it
-                                    onAddressChange(it.text)
-                                },
-                                modifier = Modifier
-                                    .fillMaxWidth()
-                                    .focusRequester(focusRequester)
-                                    .onFocusChanged { state ->
-                                        addressFocused = state.isFocused
-                                        onAddressFocus(state.isFocused)
-                                    },
-                                singleLine = true,
-                                textStyle = MaterialTheme.typography.bodyMedium.copy(color = scheme.onSurface),
-                                cursorBrush = SolidColor(scheme.primary),
-                                keyboardOptions = KeyboardOptions(
-                                    keyboardType = KeyboardType.Uri,
-                                    imeAction = ImeAction.Go,
-                                ),
-                                keyboardActions = KeyboardActions(onGo = { onGo() }),
-                                decorationBox = { innerTextField ->
-                                    Box(contentAlignment = Alignment.CenterStart) {
-                                        if (fieldValue.text.isEmpty()) {
-                                            Text(
-                                                text = stringResource(R.string.address_hint),
-                                                style = MaterialTheme.typography.bodyMedium,
-                                                color = scheme.onSurfaceVariant,
-                                                maxLines = 1,
-                                                overflow = TextOverflow.Ellipsis,
-                                            )
-                                        }
-                                        innerTextField()
-                                    }
-                                },
-                            )
-                            if (!addressFocused) {
-                                Box(
-                                    modifier = Modifier
-                                        .matchParentSize()
-                                        .pointerInput(Unit) {
-                                            detectTapGestures {
-                                                fieldValue = fieldValue.copy(
-                                                    selection = TextRange(0, fieldValue.text.length),
-                                                )
-                                                focusRequester.requestFocus()
-                                                keyboard?.show()
-                                            }
-                                        },
-                                )
-                            }
-                        }
-                        IconButton(
-                            onClick = onMenuOpen,
-                            modifier = Modifier.size(38.dp),
-                        ) {
-                            Icon(
-                                Icons.Filled.MoreVert,
-                                contentDescription = stringResource(R.string.menu),
-                                tint = scheme.onSurfaceVariant,
-                                modifier = Modifier.size(20.dp),
+                            Text(
+                                text = if (tabCount > 99) "99+" else tabCount.toString(),
+                                style = MaterialTheme.typography.labelSmall,
+                                color = scheme.onSurfaceVariant,
                             )
                         }
                     }
-                }
-                Spacer(Modifier.width(4.dp))
-                IconButton(
-                    onClick = onNewTab,
-                    modifier = Modifier.size(48.dp),
-                ) {
-                    Icon(
-                        Icons.Filled.Add,
-                        contentDescription = stringResource(R.string.new_tab),
-                        tint = scheme.primary,
-                        modifier = Modifier.size(24.dp),
-                    )
                 }
             }
         }
-        }
+    }
+}
+
+@Composable
+private fun ShortcutButton(
+    @DrawableRes iconRes: Int,
+    label: String,
+    onClick: () -> Unit,
+    enabled: Boolean = true,
+) {
+    val scheme = MaterialTheme.colorScheme
+    IconButton(
+        onClick = onClick,
+        enabled = enabled,
+        modifier = Modifier.size(48.dp),
+    ) {
+        Icon(
+            painter = painterResource(iconRes),
+            contentDescription = label,
+            tint = if (enabled) scheme.onSurfaceVariant else scheme.onSurface.copy(alpha = 0.32f),
+            modifier = Modifier.size(24.dp),
+        )
     }
 }
 

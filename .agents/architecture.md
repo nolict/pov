@@ -19,7 +19,7 @@ flowchart LR
 |---|---|
 | `app/src/main/java/com/pov/browser/MainActivity.kt` | Activity, edge-to-edge, pasang Compose |
 | `app/src/main/java/com/pov/browser/Theme.kt` | Tema Material 3: palet Oceanic (dark) + Lighter (light) dari material-theme.com, typography kustom |
-| `app/src/main/java/com/pov/browser/BrowserScreen.kt` | Chrome UI: bottom bar overlay gaya Ardia (tab counter, address pill + load wash, tombol tiga titik dengan menu overlay in-window ikon+label+divider termasuk Muat ulang (tanpa Popup agar ringan), plus; digeser via `graphicsLayer` mengikuti IME tanpa me-resize WebView), auto-select semua teks saat address field fokus, host WebView, overlay beranda, panel overlay, back handler. Pill navigasi atas (back/forward/refresh) dihapus. |
+| `app/src/main/java/com/pov/browser/BrowserScreen.kt` | Chrome UI: bottom bar overlay gaya Ardia (address pill mentok kiri + load wash, tombol tab baru, tab counter di kanan, digeser via `graphicsLayer` mengikuti IME tanpa me-resize WebView), tombol tiga titik membuka menu overlay in-window ikon+label+divider (Tab baru/Unduhan/Riwayat/Bookmark) plus baris shortcut ikon tanpa teks di bawah menu (tab sebelumnya, tab berikutnya, refresh/stop, bookmark), auto-select semua teks saat address field fokus, host WebView, overlay beranda, panel overlay, back handler. |
 | `app/src/main/java/com/pov/browser/HomePage.kt` | Beranda internal (`pov://home`): kolom pencarian/URL + grid "Sering dikunjungi" dari riwayat (urut jumlah kunjungan) |
 | `app/src/main/java/com/pov/browser/BrowserController.kt` | State tab, WebView per tab, navigasi, home page internal (`HOME_PAGE = "pov://home"`), download (`DownloadManager`), riwayat + hitungan kunjungan, bookmark, halaman error |
 | `app/src/main/java/com/pov/browser/BrowserStore.kt` | Persistensi tab aktif, riwayat (termasuk jumlah kunjungan), bookmark di `SharedPreferences` (JSON via `org.json`) + migrasi tab home DuckDuckGo lama ke beranda internal |
@@ -38,7 +38,7 @@ flowchart LR
 6. Multi-tab: tiap tab punya `WebView` sendiri di map `BrowserController`; host `FrameLayout` menampilkan WebView tab aktif. Tab bisa dibuat, ditutup, dipilih dari panel Tab; URL/judul/tab aktif disimpan dan dipulihkan. Tab home lama (`duckduckgo.com`) dimigrasi sekali ke beranda internal saat restore.
 7. Unduhan: `DownloadListener` -> `DownloadManager.Request` (nama file aman & unik, cookie + User-Agent diteruskan, tujuan direktori eksternal khusus aplikasi). Panel Unduhan query `DownloadManager`, bisa membuka (URI + `FLAG_GRANT_READ_URI_PERMISSION`) dan menghapus.
 8. Riwayat (maks 200, dedupe per URL, plus jumlah kunjungan) dan bookmark disimpan di `SharedPreferences`; bookmark halaman aktif di-toggle dari menu overflow.
-9. Navigasi: tombol back/forward tidak ada di UI; back memakai tombol/gestur sistem via `BackHandler` ke `goBack()` WebView, atau keluar jika tidak ada riwayat. Refresh/stop ada di menu tiga titik.
+9. Navigasi: tombol tiga titik membuka menu berisi Tab baru, Unduhan, Riwayat, Bookmark, dan baris shortcut ikon tanpa teks di bagian bawah menu (pindah tab sebelumnya/berikutnya dengan wrap-around, refresh/stop, bookmark); tombol/gestur sistem via `BackHandler` ke `goBack()` WebView, atau keluar jika tidak ada riwayat.
 10. Back Android: jika panel terbuka -> tutup panel; jika tab aktif `canGoBack` -> `goBack()`; selain itu keluar.
 
 ## Batas keamanan
