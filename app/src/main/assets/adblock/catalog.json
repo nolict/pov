@@ -1,5 +1,5 @@
 {
-  "version": 3,
+  "version": 6,
   "lists": [
     {
       "id": "ublock-filters",
@@ -279,6 +279,14 @@
       "url": "https://raw.githubusercontent.com/brave/adblock-lists/refs/heads/master/brave-lists/brave-elc-resources.txt",
       "asset": "adblock/lists/brave-elc-resources.txt",
       "source": "Brave Cookie Notices",
+      "trusted": true
+    },
+    {
+      "id": "pov",
+      "title": "Pov",
+      "url": "",
+      "asset": "adblock/lists/pov.txt",
+      "source": "Pov",
       "trusted": true
     }
   ]

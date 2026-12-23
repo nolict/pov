@@ -36,8 +36,16 @@ class AdblockRequestClassifierTest {
             AdblockRequestClassifier.classify("https://x.test/api?x=1", null, null, "GET"),
         )
         assertEquals(
-            "xmlhttprequest,ping",
-            AdblockRequestClassifier.classify("https://x.test/collect", "*/*", null, "POST"),
+            "ping",
+            AdblockRequestClassifier.classify("https://x.test/collect", "*/*", null, "POST", isLinkPing = true),
+        )
+    }
+
+    @Test
+    fun youtubeVideoStreamIsNotAPing() {
+        assertEquals(
+            "xmlhttprequest",
+            AdblockRequestClassifier.classify("https://rr1.googlevideo.com/videoplayback?expire=1", "*/*", null, "POST"),
         )
     }
 

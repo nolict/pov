@@ -1188,7 +1188,13 @@ class BrowserController(private val activity: Activity) {
             PovCore.nativeCheckNetwork(
                 url,
                 AdblockRequestClassifier.chooseSourceUrl(pageUrl, referer, url),
-                AdblockRequestClassifier.classify(url, header("Accept"), header("Sec-Fetch-Dest"), method),
+                AdblockRequestClassifier.classify(
+                    url,
+                    header("Accept"),
+                    header("Sec-Fetch-Dest"),
+                    method,
+                    isLinkPing = header("Ping-To") != null,
+                ),
                 method,
             )
         } catch (_: Throwable) {
@@ -1274,7 +1280,10 @@ class BrowserController(private val activity: Activity) {
     ) {
         val origin = SiteKey.originRule(url)
         val known = tabScriptlets[tabId]?.takeIf { it.revision == adblock.engineRevision }
-        if (origin == null || !documentStartSupported || !adblock.isReady() ||
+        // Before the engine is ready the lookup waits for it. Otherwise a tab restored while the
+        // filters compile, as after an app update, runs its page without scriptlets.
+        val pointless = !adblock.isReady() && !adblock.isFilteringEnabledFor(url)
+        if (origin == null || !documentStartSupported || pointless ||
             known?.handlers?.containsKey(origin) == true
         ) {
             onReady()

@@ -17,7 +17,9 @@ object AdblockRequestClassifier {
         accept: String? = null,
         secFetchDest: String? = null,
         method: String? = null,
+        isLinkPing: Boolean = false,
     ): String {
+        if (isLinkPing) return "ping"
         val dest = secFetchDest?.trim()?.lowercase(Locale.ROOT).orEmpty()
         when (dest) {
             "script", "worker", "sharedworker", "serviceworker" -> return "script"
@@ -64,7 +66,9 @@ object AdblockRequestClassifier {
             "html", "htm" -> "subdocument"
             "json", "xml", "txt" -> "xmlhttprequest"
             // Script tags and fetch both send `Accept: */*`; only scripts are always GET.
-            else -> if (method.equals("POST", ignoreCase = true)) "xmlhttprequest,ping" else "script,xmlhttprequest"
+            // A beacon looks the same as a fetch POST. Guessing "ping" would let EasyPrivacy's
+            // `*$ping,third-party` block every cross-site POST, such as YouTube's video stream.
+            else -> if (method.equals("POST", ignoreCase = true)) "xmlhttprequest" else "script,xmlhttprequest"
         }
     }
 

@@ -1,0 +1,8 @@
+! Title: Pov
+! Maintained with the app; not downloaded.
+
+! With its ad removed, a YouTube video opened from another one still waits 4-9 seconds, because the
+! server holds the stream for the length of the ad. This player parameter asks for a session
+! without an ad slot, so there is nothing to wait for.
+m.youtube.com##+js(trusted-edit-inbound-object, JSON.stringify, 0, .playerRequest[?.playbackContext][?!.params]+={"params":"yAEB"})
+m.youtube.com##+js(trusted-edit-inbound-object, JSON.stringify, 0, .playerRequest[?.playbackContext].params=repl({"regex":"^(?!yAEB)"\,"replacement":"yAEB"}))

@@ -426,7 +426,8 @@ class AdblockManager private constructor(context: Context) {
         for (spec in activeCatalog) {
             currentTexts[spec.id] =
                 store.readLastGoodText(spec.id) ?: store.readAssetText(spec.asset) ?: ""
-            urls[spec.id] = spec.url
+            // Pov's own list ships with the app and has no download address.
+            if (spec.url.isNotEmpty()) urls[spec.id] = spec.url
         }
         for (list in enabledCustom) {
             val text = store.readLastGoodText(list.id)
@@ -435,6 +436,7 @@ class AdblockManager private constructor(context: Context) {
         }
 
         val outcomes = LinkedHashMap<String, ListFetchOutcome>()
+        for (id in currentTexts.keys - urls.keys) outcomes[id] = ListFetchOutcome.NotModified
         for ((id, url) in urls) {
             val current = currentTexts[id]
             val meta = if (current.isNullOrEmpty() && id.startsWith("custom-")) null else metaMap[id]
@@ -543,11 +545,14 @@ class AdblockManager private constructor(context: Context) {
         readySnapshot = true
     }
 
-    /** Scriptlets to register for the origin of [url]; [callback] runs on the main thread. */
+    /**
+     * Scriptlets to register for the origin of [url]; [callback] runs on the main thread, right after
+     * launch only once the engine has loaded.
+     */
     fun getScriptlets(url: String, callback: (String) -> Unit) {
         lookupExecutor.execute {
             val script = try {
-                AdblockContentScript.withTokens(PovCore.nativeScriptlets(url))
+                if (awaitReady()) AdblockContentScript.withTokens(PovCore.nativeScriptlets(url)) else ""
             } catch (_: Throwable) {
                 ""
             }
@@ -570,7 +575,7 @@ class AdblockManager private constructor(context: Context) {
     }
 
     companion object {
-        private const val BOOTSTRAP_WAIT_SECONDS = 6L
+        private const val BOOTSTRAP_WAIT_SECONDS = 20L
         private const val UPDATE_USER_AGENT = "PovBrowser/1.0 (Android; adblock filter update)"
 
         @Volatile private var instance: AdblockManager? = null
