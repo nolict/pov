@@ -1,6 +1,8 @@
 package com.pov.browser
 
+import android.graphics.Bitmap
 import android.net.Uri
+import androidx.compose.foundation.Image
 import androidx.compose.foundation.background
 import androidx.compose.foundation.clickable
 import androidx.compose.foundation.gestures.detectTapGestures
@@ -31,6 +33,7 @@ import androidx.compose.material3.MaterialTheme
 import androidx.compose.material3.Surface
 import androidx.compose.material3.Text
 import androidx.compose.runtime.Composable
+import androidx.compose.runtime.LaunchedEffect
 import androidx.compose.runtime.getValue
 import androidx.compose.runtime.mutableStateOf
 import androidx.compose.runtime.remember
@@ -42,10 +45,12 @@ import androidx.compose.ui.focus.FocusRequester
 import androidx.compose.ui.focus.focusRequester
 import androidx.compose.ui.focus.onFocusChanged
 import androidx.compose.ui.graphics.SolidColor
+import androidx.compose.ui.graphics.asImageBitmap
 import androidx.compose.ui.input.pointer.pointerInput
 import androidx.compose.ui.platform.LocalFocusManager
 import androidx.compose.ui.platform.LocalSoftwareKeyboardController
 import androidx.compose.ui.res.stringResource
+import androidx.compose.ui.layout.ContentScale
 import androidx.compose.ui.text.TextRange
 import androidx.compose.ui.text.input.ImeAction
 import androidx.compose.ui.text.input.KeyboardType
@@ -57,6 +62,8 @@ import androidx.compose.ui.unit.dp
 @Composable
 fun HomePage(
     sites: List<HistoryEntry>,
+    iconFor: (String) -> Bitmap?,
+    onRequestIcon: (String) -> Unit,
     onSearch: (String) -> Unit,
     onOpen: (String) -> Unit,
     modifier: Modifier = Modifier,
@@ -107,6 +114,8 @@ fun HomePage(
                         rowSites.forEach { entry ->
                             FrequentSiteTile(
                                 entry = entry,
+                                icon = iconFor(entry.url),
+                                onRequestIcon = onRequestIcon,
                                 modifier = Modifier.weight(1f),
                                 onClick = { onOpen(entry.url) },
                             )
@@ -223,12 +232,17 @@ private fun HomeSearchField(
 @Composable
 private fun FrequentSiteTile(
     entry: HistoryEntry,
+    icon: Bitmap?,
+    onRequestIcon: (String) -> Unit,
     onClick: () -> Unit,
     modifier: Modifier = Modifier,
 ) {
     val scheme = MaterialTheme.colorScheme
     val label = entry.title.trim().ifBlank { hostOf(entry.url) }
     val letter = label.trim().take(1).uppercase().ifEmpty { "?" }
+    LaunchedEffect(entry.url) {
+        if (icon == null) onRequestIcon(entry.url)
+    }
     Column(
         modifier = modifier
             .clip(RoundedCornerShape(16.dp))
@@ -243,11 +257,22 @@ private fun FrequentSiteTile(
                 .background(scheme.surfaceContainerHigh),
             contentAlignment = Alignment.Center,
         ) {
-            Text(
-                text = letter,
-                style = MaterialTheme.typography.titleMedium,
-                color = scheme.primary,
-            )
+            if (icon != null && !icon.isRecycled) {
+                Image(
+                    bitmap = icon.asImageBitmap(),
+                    contentDescription = null,
+                    contentScale = ContentScale.Fit,
+                    modifier = Modifier
+                        .size(32.dp)
+                        .clip(RoundedCornerShape(8.dp)),
+                )
+            } else {
+                Text(
+                    text = letter,
+                    style = MaterialTheme.typography.titleMedium,
+                    color = scheme.primary,
+                )
+            }
         }
         Spacer(Modifier.height(6.dp))
         Text(

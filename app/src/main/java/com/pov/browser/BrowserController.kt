@@ -6,6 +6,7 @@ import android.app.DownloadManager
 import android.content.ActivityNotFoundException
 import android.content.Intent
 import android.graphics.Bitmap
+import android.graphics.BitmapFactory
 import android.graphics.Canvas
 import android.net.Uri
 import android.os.Environment
@@ -29,6 +30,10 @@ import androidx.compose.runtime.mutableStateMapOf
 import androidx.compose.runtime.mutableStateOf
 import androidx.compose.runtime.setValue
 import java.io.File
+import java.io.FileOutputStream
+import java.net.HttpURLConnection
+import java.net.URL
+import java.net.URLEncoder
 import java.util.UUID
 import java.util.concurrent.Executors
 import kotlin.math.sqrt
@@ -60,6 +65,7 @@ class BrowserController(private val activity: Activity) {
     private val store = BrowserStore(activity.applicationContext)
     private val webViews = mutableMapOf<Long, WebView>()
     private val translationExecutor = Executors.newFixedThreadPool(3)
+    private val iconExecutor = Executors.newSingleThreadExecutor()
     private val translationSessions = mutableMapOf<Long, TranslationSession>()
     private val translationStates = mutableStateMapOf<Long, TranslationUiState>()
     private val detectionGenerations = mutableMapOf<Long, Long>()
@@ -81,6 +87,8 @@ class BrowserController(private val activity: Activity) {
     val bookmarks = mutableStateListOf<Bookmark>()
     private val thumbnails = mutableStateMapOf<Long, Bitmap>()
     private val tabIcons = mutableStateMapOf<Long, Bitmap>()
+    private val siteIcons = mutableStateMapOf<String, Bitmap>()
+    private val requestedSiteIcons = mutableSetOf<String>()
 
     val activeTab: BrowserTab?
         get() = tabs.firstOrNull { it.id == activeTabId } ?: tabs.firstOrNull()
@@ -134,12 +142,15 @@ class BrowserController(private val activity: Activity) {
         webViews.clear()
         thumbnails.clear()
         tabIcons.clear()
+        siteIcons.clear()
+        requestedSiteIcons.clear()
         translationSessions.clear()
         translationStates.clear()
         detectionGenerations.clear()
         baseUserAgents.clear()
         mainFrameErrors.clear()
         translationExecutor.shutdownNow()
+        iconExecutor.shutdownNow()
         CookieManager.getInstance().flush()
     }
 
@@ -441,7 +452,10 @@ class BrowserController(private val activity: Activity) {
                 val current = url?.takeIf { it.isNotEmpty() && it != "about:blank" }
                 if (current != null) mainFrameErrors.remove(tabId)
                 resetTranslation(tabId)
-                if (favicon != null) tabIcons[tabId] = favicon
+                if (favicon != null) {
+                    tabIcons[tabId] = favicon
+                    recordSiteIcon(current ?: view.url, favicon)
+                }
                 thumbnails.remove(tabId)
                 updateTab(tabId) {
                     it.copy(
@@ -537,7 +551,11 @@ class BrowserController(private val activity: Activity) {
 
         webView.webChromeClient = object : WebChromeClient() {
             override fun onReceivedIcon(view: WebView, icon: Bitmap?) {
-                if (icon != null) tabIcons[tabId] = icon
+                if (icon != null) {
+                    tabIcons[tabId] = icon
+                    val url = view.url ?: tabs.firstOrNull { it.id == tabId }?.url
+                    recordSiteIcon(url, icon)
+                }
             }
 
             override fun onProgressChanged(view: WebView, newProgress: Int) {
@@ -835,6 +853,73 @@ class BrowserController(private val activity: Activity) {
     fun thumbnailFor(id: Long): Bitmap? = thumbnails[id]
 
     fun iconFor(id: Long): Bitmap? = tabIcons[id]
+
+    fun siteIconFor(url: String): Bitmap? = siteHost(url)?.let { siteIcons[it] }
+
+    fun requestSiteIcon(url: String) {
+        val host = siteHost(url) ?: return
+        if (siteIcons.containsKey(host) || !requestedSiteIcons.add(host)) return
+        val submitted = submitIconTask {
+            val file = siteIconFile(host)
+            val cached = runCatching { BitmapFactory.decodeFile(file.path) }.getOrNull()
+            val icon = cached ?: fetchSiteIcon(host)?.also { saveSiteIcon(host, it) }
+            activity.runOnUiThread {
+                if (disposed) return@runOnUiThread
+                if (icon != null && !icon.isRecycled) siteIcons[host] = icon
+            }
+        }
+        if (!submitted) requestedSiteIcons.remove(host)
+    }
+
+    private fun recordSiteIcon(url: String?, icon: Bitmap) {
+        val host = siteHost(url ?: return) ?: return
+        if (siteIcons[host] === icon) return
+        siteIcons[host] = icon
+        submitIconTask { saveSiteIcon(host, icon) }
+    }
+
+    private fun submitIconTask(task: () -> Unit): Boolean = runCatching {
+        iconExecutor.execute(task)
+    }.isSuccess
+
+    private fun saveSiteIcon(host: String, icon: Bitmap) {
+        runCatching {
+            val dir = siteIconDir()
+            dir.mkdirs()
+            FileOutputStream(siteIconFile(host)).use { out ->
+                icon.compress(Bitmap.CompressFormat.PNG, 100, out)
+            }
+        }
+    }
+
+    private fun fetchSiteIcon(host: String): Bitmap? {
+        val encoded = URLEncoder.encode(host, Charsets.UTF_8.name())
+        val connection = runCatching {
+            URL("https://www.google.com/s2/favicons?domain=$encoded&sz=64")
+                .openConnection() as HttpURLConnection
+        }.getOrNull() ?: return null
+        return try {
+            connection.connectTimeout = 5000
+            connection.readTimeout = 5000
+            connection.instanceFollowRedirects = true
+            connection.inputStream.use { BitmapFactory.decodeStream(it) }
+        } catch (_: Exception) {
+            null
+        } finally {
+            connection.disconnect()
+        }
+    }
+
+    private fun siteIconDir(): File = File(activity.applicationContext.filesDir, "favicons")
+
+    private fun siteIconFile(host: String): File =
+        File(siteIconDir(), host.replace(Regex("[^a-z0-9.-]"), "_") + ".png")
+
+    private fun siteHost(url: String): String? = runCatching { Uri.parse(url).host }
+        .getOrNull()
+        ?.lowercase()
+        ?.removePrefix("www.")
+        ?.takeIf { it.isNotEmpty() }
 
     fun captureActiveThumbnail() {
         val tab = activeTab ?: return

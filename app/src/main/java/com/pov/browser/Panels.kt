@@ -595,6 +595,7 @@ private fun DeckHeader(
         derivedStateOf { !tab.pinned && visible() >= closeFrom }
     }
     val isHome = tab.url == HOME_PAGE
+    val icon = tabIcon(controller, tab)
     Box(
         modifier = Modifier
             .width(width)
@@ -610,7 +611,7 @@ private fun DeckHeader(
             horizontalArrangement = Arrangement.spacedBy(10.dp),
         ) {
             TabFavicon(
-                icon = controller.iconFor(tab.id),
+                icon = icon,
                 isHome = isHome,
                 title = title,
                 size = 16.dp,
@@ -654,6 +655,16 @@ private fun DeckHeader(
             }
         }
     }
+}
+
+@Composable
+private fun tabIcon(controller: BrowserController, tab: BrowserTab): Bitmap? {
+    val icon = controller.iconFor(tab.id)
+        ?: if (tab.url == HOME_PAGE) null else controller.siteIconFor(tab.url)
+    LaunchedEffect(tab.url) {
+        if (icon == null && tab.url != HOME_PAGE) controller.requestSiteIcon(tab.url)
+    }
+    return icon
 }
 
 private fun Modifier.layoutWidth(width: () -> Float): Modifier = layout { measurable, constraints ->
@@ -727,7 +738,7 @@ private fun TabFace(
             modifier = Modifier.padding(16.dp),
         ) {
             TabFavicon(
-                icon = controller.iconFor(tab.id),
+                icon = tabIcon(controller, tab),
                 isHome = tab.url == HOME_PAGE,
                 title = title,
                 size = 40.dp,

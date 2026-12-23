@@ -196,6 +196,8 @@ fun BrowserScreen() {
                 if (currentUrl == HOME_PAGE) {
                     HomePage(
                         sites = homeSites,
+                        iconFor = { url -> controller.siteIconFor(url) },
+                        onRequestIcon = { url -> controller.requestSiteIcon(url) },
                         onSearch = onHomeSearch,
                         onOpen = onHomeOpen,
                         modifier = Modifier.fillMaxSize(),
