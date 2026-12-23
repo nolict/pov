@@ -858,25 +858,6 @@ private fun DeckBottomBar(
             verticalAlignment = Alignment.CenterVertically,
             horizontalArrangement = Arrangement.spacedBy(DeckBar.gap),
         ) {
-            Box(
-                modifier = Modifier.size(DeckBar.touchTarget),
-                contentAlignment = Alignment.Center,
-            ) {
-                Box(
-                    modifier = Modifier
-                        .defaultMinSize(minWidth = 20.dp, minHeight = 20.dp)
-                        .height(20.dp)
-                        .border(2.dp, scheme.onSurfaceVariant, RoundedCornerShape(4.dp))
-                        .padding(horizontal = 2.dp),
-                    contentAlignment = Alignment.Center,
-                ) {
-                    Text(
-                        text = if (tabCount > 99) "99+" else tabCount.toString(),
-                        style = MaterialTheme.typography.labelSmall,
-                        color = scheme.onSurfaceVariant,
-                    )
-                }
-            }
             Row(
                 modifier = Modifier
                     .weight(1f)
@@ -940,6 +921,25 @@ private fun DeckBottomBar(
                     modifier = Modifier.size(DeckBar.icon),
                     tint = scheme.onSurfaceVariant,
                 )
+            }
+            Box(
+                modifier = Modifier.size(DeckBar.touchTarget),
+                contentAlignment = Alignment.Center,
+            ) {
+                Box(
+                    modifier = Modifier
+                        .defaultMinSize(minWidth = 22.dp, minHeight = 20.dp)
+                        .height(20.dp)
+                        .border(2.dp, scheme.onSurfaceVariant, RoundedCornerShape(6.dp))
+                        .padding(horizontal = 4.dp),
+                    contentAlignment = Alignment.Center,
+                ) {
+                    Text(
+                        text = if (tabCount > 99) "99+" else tabCount.toString(),
+                        style = MaterialTheme.typography.labelSmall,
+                        color = scheme.onSurfaceVariant,
+                    )
+                }
             }
         }
     }
