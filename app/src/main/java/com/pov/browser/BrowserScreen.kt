@@ -276,15 +276,28 @@ fun BrowserScreen() {
             shieldExcepted = shieldExcepted,
             shieldReady = shieldReady,
         )
-        controller.blockedPopup?.let { popup ->
-            BlockedPopupBar(
-                popup = popup,
+        val blockedBar = Modifier
+            .align(Alignment.BottomCenter)
+            .padding(start = 16.dp, end = 16.dp, bottom = 80.dp)
+            .windowInsetsPadding(WindowInsets.navigationBars.only(WindowInsetsSides.Bottom))
+        val appLink = controller.blockedAppLink
+        val popup = controller.blockedPopup
+        if (appLink != null) {
+            BlockedBar(
+                id = appLink.id,
+                text = appLink.label?.let { stringResource(R.string.app_link_blocked, it) }
+                    ?: stringResource(R.string.app_link_blocked_unknown),
+                onOpen = controller::openBlockedAppLink,
+                onTimeout = controller::dismissBlockedAppLink,
+                modifier = blockedBar,
+            )
+        } else if (popup != null) {
+            BlockedBar(
+                id = popup.id,
+                text = stringResource(R.string.popup_blocked, SiteKey.hostFromUrl(popup.url).orEmpty()),
                 onOpen = controller::openBlockedPopup,
                 onTimeout = controller::dismissBlockedPopup,
-                modifier = Modifier
-                    .align(Alignment.BottomCenter)
-                    .padding(start = 16.dp, end = 16.dp, bottom = 80.dp)
-                    .windowInsetsPadding(WindowInsets.navigationBars.only(WindowInsetsSides.Bottom)),
+                modifier = blockedBar,
             )
         }
         val currentPanel = panel
@@ -435,14 +448,15 @@ fun BrowserScreen() {
 }
 
 @Composable
-private fun BlockedPopupBar(
-    popup: BlockedPopup,
+private fun BlockedBar(
+    id: Long,
+    text: String,
     onOpen: () -> Unit,
     onTimeout: () -> Unit,
     modifier: Modifier = Modifier,
 ) {
-    LaunchedEffect(popup.id) {
-        delay(BLOCKED_POPUP_VISIBLE_MS)
+    LaunchedEffect(id) {
+        delay(BLOCKED_BAR_VISIBLE_MS)
         onTimeout()
     }
     Surface(
@@ -457,7 +471,7 @@ private fun BlockedPopupBar(
             verticalAlignment = Alignment.CenterVertically,
         ) {
             Text(
-                text = stringResource(R.string.popup_blocked, SiteKey.hostFromUrl(popup.url).orEmpty()),
+                text = text,
                 modifier = Modifier.weight(1f),
                 style = MaterialTheme.typography.bodyMedium,
                 maxLines = 1,
@@ -470,7 +484,7 @@ private fun BlockedPopupBar(
     }
 }
 
-private const val BLOCKED_POPUP_VISIBLE_MS = 6_000L
+private const val BLOCKED_BAR_VISIBLE_MS = 6_000L
 
 @Composable
 private fun BrowserMenu(

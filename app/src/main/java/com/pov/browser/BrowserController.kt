@@ -49,6 +49,9 @@ import com.pov.browser.download.DownloadNotifications
 import com.pov.browser.download.DownloadRecord
 import com.pov.browser.download.DownloadState
 import com.pov.browser.download.Downloads
+import com.pov.browser.external.ExternalApps
+import com.pov.browser.external.ExternalLinkDecision
+import com.pov.browser.external.ExternalLinkPolicy
 import java.io.ByteArrayInputStream
 import java.io.File
 import java.io.FileOutputStream
@@ -78,6 +81,9 @@ data class BrowserTab(
 
 /** A popup held back until the user chooses to open it. */
 data class BlockedPopup(val id: Long, val url: String)
+
+/** A link to another app that was stopped; [label] names the app when it is known. */
+data class BlockedAppLink(val id: Long, val intent: Intent, val label: String?)
 
 /** A download waiting for the user to confirm it. */
 data class PendingDownload(
@@ -136,6 +142,9 @@ class BrowserController(private val activity: Activity) {
     private val siteIcons = mutableStateMapOf<String, Bitmap>()
     private val requestedSiteIcons = mutableSetOf<String>()
     val downloads: Downloads = Downloads.getInstance(activity)
+    val externalApps = ExternalApps(activity)
+    var blockedAppLink by mutableStateOf<BlockedAppLink?>(null)
+        private set
     var pendingDownload by mutableStateOf<PendingDownload?>(null)
         private set
     private var renewingId: Long? = null
@@ -556,6 +565,44 @@ class BrowserController(private val activity: Activity) {
         return true
     }
 
+    /** Never lets the page itself go: a blocked app link leaves it on screen. */
+    private fun handleExternalLink(url: String, tapped: Boolean) {
+        val link = externalApps.resolve(url)
+        when (ExternalLinkPolicy.decide(link?.allowed == true, link != null, tapped)) {
+            ExternalLinkDecision.OPEN -> launchApp(link!!.intent)
+            ExternalLinkDecision.ASK -> blockedAppLink = BlockedAppLink(nextId++, link!!.intent, link.app?.label)
+            ExternalLinkDecision.DROP -> Unit
+        }
+    }
+
+    /** Opens a tapped link to another site in the app the user allowed for it. */
+    private fun openInAllowedApp(url: String, pageUrl: String?): Boolean {
+        if (externalApps.allowed.isEmpty() || SiteKey.fromUrl(url) == SiteKey.fromUrl(pageUrl)) return false
+        if (pageUrl != null && adblock.isFilteringEnabledFor(pageUrl) && isAdNavigation(url, pageUrl)) return false
+        return launchApp(externalApps.resolveWeb(url) ?: return false)
+    }
+
+    private fun launchApp(intent: Intent): Boolean = try {
+        activity.startActivity(intent)
+        true
+    } catch (_: ActivityNotFoundException) {
+        toast(R.string.app_link_failed)
+        false
+    } catch (_: SecurityException) {
+        toast(R.string.app_link_failed)
+        false
+    }
+
+    fun openBlockedAppLink() {
+        val link = blockedAppLink ?: return
+        blockedAppLink = null
+        launchApp(link.intent)
+    }
+
+    fun dismissBlockedAppLink() {
+        blockedAppLink = null
+    }
+
     /** Returns true when the popup's own navigation to [url] must not continue. */
     private fun resolvePopup(id: Long, popup: PendingPopup, url: String): Boolean {
         val filtering = adblock.isFilteringEnabledFor(popup.openerUrl)
@@ -572,8 +619,7 @@ class BrowserController(private val activity: Activity) {
                 return false
             }
             PopupDecision.ASK -> blockedPopup = BlockedPopup(id, url)
-            // Destroying a WebView inside its own callback is unsafe.
-            PopupDecision.BLOCK -> activity.window.decorView.post { discardPopup(id) }
+            PopupDecision.BLOCK -> discardPopupLater(id)
         }
         return true
     }
@@ -587,6 +633,14 @@ class BrowserController(private val activity: Activity) {
         activeTabId = id
         showActiveTab()
         persistTabs()
+    }
+
+    /**
+     * Destroying a WebView inside its own callback is unsafe. Posting on the popup's own view would
+     * never run, because it is not attached to a window.
+     */
+    private fun discardPopupLater(id: Long) {
+        activity.window.decorView.post { discardPopup(id) }
     }
 
     private fun discardPopup(id: Long) {
@@ -659,13 +713,27 @@ class BrowserController(private val activity: Activity) {
                 request: WebResourceRequest,
             ): Boolean {
                 val url = request.url?.toString() ?: return false
+                val popup = pendingPopups[tabId]
+                // Frames included: an ad frame can open another app just as well as the page.
+                if (ExternalLinkPolicy.isExternal(url)) {
+                    // A popup only exists because of a tap.
+                    handleExternalLink(url, tapped = popup != null || request.hasGesture())
+                    if (popup != null) discardPopupLater(tabId)
+                    return true
+                }
                 if (!request.isForMainFrame) return false
-                pendingPopups[tabId]?.let { popup ->
-                    return !isWebUrl(url) || resolvePopup(tabId, popup, url)
+                if (popup != null) {
+                    if (!isWebUrl(url)) return true
+                    if (popup.linkUrl == url && openInAllowedApp(url, popup.openerUrl)) {
+                        discardPopupLater(tabId)
+                        return true
+                    }
+                    return resolvePopup(tabId, popup, url)
                 }
                 if (!isWebUrl(url)) return false
-                if (!adblock.isReady() || !adblock.isFilteringEnabledFor(url)) return false
                 val current = tabPageUrls[tabId]
+                if (request.hasGesture() && openInAllowedApp(url, current)) return true
+                if (!adblock.isReady() || !adblock.isFilteringEnabledFor(url)) return false
                 if (current != null && isAdNavigation(url, current)) return true
                 // A redirect may re-add stripped parameters, so only clean direct navigations.
                 val isGet = request.method.equals("GET", ignoreCase = true)

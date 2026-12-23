@@ -1,5 +1,6 @@
 package com.pov.browser
 
+import androidx.compose.foundation.clickable
 import androidx.compose.foundation.layout.Arrangement
 import androidx.compose.foundation.layout.Column
 import androidx.compose.foundation.layout.PaddingValues
@@ -8,6 +9,7 @@ import androidx.compose.foundation.layout.Spacer
 import androidx.compose.foundation.layout.fillMaxSize
 import androidx.compose.foundation.layout.fillMaxWidth
 import androidx.compose.foundation.layout.height
+import androidx.compose.foundation.layout.heightIn
 import androidx.compose.foundation.layout.padding
 import androidx.compose.foundation.layout.size
 import androidx.compose.foundation.layout.width
@@ -17,6 +19,7 @@ import androidx.compose.foundation.shape.RoundedCornerShape
 import androidx.compose.foundation.text.KeyboardOptions
 import androidx.compose.material.icons.Icons
 import androidx.compose.material.icons.filled.Delete
+import androidx.compose.material3.AlertDialog
 import androidx.compose.material3.Button
 import androidx.compose.material3.Icon
 import androidx.compose.material3.IconButton
@@ -26,9 +29,11 @@ import androidx.compose.material3.OutlinedTextField
 import androidx.compose.material3.Surface
 import androidx.compose.material3.Switch
 import androidx.compose.material3.Text
+import androidx.compose.material3.TextButton
 import androidx.compose.runtime.Composable
 import androidx.compose.runtime.getValue
 import androidx.compose.runtime.mutableStateOf
+import androidx.compose.runtime.produceState
 import androidx.compose.runtime.remember
 import androidx.compose.runtime.setValue
 import androidx.compose.ui.Alignment
@@ -39,8 +44,12 @@ import androidx.compose.ui.text.input.KeyboardType
 import androidx.compose.ui.text.style.TextOverflow
 import androidx.compose.ui.unit.dp
 import com.pov.browser.adblock.SiteKey
+import com.pov.browser.external.ExternalApps
+import com.pov.browser.external.InstalledApp
 import java.text.DateFormat
 import java.util.Date
+import kotlinx.coroutines.Dispatchers
+import kotlinx.coroutines.withContext
 
 @Composable
 fun SiteProtectionPanel(controller: BrowserController, onClose: () -> Unit) {
@@ -162,6 +171,10 @@ fun AdblockPanel(controller: BrowserController, onClose: () -> Unit) {
     val config = manager.config
     val mutating = manager.mutating
     val updating = manager.updating
+    var pickingApp by remember { mutableStateOf(false) }
+    val allowedApps = remember(controller.externalApps.allowed) {
+        controller.externalApps.allowed.map(controller.externalApps::describe).sortedBy { it.label.lowercase() }
+    }
     var customUrl by remember { mutableStateOf("") }
     var customError by remember { mutableStateOf<String?>(null) }
     val exceptions = remember(policy.siteExceptions) { policy.siteExceptions.sorted() }
@@ -350,6 +363,39 @@ fun AdblockPanel(controller: BrowserController, onClose: () -> Unit) {
                     )
                 }
             }
+            item(key = "apps_header") {
+                SectionTitle(stringResource(R.string.external_apps))
+            }
+            item(key = "apps_hint") {
+                HintRow(stringResource(R.string.external_apps_desc))
+            }
+            items(allowedApps, key = { "app_${it.packageName}" }) { app ->
+                Surface(
+                    modifier = Modifier.fillMaxWidth(),
+                    shape = RoundedCornerShape(20.dp),
+                    color = MaterialTheme.colorScheme.surfaceContainer,
+                    tonalElevation = 1.dp,
+                ) {
+                    Row(
+                        modifier = Modifier
+                            .fillMaxWidth()
+                            .padding(start = 16.dp, top = 8.dp, bottom = 8.dp, end = 4.dp),
+                        verticalAlignment = Alignment.CenterVertically,
+                    ) {
+                        AppName(app, Modifier.weight(1f))
+                        IconButton(onClick = { controller.externalApps.disallow(app.packageName) }) {
+                            Icon(
+                                Icons.Filled.Delete,
+                                contentDescription = stringResource(R.string.delete),
+                                modifier = Modifier.size(20.dp),
+                            )
+                        }
+                    }
+                }
+            }
+            item(key = "apps_add") {
+                Button(onClick = { pickingApp = true }) { Text(stringResource(R.string.external_apps_add)) }
+            }
             item(key = "exceptions_header") {
                 SectionTitle(stringResource(R.string.adblock_exceptions))
             }
@@ -391,6 +437,77 @@ fun AdblockPanel(controller: BrowserController, onClose: () -> Unit) {
             }
         }
     }
+
+    if (pickingApp) AppPicker(controller.externalApps) { pickingApp = false }
+}
+
+@Composable
+private fun AppName(app: InstalledApp, modifier: Modifier = Modifier) {
+    Column(modifier) {
+        Text(
+            text = app.label,
+            style = MaterialTheme.typography.titleMedium,
+            maxLines = 1,
+            overflow = TextOverflow.Ellipsis,
+        )
+        // Several apps can share a name, so show which one this is.
+        Text(
+            text = app.packageName,
+            style = MaterialTheme.typography.bodySmall,
+            color = MaterialTheme.colorScheme.onSurfaceVariant,
+            maxLines = 1,
+            overflow = TextOverflow.Ellipsis,
+        )
+    }
+}
+
+@Composable
+private fun AppPicker(apps: ExternalApps, onDismiss: () -> Unit) {
+    var query by remember { mutableStateOf("") }
+    val installed by produceState<List<InstalledApp>?>(null) {
+        value = withContext(Dispatchers.IO) { apps.installed() }
+    }
+    AlertDialog(
+        onDismissRequest = onDismiss,
+        title = { Text(stringResource(R.string.external_apps_add)) },
+        text = {
+            Column {
+                OutlinedTextField(
+                    value = query,
+                    onValueChange = { query = it },
+                    modifier = Modifier.fillMaxWidth(),
+                    singleLine = true,
+                    placeholder = { Text(stringResource(R.string.external_apps_search)) },
+                    shape = RoundedCornerShape(14.dp),
+                )
+                Spacer(Modifier.height(8.dp))
+                val list = installed
+                if (list == null) {
+                    LinearProgressIndicator(Modifier.fillMaxWidth())
+                } else {
+                    val shown = list.filter {
+                        it.packageName !in apps.allowed &&
+                            (it.label.contains(query.trim(), true) || it.packageName.contains(query.trim(), true))
+                    }
+                    LazyColumn(Modifier.heightIn(max = 360.dp)) {
+                        items(shown, key = { it.packageName }) { app ->
+                            AppName(
+                                app = app,
+                                modifier = Modifier
+                                    .fillMaxWidth()
+                                    .clickable {
+                                        apps.allow(app.packageName)
+                                        onDismiss()
+                                    }
+                                    .padding(vertical = 10.dp, horizontal = 4.dp),
+                            )
+                        }
+                    }
+                }
+            }
+        },
+        confirmButton = { TextButton(onClick = onDismiss) { Text(stringResource(R.string.close)) } },
+    )
 }
 
 @Composable

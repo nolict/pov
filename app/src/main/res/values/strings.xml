@@ -104,6 +104,13 @@
     <string name="adblock_global">Aktifkan adblock</string>
     <string name="adblock_global_desc">Filter jaringan dan kosmetik aktif secara global</string>
     <string name="popup_blocked">Popup diblokir: %1$s</string>
+    <string name="app_link_blocked">Dicegah membuka %1$s</string>
+    <string name="app_link_blocked_unknown">Dicegah membuka aplikasi lain</string>
+    <string name="app_link_failed">Aplikasi tidak bisa dibuka</string>
+    <string name="external_apps">Aplikasi yang boleh dibuka</string>
+    <string name="external_apps_desc">Situs tidak bisa membuka aplikasi lain, kecuali yang ada di daftar ini.</string>
+    <string name="external_apps_add">Tambah aplikasi</string>
+    <string name="external_apps_search">Cari aplikasi</string>
     <string name="skip_countdown">Skip countdown</string>
     <string name="skip_countdown_desc">Percepat hitung mundur \"tunggu N detik\" di halaman unduhan dan tautan</string>
     <string name="adblock_update">Perbarui filter</string>
