@@ -11,6 +11,7 @@ import android.graphics.Canvas
 import android.net.Uri
 import android.util.Base64
 import android.os.Environment
+import android.os.Message
 import android.view.ViewGroup
 import android.webkit.CookieManager
 import android.webkit.JavascriptInterface
@@ -41,6 +42,8 @@ import com.pov.browser.adblock.AdblockContentScript
 import com.pov.browser.adblock.AdblockManager
 import com.pov.browser.adblock.AdblockRequestClassifier
 import com.pov.browser.adblock.AdblockUpdateWorker
+import com.pov.browser.adblock.PopupDecision
+import com.pov.browser.adblock.PopupPolicy
 import com.pov.browser.adblock.SiteKey
 import com.pov.browser.core.PovCore
 import java.io.ByteArrayInputStream
@@ -70,6 +73,9 @@ data class BrowserTab(
     val desktopMode: Boolean = false,
 )
 
+/** A popup held back until the user chooses to open it. */
+data class BlockedPopup(val id: Long, val url: String)
+
 data class DownloadItem(
     val id: Long,
     val title: String,
@@ -93,6 +99,8 @@ class BrowserController(private val activity: Activity) {
     private val tabPageUrls = ConcurrentHashMap<Long, String>()
     private val tabLoadGenerations = ConcurrentHashMap<Long, Long>()
     private val tabScriptlets = mutableMapOf<Long, TabScriptlets>()
+    /** Windows opened by a page that have no address yet, keyed by their future tab id. */
+    private val pendingPopups = mutableMapOf<Long, PendingPopup>()
     private val loadCounter = AtomicLong(0L)
     private var host: FrameLayout? = null
     private var nextId = 1L
@@ -112,6 +120,8 @@ class BrowserController(private val activity: Activity) {
     private val tabIcons = mutableStateMapOf<Long, Bitmap>()
     private val siteIcons = mutableStateMapOf<String, Bitmap>()
     private val requestedSiteIcons = mutableSetOf<String>()
+    var blockedPopup by mutableStateOf<BlockedPopup?>(null)
+        private set
 
     val activeTab: BrowserTab?
         get() = tabs.firstOrNull { it.id == activeTabId } ?: tabs.firstOrNull()
@@ -185,19 +195,29 @@ class BrowserController(private val activity: Activity) {
 
     private fun showActiveTab() {
         val container = host ?: return
-        container.removeAllViews()
-        val tab = activeTab ?: return
-        if (tab.url == HOME_PAGE) return
+        val tab = activeTab
+        if (tab == null || tab.url == HOME_PAGE) {
+            container.removeAllViews()
+            return
+        }
+        val pageHadFocus = container.hasFocus()
         val existing = webViews[tab.id]
-        val webView = existing ?: createWebView(tab)
-        (webView.parent as? ViewGroup)?.removeView(webView)
-        container.addView(
-            webView,
-            FrameLayout.LayoutParams(
-                ViewGroup.LayoutParams.MATCH_PARENT,
-                ViewGroup.LayoutParams.MATCH_PARENT,
-            ),
-        )
+        val webView = existing ?: createWebView(tab.id)
+        if (webView.parent !== container) {
+            (webView.parent as? ViewGroup)?.removeView(webView)
+            container.addView(
+                webView,
+                FrameLayout.LayoutParams(
+                    ViewGroup.LayoutParams.MATCH_PARENT,
+                    ViewGroup.LayoutParams.MATCH_PARENT,
+                ),
+            )
+        }
+        // Move focus before removing the old page, or it lands on the address bar and opens the keyboard.
+        if (pageHadFocus) webView.requestFocus()
+        for (index in container.childCount - 1 downTo 0) {
+            if (container.getChildAt(index) !== webView) container.removeViewAt(index)
+        }
         if (existing == null) {
             loadWithAdblock(tab.id, webView, tab.url)
         }
@@ -453,8 +473,72 @@ class BrowserController(private val activity: Activity) {
     private val activeWebView: WebView?
         get() = activeTab?.let { webViews[it.id] }
 
-    private fun createWebView(tab: BrowserTab): WebView {
-        val tabId = tab.id
+    private class PendingPopup(val openerId: Long, val openerUrl: String?, val linkUrl: String?)
+
+    private fun createPopup(opener: WebView, openerId: Long, resultMsg: Message): Boolean {
+        val transport = resultMsg.obj as? WebView.WebViewTransport ?: return false
+        val hit = opener.hitTestResult
+        val linkUrl = hit.extra?.takeIf { hit.type == WebView.HitTestResult.SRC_ANCHOR_TYPE }
+        // Only one window may wait at a time, so popup floods cannot pile up.
+        pendingPopups.keys.toList().forEach(::discardPopup)
+        val id = nextId++
+        pendingPopups[id] = PendingPopup(openerId, tabPageUrls[openerId], linkUrl)
+        transport.webView = createWebView(id)
+        resultMsg.sendToTarget()
+        return true
+    }
+
+    /** Returns true when the popup's own navigation to [url] must not continue. */
+    private fun resolvePopup(id: Long, popup: PendingPopup, url: String): Boolean {
+        val filtering = adblock.isFilteringEnabledFor(popup.openerUrl)
+        val matches = filtering && popup.openerUrl != null && isAdNavigation(url, popup.openerUrl)
+        val decision = if (filtering) {
+            PopupPolicy.decide(url, popup.openerUrl, popup.linkUrl, matches)
+        } else {
+            PopupDecision.OPEN
+        }
+        when (decision) {
+            PopupDecision.OPEN -> {
+                adoptPopup(id, popup, url)
+                registerScriptlets(id, webViews.getValue(id), url)
+                return false
+            }
+            PopupDecision.ASK -> blockedPopup = BlockedPopup(id, url)
+            // Destroying a WebView inside its own callback is unsafe.
+            PopupDecision.BLOCK -> activity.window.decorView.post { discardPopup(id) }
+        }
+        return true
+    }
+
+    private fun adoptPopup(id: Long, popup: PendingPopup, url: String) {
+        pendingPopups.remove(id)
+        val openerIndex = tabs.indexOfFirst { it.id == popup.openerId }
+        val index = if (openerIndex >= 0) openerIndex + 1 else tabs.size
+        tabs.add(index, BrowserTab(id = id, url = url, loading = true))
+        activeTabId = id
+        showActiveTab()
+        persistTabs()
+    }
+
+    private fun discardPopup(id: Long) {
+        if (pendingPopups.remove(id) == null) return
+        if (blockedPopup?.id == id) blockedPopup = null
+        destroyWebView(id)
+    }
+
+    fun openBlockedPopup() {
+        val blocked = blockedPopup ?: return
+        blockedPopup = null
+        val popup = pendingPopups[blocked.id] ?: return
+        adoptPopup(blocked.id, popup, blocked.url)
+        loadWithAdblock(blocked.id, webViews.getValue(blocked.id), blocked.url, popup.openerUrl)
+    }
+
+    fun dismissBlockedPopup() {
+        blockedPopup?.let { discardPopup(it.id) }
+    }
+
+    private fun createWebView(tabId: Long): WebView {
         val webView = WebView(activity)
         webView.layoutParams = ViewGroup.LayoutParams(
             ViewGroup.LayoutParams.MATCH_PARENT,
@@ -469,7 +553,8 @@ class BrowserController(private val activity: Activity) {
             safeBrowsingEnabled = true
             mediaPlaybackRequiresUserGesture = true
             javaScriptCanOpenWindowsAutomatically = false
-            setSupportMultipleWindows(false)
+            // Windows are handled in onCreateWindow; otherwise popups replace the page.
+            setSupportMultipleWindows(true)
             setGeolocationEnabled(false)
             setSupportZoom(true)
             builtInZoomControls = true
@@ -481,7 +566,7 @@ class BrowserController(private val activity: Activity) {
                 .replace(" Version/4.0", "")
         }
         baseUserAgents[tabId] = webView.settings.userAgentString
-        applyDesktopMode(tabId, webView, tab.desktopMode)
+        applyDesktopMode(tabId, webView, tabs.any { it.id == tabId && it.desktopMode })
         webView.addJavascriptInterface(TranslationBridge(tabId), BRIDGE_NAME)
         CookieManager.getInstance().setAcceptCookie(true)
         installContentScript(tabId, webView)
@@ -505,10 +590,14 @@ class BrowserController(private val activity: Activity) {
                 request: WebResourceRequest,
             ): Boolean {
                 val url = request.url?.toString() ?: return false
-                if (!isWebUrl(url) || !request.isForMainFrame) return false
+                if (!request.isForMainFrame) return false
+                pendingPopups[tabId]?.let { popup ->
+                    return !isWebUrl(url) || resolvePopup(tabId, popup, url)
+                }
+                if (!isWebUrl(url)) return false
                 if (!adblock.isReady() || !adblock.isFilteringEnabledFor(url)) return false
                 val current = tabPageUrls[tabId]
-                if (current != null && isAdPopup(url, current)) return true
+                if (current != null && isAdNavigation(url, current)) return true
                 // A redirect may re-add stripped parameters, so only clean direct navigations.
                 val isGet = request.method.equals("GET", ignoreCase = true)
                 val cleaned = if (isGet && !request.isRedirect) cleanUrl(url, current) else url
@@ -522,6 +611,15 @@ class BrowserController(private val activity: Activity) {
 
             override fun onPageStarted(view: WebView, url: String?, favicon: Bitmap?) {
                 val current = url?.takeIf { it.isNotEmpty() && it != "about:blank" }
+                val popup = pendingPopups[tabId]
+                if (popup != null) {
+                    // Form posts reach a new window without shouldOverrideUrlLoading.
+                    if (current == null || !isWebUrl(current)) return
+                    if (resolvePopup(tabId, popup, current)) {
+                        view.stopLoading()
+                        return
+                    }
+                }
                 if (current != null) mainFrameErrors.remove(tabId)
                 resetTranslation(tabId)
                 if (favicon != null) {
@@ -636,6 +734,19 @@ class BrowserController(private val activity: Activity) {
                     val url = view.url ?: tabs.firstOrNull { it.id == tabId }?.url
                     recordSiteIcon(url, icon)
                 }
+            }
+
+            override fun onCreateWindow(
+                view: WebView,
+                isDialog: Boolean,
+                isUserGesture: Boolean,
+                resultMsg: Message,
+            ): Boolean = isUserGesture && !pendingPopups.containsKey(tabId) &&
+                createPopup(view, tabId, resultMsg)
+
+            override fun onCloseWindow(window: WebView) {
+                if (webViews[tabId] !== window) return
+                window.post { if (tabId in pendingPopups) discardPopup(tabId) else closeTab(tabId) }
             }
 
             override fun onProgressChanged(view: WebView, newProgress: Int) {
@@ -977,10 +1088,10 @@ class BrowserController(private val activity: Activity) {
             name.equals("Accept", ignoreCase = true) && value.contains("text/html")
         }
 
-    /** Popups open in the same tab, so a blocked popup must not replace the page. */
-    private fun isAdPopup(url: String, sourceUrl: String): Boolean =
+    /** Matches `$popup` and `$document` rules for a navigation to another site. */
+    private fun isAdNavigation(url: String, sourceUrl: String): Boolean =
         SiteKey.fromUrl(url) != SiteKey.fromUrl(sourceUrl) &&
-            runCatching { PovCore.nativeCheckNetwork(url, sourceUrl, "popup", "GET") }
+            runCatching { PovCore.nativeCheckNetwork(url, sourceUrl, "popup,document", "GET") }
                 .getOrNull() != null
 
     private fun cleanUrl(url: String, sourceUrl: String?): String =

@@ -4,8 +4,8 @@ import android.app.Activity
 import android.content.Context
 import android.content.ContextWrapper
 import android.widget.FrameLayout
-import androidx.annotation.DrawableRes
 import androidx.activity.compose.BackHandler
+import androidx.annotation.DrawableRes
 import androidx.compose.foundation.background
 import androidx.compose.foundation.border
 import androidx.compose.foundation.clickable
@@ -26,11 +26,11 @@ import androidx.compose.foundation.layout.height
 import androidx.compose.foundation.layout.ime
 import androidx.compose.foundation.layout.navigationBars
 import androidx.compose.foundation.layout.only
-import androidx.compose.foundation.layout.systemBars
 import androidx.compose.foundation.layout.padding
 import androidx.compose.foundation.layout.safeDrawing
-import androidx.compose.foundation.layout.union
 import androidx.compose.foundation.layout.size
+import androidx.compose.foundation.layout.systemBars
+import androidx.compose.foundation.layout.union
 import androidx.compose.foundation.layout.width
 import androidx.compose.foundation.layout.windowInsetsPadding
 import androidx.compose.foundation.shape.CircleShape
@@ -49,6 +49,7 @@ import androidx.compose.material3.IconButton
 import androidx.compose.material3.MaterialTheme
 import androidx.compose.material3.Surface
 import androidx.compose.material3.Text
+import androidx.compose.material3.TextButton
 import androidx.compose.runtime.Composable
 import androidx.compose.runtime.DisposableEffect
 import androidx.compose.runtime.LaunchedEffect
@@ -83,6 +84,7 @@ import androidx.compose.ui.unit.dp
 import androidx.compose.ui.viewinterop.AndroidView
 import com.pov.browser.adblock.SiteKey
 import com.pov.browser.core.PovCore
+import kotlinx.coroutines.delay
 
 private enum class Panel { Tabs, Downloads, History, Bookmarks, Site, Adblock }
 
@@ -274,6 +276,17 @@ fun BrowserScreen() {
             shieldExcepted = shieldExcepted,
             shieldReady = shieldReady,
         )
+        controller.blockedPopup?.let { popup ->
+            BlockedPopupBar(
+                popup = popup,
+                onOpen = controller::openBlockedPopup,
+                onTimeout = controller::dismissBlockedPopup,
+                modifier = Modifier
+                    .align(Alignment.BottomCenter)
+                    .padding(start = 16.dp, end = 16.dp, bottom = 80.dp)
+                    .windowInsetsPadding(WindowInsets.navigationBars.only(WindowInsetsSides.Bottom)),
+            )
+        }
         val currentPanel = panel
         if (currentPanel != null) {
             Surface(
@@ -419,6 +432,44 @@ fun BrowserScreen() {
         }
     }
 }
+
+@Composable
+private fun BlockedPopupBar(
+    popup: BlockedPopup,
+    onOpen: () -> Unit,
+    onTimeout: () -> Unit,
+    modifier: Modifier = Modifier,
+) {
+    LaunchedEffect(popup.id) {
+        delay(BLOCKED_POPUP_VISIBLE_MS)
+        onTimeout()
+    }
+    Surface(
+        modifier = modifier.fillMaxWidth(),
+        shape = RoundedCornerShape(16.dp),
+        color = MaterialTheme.colorScheme.inverseSurface,
+        contentColor = MaterialTheme.colorScheme.inverseOnSurface,
+        shadowElevation = 4.dp,
+    ) {
+        Row(
+            modifier = Modifier.padding(start = 16.dp, end = 4.dp),
+            verticalAlignment = Alignment.CenterVertically,
+        ) {
+            Text(
+                text = stringResource(R.string.popup_blocked, SiteKey.hostFromUrl(popup.url).orEmpty()),
+                modifier = Modifier.weight(1f),
+                style = MaterialTheme.typography.bodyMedium,
+                maxLines = 1,
+                overflow = TextOverflow.Ellipsis,
+            )
+            TextButton(onClick = onOpen) {
+                Text(stringResource(R.string.open), color = MaterialTheme.colorScheme.inversePrimary)
+            }
+        }
+    }
+}
+
+private const val BLOCKED_POPUP_VISIBLE_MS = 6_000L
 
 @Composable
 private fun BrowserMenu(

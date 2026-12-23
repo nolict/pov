@@ -71,6 +71,7 @@
     <string name="site_unknown">Situs ini tidak dapat dikenali</string>
     <string name="adblock_global">Aktifkan adblock</string>
     <string name="adblock_global_desc">Filter jaringan dan kosmetik aktif secara global</string>
+    <string name="popup_blocked">Popup diblokir: %1$s</string>
     <string name="skip_countdown">Skip countdown</string>
     <string name="skip_countdown_desc">Percepat hitung mundur \"tunggu N detik\" di halaman unduhan dan tautan</string>
     <string name="adblock_update">Perbarui filter</string>
