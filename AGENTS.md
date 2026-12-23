@@ -10,7 +10,7 @@ Baca file ini dulu sebelum menyentuh repo.
 Repository map:
 | Path | Purpose |
 |---|---|
-| `app/` | Modul Android (`BrowserScreen.kt`, `MainActivity.kt`, `core/PovCore.kt`) |
+|`app/`|Modul Android (`BrowserScreen.kt`, `BrowserController.kt`, `BrowserStore.kt`, `Panels.kt`, `MainActivity.kt`, `core/PovCore.kt`)|
 | `core/` | Crate Rust `pov-core`: `omnibox.rs`, `jni_bridge.rs` |
 | `tools/sbx.sh` | Satu-satunya jalan build/test: salin repo + eksekusi di sandbox `vps/abib` |
 | `.github/workflows/release.yml` | Release manual (bump version -> tag, build APK, GitHub Release) |

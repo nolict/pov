@@ -1,5 +1,5 @@
-pub const HOME_URL: &str = "https://duckduckgo.com/";
-pub const SEARCH_URL_BASE: &str = "https://duckduckgo.com/?q=";
+pub const HOME_URL: &str = "https://www.google.com/";
+pub const SEARCH_URL_BASE: &str = "https://www.google.com/search?q=";
 
 pub fn resolve_address(input: &str) -> String {
     let input = input.trim();
@@ -115,12 +115,15 @@ mod tests {
     fn words_become_search() {
         assert_eq!(
             resolve_address("rust browser"),
-            "https://duckduckgo.com/?q=rust%20browser"
+            "https://www.google.com/search?q=rust%20browser"
         );
-        assert_eq!(resolve_address("rust"), "https://duckduckgo.com/?q=rust");
+        assert_eq!(
+            resolve_address("rust"),
+            "https://www.google.com/search?q=rust"
+        );
         assert_eq!(
             resolve_address("apa itu http?"),
-            "https://duckduckgo.com/?q=apa%20itu%20http%3F"
+            "https://www.google.com/search?q=apa%20itu%20http%3F"
         );
     }
 
@@ -128,11 +131,11 @@ mod tests {
     fn non_web_schemes_are_searched_not_opened() {
         assert_eq!(
             resolve_address("javascript:alert(1)"),
-            "https://duckduckgo.com/?q=javascript%3Aalert%281%29"
+            "https://www.google.com/search?q=javascript%3Aalert%281%29"
         );
         assert_eq!(
             resolve_address("file:///etc/passwd"),
-            "https://duckduckgo.com/?q=file%3A%2F%2F%2Fetc%2Fpasswd"
+            "https://www.google.com/search?q=file%3A%2F%2F%2Fetc%2Fpasswd"
         );
     }
 
@@ -140,19 +143,19 @@ mod tests {
     fn invalid_hosts_are_searched() {
         assert_eq!(
             resolve_address("example..com"),
-            "https://duckduckgo.com/?q=example..com"
+            "https://www.google.com/search?q=example..com"
         );
         assert_eq!(
             resolve_address("example.c"),
-            "https://duckduckgo.com/?q=example.c"
+            "https://www.google.com/search?q=example.c"
         );
         assert_eq!(
             resolve_address("example.123"),
-            "https://duckduckgo.com/?q=example.123"
+            "https://www.google.com/search?q=example.123"
         );
         assert_eq!(
             resolve_address("host:abc"),
-            "https://duckduckgo.com/?q=host%3Aabc"
+            "https://www.google.com/search?q=host%3Aabc"
         );
     }
 }

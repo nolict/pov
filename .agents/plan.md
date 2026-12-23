@@ -16,17 +16,26 @@ Browser Android milik sendiri: UI Jetpack Compose (Kotlin), engine Chromium dari
 - Halaman error sederhana untuk kegagalan muat main frame.
 - Default aman: JS + DOM storage aktif; akses file/content mati; mixed content diblokir; Safe Browsing aktif; izin hanya `INTERNET`.
 
-## Non-goals M1
-- Multi-tab, bookmark, riwayat, download, mode privat, pengaturan, sync, ekstensi.
+## Lingkup M2 (fitur browser penuh)
+- Multi-tab: buat, tutup, pilih tab; satu WebView per tab dipertahankan; judul tab, progress, dan back Android mengikuti tab aktif.
+- Toolbar: omnibox + indikator jumlah tab + menu overflow; bottom bar Kembali, Maju, Muat ulang/Berhenti, Tab baru.
+- Panel Tab, Unduhan, Riwayat, Bookmark.
+- Unduhan via `DownloadManager`: nama file dari `Content-Disposition`/URL, nama unik, cookie + User-Agent WebView diteruskan, file di direktori eksternal khusus aplikasi, daftar unduhan bisa dibuka/dihapus.
+- Riwayat (maks 200 entri, dedupe URL) dan bookmark persisten di `SharedPreferences`; tab (URL, judul, tab aktif) juga dipulihkan saat aplikasi dibuka lagi.
+- Menu overflow: Tab baru, Unduhan, Riwayat, Bookmark, Tambah/Hapus bookmark halaman aktif.
+
+## Non-goals M2
+- Mode privat, pengaturan, sync, ekstensi, tab restore WebView state penuh (hanya URL/judul).
 - Fork/build Chromium sendiri, CEF, desktop/iOS.
-- Izin runtime (kamera, mikrofon, lokasi, notifikasi).
+- Izin runtime (kamera, mikrofon, lokasi, notifikasi), file chooser, upload, autofill.
 - Release build/keystore.
 
 ## Asumsi
 - `applicationId` / namespace: `com.pov.browser`; label "Pov Browser".
 - `minSdk = 26`, `targetSdk = 37`, ABI `arm64-v8a`.
-- Homepage dan mesin pencari default: DuckDuckGo (`https://duckduckgo.com/`), konstanta di `core/src/omnibox.rs`.
+- Homepage dan mesin pencari default: Google (`https://www.google.com/`, pencarian `https://www.google.com/search?q=`), konstanta di `core/src/omnibox.rs`.
 - Engine Chromium = Android System WebView di perangkat (versi mengikuti perangkat).
+- Unduhan disimpan di direktori eksternal khusus aplikasi (`Android/data/com.pov.browser/files/Download`), tanpa izin penyimpanan.
 - Semua build/uji di sandbox `vps/abib` lewat `tools/sbx.sh`; lokal hanya edit file.
 
 ## Stack
@@ -45,14 +54,13 @@ Browser Android milik sendiri: UI Jetpack Compose (Kotlin), engine Chromium dari
 
 ## Rencana implementasi
 - `core/`: crate `pov-core` (`cdylib` + `rlib`): `omnibox.rs` (pure, unit test), `jni_bridge.rs` (fungsi JNI `resolveAddress`).
-- `app/`: manifest, resource minimal, `MainActivity.kt`, `BrowserScreen.kt` (Compose + WebView), `core/PovCore.kt` (wrapper JNI).
+- `app/`: manifest, resource minimal, `MainActivity.kt`, `BrowserScreen.kt` (Compose, toolbar, panel overlay, host WebView), `BrowserController.kt` (state tab, WebView per tab, DownloadManager, riwayat/bookmark), `BrowserStore.kt` (persistensi `SharedPreferences`), `Panels.kt` (panel Tab/Unduhan/Riwayat/Bookmark), `core/PovCore.kt` (wrapper JNI).
 - Root Gradle: `settings.gradle.kts`, `build.gradle.kts`, `gradle.properties`, wrapper Gradle 9.5.0.
 - `tools/sbx.sh`: `setup | test | build | pull` -> semua eksekusi di sandbox `vps/abib`, repo disalin ke `/home/agent/pov`.
 - Docs: root `AGENTS.md` (entry), detail di `.agents/` (`plan.md`, `architecture.md`, `adr/`). Belum ada `README.md`.
 
 ## Verifikasi
 Dijalankan di sandbox setelah edit terakhir:
-- `bash tools/sbx.sh test` -> `cargo fmt --check`, `cargo clippy --all-targets -- -D warnings`, `cargo test` (7 unit test omnibox).
-- `bash tools/sbx.sh build` -> `cargo build --release --target aarch64-linux-android`, `./gradlew :app:assembleDebug`; APK di `/home/agent/pov/dist/pov-browser-debug.apk` (11.9 MB).
-- Cek isi APK: `lib/arm64-v8a/libpov_core.so` (ELF64 AArch64, simbol `Java_com_pov_browser_core_PovCore_resolveAddress` ada), `aapt2 dump badging` -> package `com.pov.browser`, minSdk 26, targetSdk 37, izin `INTERNET`, `apksigner verify` -> Verified (v2).
-- Tidak terverifikasi: runtime di perangkat Android nyata (tidak ada perangkat/emulator di sandbox).
+- `bash tools/sbx.sh test` -> `cargo fmt --check`, `cargo clippy --all-targets -- -D warnings`, `cargo test` (7 unit test omnibox lulus).
+- `bash tools/sbx.sh build` -> `cargo build --release --target aarch64-linux-android`, `./gradlew :app:assembleDebug` -> `BUILD SUCCESSFUL`; APK di `/home/agent/pov/dist/pov-browser-debug.apk`, cek `lib/arm64-v8a/libpov_core.so` di APK oleh `tools/remote.sh`.
+- Tidak terverifikasi: runtime di perangkat Android nyata (tidak ada perangkat/emulator di sandbox) untuk multi-tab, unduhan, riwayat, bookmark, dan persistensi.

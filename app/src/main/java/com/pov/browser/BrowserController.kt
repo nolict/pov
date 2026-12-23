@@ -1,0 +1,527 @@
+package com.pov.browser
+
+import android.annotation.SuppressLint
+import android.app.Activity
+import android.app.DownloadManager
+import android.content.ActivityNotFoundException
+import android.content.Intent
+import android.graphics.Bitmap
+import android.net.Uri
+import android.os.Environment
+import android.view.ViewGroup
+import android.webkit.CookieManager
+import android.webkit.URLUtil
+import android.webkit.WebChromeClient
+import android.webkit.WebResourceError
+import android.webkit.WebResourceRequest
+import android.webkit.WebSettings
+import android.webkit.WebView
+import android.webkit.WebViewClient
+import android.widget.FrameLayout
+import android.widget.Toast
+import androidx.annotation.StringRes
+import androidx.compose.runtime.getValue
+import androidx.compose.runtime.mutableLongStateOf
+import androidx.compose.runtime.mutableStateListOf
+import androidx.compose.runtime.setValue
+import com.pov.browser.core.PovCore
+import java.io.File
+
+data class BrowserTab(
+    val id: Long,
+    val url: String,
+    val title: String = "",
+    val loading: Boolean = false,
+    val progress: Int = 0,
+    val canGoBack: Boolean = false,
+    val canGoForward: Boolean = false,
+)
+
+data class DownloadItem(
+    val id: Long,
+    val title: String,
+    val status: Int,
+    val progress: Int,
+    val mimeType: String?,
+)
+
+@SuppressLint("SetJavaScriptEnabled")
+class BrowserController(private val activity: Activity) {
+    private val store = BrowserStore(activity.applicationContext)
+    private val webViews = mutableMapOf<Long, WebView>()
+    private var host: FrameLayout? = null
+    private var nextId = 1L
+
+    val tabs = mutableStateListOf<BrowserTab>()
+    var activeTabId by mutableLongStateOf(0L)
+        private set
+    val history = mutableStateListOf<HistoryEntry>()
+    val bookmarks = mutableStateListOf<Bookmark>()
+
+    val activeTab: BrowserTab?
+        get() = tabs.firstOrNull { it.id == activeTabId } ?: tabs.firstOrNull()
+
+    init {
+        history.addAll(store.loadHistory())
+        bookmarks.addAll(store.loadBookmarks())
+        restoreTabs()
+    }
+
+    private fun restoreTabs() {
+        val (saved, activeIndex) = store.loadTabs()
+        for ((url, title) in saved) {
+            tabs.add(BrowserTab(id = nextId++, url = url, title = title))
+        }
+        if (tabs.isEmpty()) {
+            tabs.add(BrowserTab(id = nextId++, url = PovCore.resolveAddress("")))
+        }
+        activeTabId = tabs[activeIndex.coerceIn(0, tabs.size - 1)].id
+    }
+
+    fun attachHost(container: FrameLayout) {
+        if (host !== container) {
+            host?.removeAllViews()
+            host = container
+        }
+        showActiveTab()
+    }
+
+    private fun detachHost() {
+        host?.removeAllViews()
+        host = null
+    }
+
+    fun dispose() {
+        detachHost()
+        for (webView in webViews.values) {
+            (webView.parent as? ViewGroup)?.removeView(webView)
+            webView.stopLoading()
+            webView.destroy()
+        }
+        webViews.clear()
+        CookieManager.getInstance().flush()
+    }
+
+    private fun showActiveTab() {
+        val container = host ?: return
+        container.removeAllViews()
+        val tab = activeTab ?: return
+        val webView = webViews[tab.id] ?: createWebView(tab)
+        (webView.parent as? ViewGroup)?.removeView(webView)
+        container.addView(
+            webView,
+            FrameLayout.LayoutParams(
+                ViewGroup.LayoutParams.MATCH_PARENT,
+                ViewGroup.LayoutParams.MATCH_PARENT,
+            ),
+        )
+    }
+
+    fun selectTab(id: Long) {
+        if (tabs.none { it.id == id }) return
+        activeTabId = id
+        showActiveTab()
+        persistTabs()
+    }
+
+    fun newTab(url: String = PovCore.resolveAddress(""), select: Boolean = true) {
+        val tab = BrowserTab(id = nextId++, url = url)
+        tabs.add(tab)
+        if (select) {
+            activeTabId = tab.id
+            showActiveTab()
+        }
+        persistTabs()
+    }
+
+    fun closeTab(id: Long) {
+        val index = tabs.indexOfFirst { it.id == id }
+        if (index < 0) return
+        destroyWebView(id)
+        tabs.removeAt(index)
+        if (tabs.isEmpty()) {
+            newTab()
+            return
+        }
+        if (activeTabId == id) {
+            activeTabId = tabs[index.coerceAtMost(tabs.lastIndex)].id
+            showActiveTab()
+        }
+        persistTabs()
+    }
+
+    fun navigate(url: String) {
+        val tab = activeTab ?: return
+        updateTab(tab.id) {
+            it.copy(
+                url = url,
+                title = "",
+                loading = true,
+                progress = 0,
+                canGoBack = false,
+                canGoForward = false,
+            )
+        }
+        val webView = webViews[tab.id]
+        if (webView != null) webView.loadUrl(url) else showActiveTab()
+        persistTabs()
+    }
+
+    fun goBack() {
+        activeWebView?.goBack()
+    }
+
+    fun goForward() {
+        activeWebView?.goForward()
+    }
+
+    fun reload() {
+        val webView = activeWebView
+        if (webView != null) webView.reload() else showActiveTab()
+    }
+
+    fun stopLoading() {
+        activeWebView?.stopLoading()
+        activeTab?.let { tab -> updateTab(tab.id) { it.copy(loading = false) } }
+    }
+
+    fun clearHistory() {
+        history.clear()
+        store.saveHistory(history)
+    }
+
+    fun toggleBookmark() {
+        val tab = activeTab ?: return
+        val url = tab.url
+        if (!isWebUrl(url)) return
+        val index = bookmarks.indexOfFirst { it.url == url }
+        if (index >= 0) {
+            bookmarks.removeAt(index)
+        } else {
+            bookmarks.add(0, Bookmark(url, tab.title.ifBlank { url }))
+        }
+        store.saveBookmarks(bookmarks)
+    }
+
+    fun removeBookmark(url: String) {
+        if (bookmarks.removeAll { it.url == url }) {
+            store.saveBookmarks(bookmarks)
+        }
+    }
+
+    fun enqueueDownload(
+        url: String,
+        userAgent: String?,
+        contentDisposition: String?,
+        mimetype: String?,
+    ): Boolean {
+        if (!isWebUrl(url)) {
+            toast(R.string.download_unsupported)
+            return false
+        }
+        val manager = activity.getSystemService(DownloadManager::class.java)
+        if (manager == null) {
+            toast(R.string.download_failed)
+            return false
+        }
+        val guessed = URLUtil.guessFileName(url, contentDisposition, mimetype)
+        val fileName = uniqueDownloadName(sanitizeFileName(guessed))
+        val request = DownloadManager.Request(Uri.parse(url))
+            .setTitle(fileName)
+            .setDescription(url)
+            .setNotificationVisibility(DownloadManager.Request.VISIBILITY_VISIBLE_NOTIFY_COMPLETED)
+            .setDestinationInExternalFilesDir(
+                activity.applicationContext,
+                Environment.DIRECTORY_DOWNLOADS,
+                fileName,
+            )
+            .setAllowedOverMetered(true)
+            .setAllowedOverRoaming(false)
+        if (!mimetype.isNullOrBlank()) request.setMimeType(mimetype)
+        if (!userAgent.isNullOrBlank()) request.addRequestHeader("User-Agent", userAgent)
+        val cookie = CookieManager.getInstance().getCookie(url)
+        if (!cookie.isNullOrBlank()) request.addRequestHeader("Cookie", cookie)
+        return try {
+            manager.enqueue(request)
+            toast(activity.getString(R.string.download_started, fileName))
+            true
+        } catch (e: RuntimeException) {
+            toast(R.string.download_failed)
+            false
+        }
+    }
+
+    fun listDownloads(): List<DownloadItem> {
+        val manager = activity.getSystemService(DownloadManager::class.java) ?: return emptyList()
+        val cursor = manager.query(DownloadManager.Query()) ?: return emptyList()
+        return cursor.use { c ->
+            val idCol = c.getColumnIndex(DownloadManager.COLUMN_ID)
+            val titleCol = c.getColumnIndex(DownloadManager.COLUMN_TITLE)
+            val statusCol = c.getColumnIndex(DownloadManager.COLUMN_STATUS)
+            val totalCol = c.getColumnIndex(DownloadManager.COLUMN_TOTAL_SIZE_BYTES)
+            val bytesCol = c.getColumnIndex(DownloadManager.COLUMN_BYTES_DOWNLOADED_SO_FAR)
+            val mimeCol = c.getColumnIndex(DownloadManager.COLUMN_MEDIA_TYPE)
+            buildList {
+                while (c.moveToNext()) {
+                    val status = c.getInt(statusCol)
+                    val total = c.getLong(totalCol)
+                    val bytes = c.getLong(bytesCol)
+                    val progress = when {
+                        status == DownloadManager.STATUS_SUCCESSFUL -> 100
+                        status == DownloadManager.STATUS_RUNNING && total > 0 ->
+                            ((bytes * 100L) / total).toInt().coerceIn(0, 100)
+                        else -> -1
+                    }
+                    add(
+                        DownloadItem(
+                            id = c.getLong(idCol),
+                            title = c.getString(titleCol).orEmpty().ifBlank {
+                                activity.getString(R.string.downloads)
+                            },
+                            status = status,
+                            progress = progress,
+                            mimeType = c.getString(mimeCol),
+                        ),
+                    )
+                }
+            }
+        }.sortedByDescending { it.id }
+    }
+
+    fun openDownload(item: DownloadItem) {
+        val manager = activity.getSystemService(DownloadManager::class.java) ?: return
+        val uri = manager.getUriForDownloadedFile(item.id)
+        if (uri == null) {
+            toast(R.string.download_file_missing)
+            return
+        }
+        val intent = Intent(Intent.ACTION_VIEW).apply {
+            setDataAndType(uri, item.mimeType?.takeIf { it.isNotBlank() } ?: "*/*")
+            addFlags(Intent.FLAG_GRANT_READ_URI_PERMISSION)
+        }
+        try {
+            activity.startActivity(intent)
+        } catch (e: ActivityNotFoundException) {
+            toast(R.string.download_open_failed)
+        }
+    }
+
+    fun removeDownload(id: Long) {
+        val manager = activity.getSystemService(DownloadManager::class.java) ?: return
+        manager.remove(id)
+    }
+
+    private val activeWebView: WebView?
+        get() = activeTab?.let { webViews[it.id] }
+
+    private fun createWebView(tab: BrowserTab): WebView {
+        val tabId = tab.id
+        val webView = WebView(activity)
+        webView.layoutParams = ViewGroup.LayoutParams(
+            ViewGroup.LayoutParams.MATCH_PARENT,
+            ViewGroup.LayoutParams.MATCH_PARENT,
+        )
+        webView.settings.apply {
+            javaScriptEnabled = true
+            domStorageEnabled = true
+            allowFileAccess = false
+            allowContentAccess = false
+            mixedContentMode = WebSettings.MIXED_CONTENT_NEVER_ALLOW
+            safeBrowsingEnabled = true
+            mediaPlaybackRequiresUserGesture = true
+            javaScriptCanOpenWindowsAutomatically = false
+            setSupportMultipleWindows(false)
+            setGeolocationEnabled(false)
+            setSupportZoom(true)
+            builtInZoomControls = true
+            displayZoomControls = false
+        }
+        CookieManager.getInstance().setAcceptCookie(true)
+
+        webView.webViewClient = object : WebViewClient() {
+            override fun onPageStarted(view: WebView, url: String?, favicon: Bitmap?) {
+                val current = url?.takeIf { it.isNotEmpty() && it != "about:blank" }
+                updateTab(tabId) {
+                    it.copy(
+                        url = current ?: it.url,
+                        loading = true,
+                        progress = 0,
+                        canGoBack = view.canGoBack(),
+                        canGoForward = view.canGoForward(),
+                    )
+                }
+                persistTabs()
+            }
+
+            override fun onPageFinished(view: WebView, url: String?) {
+                val current = url?.takeIf { it.isNotEmpty() && it != "about:blank" }
+                updateTab(tabId) {
+                    it.copy(
+                        url = current ?: it.url,
+                        loading = false,
+                        progress = 100,
+                        canGoBack = view.canGoBack(),
+                        canGoForward = view.canGoForward(),
+                    )
+                }
+                if (current != null && isWebUrl(current)) {
+                    recordHistory(current, view.title?.trim().orEmpty().ifEmpty { current })
+                }
+                persistTabs()
+            }
+
+            override fun doUpdateVisitedHistory(view: WebView, url: String?, isReload: Boolean) {
+                if (url.isNullOrEmpty() || url == "about:blank") return
+                updateTab(tabId) {
+                    it.copy(
+                        url = url,
+                        canGoBack = view.canGoBack(),
+                        canGoForward = view.canGoForward(),
+                    )
+                }
+            }
+
+            override fun onReceivedError(
+                view: WebView,
+                request: WebResourceRequest,
+                error: WebResourceError,
+            ) {
+                if (!request.isForMainFrame) return
+                val failedUrl = request.url?.toString().orEmpty()
+                updateTab(tabId) {
+                    it.copy(
+                        url = failedUrl.ifEmpty { it.url },
+                        loading = false,
+                        progress = 0,
+                        canGoBack = view.canGoBack(),
+                        canGoForward = view.canGoForward(),
+                    )
+                }
+                view.loadDataWithBaseURL(
+                    "about:blank",
+                    errorPageHtml(failedUrl, error.description?.toString().orEmpty()),
+                    "text/html",
+                    "utf-8",
+                    null,
+                )
+                persistTabs()
+            }
+        }
+
+        webView.webChromeClient = object : WebChromeClient() {
+            override fun onProgressChanged(view: WebView, newProgress: Int) {
+                updateTab(tabId) {
+                    if (it.progress == newProgress) it else it.copy(progress = newProgress)
+                }
+            }
+
+            override fun onReceivedTitle(view: WebView, title: String?) {
+                val clean = title?.trim().orEmpty()
+                if (clean.isEmpty() || clean == "about:blank") return
+                updateTab(tabId) { if (it.title == clean) it else it.copy(title = clean) }
+                val currentUrl = tabs.firstOrNull { it.id == tabId }?.url
+                if (currentUrl != null && isWebUrl(currentUrl)) {
+                    recordHistory(currentUrl, clean)
+                }
+                persistTabs()
+            }
+        }
+
+        webView.setDownloadListener { url, userAgent, contentDisposition, mimetype, _ ->
+            enqueueDownload(url, userAgent, contentDisposition, mimetype)
+        }
+
+        webViews[tabId] = webView
+        webView.loadUrl(tab.url)
+        return webView
+    }
+
+    private fun updateTab(id: Long, transform: (BrowserTab) -> BrowserTab) {
+        val index = tabs.indexOfFirst { it.id == id }
+        if (index >= 0) tabs[index] = transform(tabs[index])
+    }
+
+    private fun recordHistory(url: String, title: String) {
+        if (!isWebUrl(url)) return
+        val existing = history.indexOfFirst { it.url == url }
+        val entry = HistoryEntry(url, title.trim().ifEmpty { url }, System.currentTimeMillis())
+        if (existing >= 0) history.removeAt(existing)
+        history.add(0, entry)
+        while (history.size > MAX_HISTORY) {
+            history.removeAt(history.lastIndex)
+        }
+        store.saveHistory(history)
+    }
+
+    private fun destroyWebView(id: Long) {
+        val webView = webViews.remove(id) ?: return
+        (webView.parent as? ViewGroup)?.removeView(webView)
+        webView.stopLoading()
+        webView.destroy()
+    }
+
+    private fun persistTabs() {
+        val activeIndex = tabs.indexOfFirst { it.id == activeTabId }.coerceAtLeast(0)
+        store.saveTabs(tabs, activeIndex)
+    }
+
+    private fun sanitizeFileName(name: String): String {
+        val cleaned = name.replace(Regex("""[\\/:*?"<>|\p{Cntrl}]"""), "_").trim().trim('.')
+        return cleaned.ifEmpty { "download.bin" }.take(120)
+    }
+
+    private fun uniqueDownloadName(name: String): String {
+        val dir = activity.getExternalFilesDir(Environment.DIRECTORY_DOWNLOADS)
+        if (dir == null || !File(dir, name).exists()) return name
+        val dot = name.lastIndexOf('.')
+        val base = if (dot > 0) name.substring(0, dot) else name
+        val extension = if (dot > 0) name.substring(dot) else ""
+        var index = 1
+        while (File(dir, "$base-$index$extension").exists()) index++
+        return "$base-$index$extension"
+    }
+
+    private fun isWebUrl(url: String): Boolean =
+        url.startsWith("http://") || url.startsWith("https://")
+
+    private fun toast(message: String) {
+        Toast.makeText(activity, message, Toast.LENGTH_SHORT).show()
+    }
+
+    private fun toast(@StringRes resId: Int) {
+        Toast.makeText(activity, resId, Toast.LENGTH_SHORT).show()
+    }
+
+    private companion object {
+        const val MAX_HISTORY = 200
+    }
+}
+
+private fun errorPageHtml(url: String, message: String): String {
+    val escapedUrl = escapeHtml(url)
+    val escapedMessage = escapeHtml(message)
+    return """
+        <!doctype html>
+        <html>
+        <head>
+        <meta charset="utf-8">
+        <meta name="viewport" content="width=device-width, initial-scale=1">
+        <style>
+        body { font-family: sans-serif; padding: 24px; line-height: 1.5; }
+        code { word-break: break-all; }
+        </style>
+        </head>
+        <body>
+        <h2>Halaman gagal dimuat</h2>
+        <p><code>$escapedUrl</code></p>
+        <p>$escapedMessage</p>
+        </body>
+        </html>
+    """.trimIndent()
+}
+
+private fun escapeHtml(value: String): String = value
+    .replace("&", "&amp;")
+    .replace("<", "&lt;")
+    .replace(">", "&gt;")
+    .replace("\"", "&quot;")

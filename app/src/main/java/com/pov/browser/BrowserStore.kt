@@ -1,0 +1,93 @@
+package com.pov.browser
+
+import android.content.Context
+import org.json.JSONArray
+import org.json.JSONObject
+
+data class HistoryEntry(val url: String, val title: String, val timestamp: Long)
+
+data class Bookmark(val url: String, val title: String)
+
+class BrowserStore(context: Context) {
+    private val prefs = context.getSharedPreferences("pov_browser", Context.MODE_PRIVATE)
+
+    fun loadTabs(): Pair<List<Pair<String, String>>, Int> {
+        val tabs = parseArray(KEY_TABS) { obj ->
+            val url = obj.optString("url")
+            if (url.isEmpty()) null else url to obj.optString("title")
+        }
+        val active = prefs.getInt(KEY_ACTIVE_TAB, 0)
+            .coerceIn(0, (tabs.size - 1).coerceAtLeast(0))
+        return tabs to active
+    }
+
+    fun saveTabs(tabs: List<BrowserTab>, activeIndex: Int) {
+        val array = JSONArray()
+        for (tab in tabs) {
+            array.put(
+                JSONObject()
+                    .put("url", tab.url)
+                    .put("title", tab.title),
+            )
+        }
+        prefs.edit()
+            .putString(KEY_TABS, array.toString())
+            .putInt(KEY_ACTIVE_TAB, activeIndex)
+            .apply()
+    }
+
+    fun loadHistory(): List<HistoryEntry> = parseArray(KEY_HISTORY) { obj ->
+        val url = obj.optString("url")
+        if (url.isEmpty()) {
+            null
+        } else {
+            HistoryEntry(url, obj.optString("title"), obj.optLong("timestamp"))
+        }
+    }
+
+    fun saveHistory(entries: List<HistoryEntry>) {
+        val array = JSONArray()
+        for (entry in entries) {
+            array.put(
+                JSONObject()
+                    .put("url", entry.url)
+                    .put("title", entry.title)
+                    .put("timestamp", entry.timestamp),
+            )
+        }
+        prefs.edit().putString(KEY_HISTORY, array.toString()).apply()
+    }
+
+    fun loadBookmarks(): List<Bookmark> = parseArray(KEY_BOOKMARKS) { obj ->
+        val url = obj.optString("url")
+        if (url.isEmpty()) null else Bookmark(url, obj.optString("title"))
+    }
+
+    fun saveBookmarks(entries: List<Bookmark>) {
+        val array = JSONArray()
+        for (entry in entries) {
+            array.put(JSONObject().put("url", entry.url).put("title", entry.title))
+        }
+        prefs.edit().putString(KEY_BOOKMARKS, array.toString()).apply()
+    }
+
+    private fun <T> parseArray(key: String, transform: (JSONObject) -> T?): List<T> {
+        val raw = prefs.getString(key, null) ?: return emptyList()
+        return runCatching {
+            val array = JSONArray(raw)
+            buildList {
+                for (i in 0 until array.length()) {
+                    val obj = array.optJSONObject(i) ?: continue
+                    transform(obj)?.let(::add)
+                }
+            }
+        }.getOrDefault(emptyList())
+    }
+
+    private companion object {
+        const val KEY_TABS = "tabs"
+        const val KEY_ACTIVE_TAB = "active_tab"
+        const val KEY_HISTORY = "history"
+        const val KEY_BOOKMARKS = "bookmarks"
+    }
+}
