@@ -6,6 +6,7 @@ import android.app.DownloadManager
 import android.content.ActivityNotFoundException
 import android.content.Intent
 import android.graphics.Bitmap
+import android.graphics.Canvas
 import android.net.Uri
 import android.os.Environment
 import android.view.ViewGroup
@@ -23,9 +24,10 @@ import androidx.annotation.StringRes
 import androidx.compose.runtime.getValue
 import androidx.compose.runtime.mutableLongStateOf
 import androidx.compose.runtime.mutableStateListOf
-import androidx.compose.runtime.mutableStateOf
+import androidx.compose.runtime.mutableStateMapOf
 import androidx.compose.runtime.setValue
 import java.io.File
+import kotlin.math.sqrt
 
 const val HOME_PAGE = "pov://home"
 
@@ -37,6 +39,7 @@ data class BrowserTab(
     val progress: Int = 0,
     val canGoBack: Boolean = false,
     val canGoForward: Boolean = false,
+    val pinned: Boolean = false,
 )
 
 data class DownloadItem(
@@ -59,8 +62,8 @@ class BrowserController(private val activity: Activity) {
         private set
     val history = mutableStateListOf<HistoryEntry>()
     val bookmarks = mutableStateListOf<Bookmark>()
-    var tabGridMode by mutableStateOf(store.loadTabGridMode())
-        private set
+    private val thumbnails = mutableStateMapOf<Long, Bitmap>()
+    private val tabIcons = mutableStateMapOf<Long, Bitmap>()
 
     val activeTab: BrowserTab?
         get() = tabs.firstOrNull { it.id == activeTabId } ?: tabs.firstOrNull()
@@ -73,8 +76,8 @@ class BrowserController(private val activity: Activity) {
 
     private fun restoreTabs() {
         val (saved, activeIndex) = store.migrateLegacyHome(HOME_PAGE)
-        for ((url, title) in saved) {
-            tabs.add(BrowserTab(id = nextId++, url = url, title = title))
+        for (tab in saved) {
+            tabs.add(BrowserTab(id = nextId++, url = tab.url, title = tab.title, pinned = tab.pinned))
         }
         if (tabs.isEmpty()) {
             tabs.add(BrowserTab(id = nextId++, url = HOME_PAGE))
@@ -103,6 +106,8 @@ class BrowserController(private val activity: Activity) {
             webView.destroy()
         }
         webViews.clear()
+        thumbnails.clear()
+        tabIcons.clear()
         CookieManager.getInstance().flush()
     }
 
@@ -124,6 +129,10 @@ class BrowserController(private val activity: Activity) {
 
     fun selectTab(id: Long) {
         if (tabs.none { it.id == id }) return
+        val previousId = activeTabId
+        if (previousId != id) {
+            webViews[previousId]?.let { captureThumbnail(previousId, it) }
+        }
         activeTabId = id
         showActiveTab()
         persistTabs()
@@ -141,7 +150,7 @@ class BrowserController(private val activity: Activity) {
 
     fun closeTab(id: Long) {
         val index = tabs.indexOfFirst { it.id == id }
-        if (index < 0) return
+        if (index < 0 || tabs[index].pinned) return
         destroyWebView(id)
         tabs.removeAt(index)
         if (tabs.isEmpty()) {
@@ -152,6 +161,29 @@ class BrowserController(private val activity: Activity) {
             activeTabId = tabs[index.coerceAtMost(tabs.lastIndex)].id
             showActiveTab()
         }
+        persistTabs()
+    }
+
+    fun togglePin(id: Long) {
+        val index = tabs.indexOfFirst { it.id == id }
+        if (index < 0) return
+        tabs[index] = tabs[index].copy(pinned = !tabs[index].pinned)
+        persistTabs()
+    }
+
+    fun closeAllTabs() {
+        val closable = tabs.filter { !it.pinned }
+        if (closable.isEmpty()) return
+        for (tab in closable) destroyWebView(tab.id)
+        tabs.removeAll { !it.pinned }
+        if (tabs.isEmpty()) {
+            newTab()
+            return
+        }
+        if (tabs.none { it.id == activeTabId }) {
+            activeTabId = tabs.last().id
+        }
+        showActiveTab()
         persistTabs()
     }
 
@@ -201,11 +233,6 @@ class BrowserController(private val activity: Activity) {
     fun clearHistory() {
         history.clear()
         store.saveHistory(history)
-    }
-
-    fun toggleTabGridMode() {
-        tabGridMode = !tabGridMode
-        store.saveTabGridMode(tabGridMode)
     }
 
     fun frequentlyVisited(limit: Int = 8): List<HistoryEntry> = history
@@ -368,6 +395,8 @@ class BrowserController(private val activity: Activity) {
         webView.webViewClient = object : WebViewClient() {
             override fun onPageStarted(view: WebView, url: String?, favicon: Bitmap?) {
                 val current = url?.takeIf { it.isNotEmpty() && it != "about:blank" }
+                if (favicon != null) tabIcons[tabId] = favicon
+                thumbnails.remove(tabId)
                 updateTab(tabId) {
                     it.copy(
                         url = current ?: it.url,
@@ -393,6 +422,9 @@ class BrowserController(private val activity: Activity) {
                 }
                 if (current != null && isWebUrl(current)) {
                     recordVisit(current, view.title?.trim().orEmpty())
+                }
+                view.post {
+                    if (webViews[tabId] === view) captureThumbnail(tabId, view)
                 }
                 persistTabs()
             }
@@ -436,6 +468,10 @@ class BrowserController(private val activity: Activity) {
         }
 
         webView.webChromeClient = object : WebChromeClient() {
+            override fun onReceivedIcon(view: WebView, icon: Bitmap?) {
+                if (icon != null) tabIcons[tabId] = icon
+            }
+
             override fun onProgressChanged(view: WebView, newProgress: Int) {
                 updateTab(tabId) {
                     if (it.progress == newProgress) it else it.copy(progress = newProgress)
@@ -495,7 +531,45 @@ class BrowserController(private val activity: Activity) {
         store.saveHistory(history)
     }
 
+    fun thumbnailFor(id: Long): Bitmap? = thumbnails[id]
+
+    fun iconFor(id: Long): Bitmap? = tabIcons[id]
+
+    fun captureActiveThumbnail() {
+        val tab = activeTab ?: return
+        if (tab.url == HOME_PAGE) return
+        webViews[tab.id]?.let { captureThumbnail(tab.id, it) }
+    }
+
+    private fun captureThumbnail(tabId: Long, view: WebView) {
+        if (!view.isAttachedToWindow || view.width <= 0 || view.height <= 0) return
+        val budgetWidth = sqrt(PICTURE_PIXEL_BUDGET.toDouble() * view.width / view.height).toInt()
+        val width = minOf(720, budgetWidth).coerceAtLeast(1)
+        val scale = width.toFloat() / view.width
+        val height = (view.height * scale).toInt().coerceAtLeast(1)
+        val bitmap = Bitmap.createBitmap(width, height, Bitmap.Config.ARGB_8888)
+        val canvas = Canvas(bitmap)
+        canvas.scale(scale, scale)
+        view.draw(canvas)
+        if (isBlankThumbnail(bitmap)) return
+        thumbnails[tabId] = bitmap
+    }
+
+    private fun isBlankThumbnail(bitmap: Bitmap): Boolean {
+        val stepX = (bitmap.width / 6).coerceAtLeast(1)
+        val stepY = (bitmap.height / 6).coerceAtLeast(1)
+        val first = bitmap.getPixel(0, 0)
+        for (y in stepY until bitmap.height step stepY) {
+            for (x in stepX until bitmap.width step stepX) {
+                if (bitmap.getPixel(x, y) != first) return false
+            }
+        }
+        return true
+    }
+
     private fun destroyWebView(id: Long) {
+        thumbnails.remove(id)
+        tabIcons.remove(id)
         val webView = webViews.remove(id) ?: return
         (webView.parent as? ViewGroup)?.removeView(webView)
         webView.stopLoading()
@@ -536,6 +610,7 @@ class BrowserController(private val activity: Activity) {
 
     private companion object {
         const val MAX_HISTORY = 200
+        const val PICTURE_PIXEL_BUDGET = 1_200_000
     }
 }
 

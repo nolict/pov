@@ -13,13 +13,19 @@ data class HistoryEntry(
 
 data class Bookmark(val url: String, val title: String)
 
+data class StoredTab(val url: String, val title: String, val pinned: Boolean = false)
+
 class BrowserStore(context: Context) {
     private val prefs = context.getSharedPreferences("pov_browser", Context.MODE_PRIVATE)
 
-    fun loadTabs(): Pair<List<Pair<String, String>>, Int> {
+    fun loadTabs(): Pair<List<StoredTab>, Int> {
         val tabs = parseArray(KEY_TABS) { obj ->
             val url = obj.optString("url")
-            if (url.isEmpty()) null else url to obj.optString("title")
+            if (url.isEmpty()) {
+                null
+            } else {
+                StoredTab(url = url, title = obj.optString("title"), pinned = obj.optBoolean("pinned", false))
+            }
         }
         val active = prefs.getInt(KEY_ACTIVE_TAB, 0)
             .coerceIn(0, (tabs.size - 1).coerceAtLeast(0))
@@ -27,19 +33,19 @@ class BrowserStore(context: Context) {
     }
 
     fun saveTabs(tabs: List<BrowserTab>, activeIndex: Int) {
-        writeTabs(tabs.map { it.url to it.title }, activeIndex)
+        writeTabs(tabs.map { StoredTab(it.url, it.title, it.pinned) }, activeIndex)
     }
 
-    fun migrateLegacyHome(homeUrl: String): Pair<List<Pair<String, String>>, Int> {
+    fun migrateLegacyHome(homeUrl: String): Pair<List<StoredTab>, Int> {
         val (tabs, activeIndex) = loadTabs()
         if (prefs.getBoolean(KEY_LEGACY_HOME_MIGRATED, false)) return tabs to activeIndex
         var changed = false
-        val migrated = tabs.map { (url, title) ->
-            if (isLegacyHome(url)) {
+        val migrated = tabs.map { tab ->
+            if (isLegacyHome(tab.url)) {
                 changed = true
-                homeUrl to ""
+                StoredTab(homeUrl, "", tab.pinned)
             } else {
-                url to title
+                tab
             }
         }
         prefs.edit().putBoolean(KEY_LEGACY_HOME_MIGRATED, true).apply()
@@ -47,10 +53,10 @@ class BrowserStore(context: Context) {
         return migrated to activeIndex
     }
 
-    private fun writeTabs(tabs: List<Pair<String, String>>, activeIndex: Int) {
+    private fun writeTabs(tabs: List<StoredTab>, activeIndex: Int) {
         val array = JSONArray()
-        for ((url, title) in tabs) {
-            array.put(JSONObject().put("url", url).put("title", title))
+        for (tab in tabs) {
+            array.put(JSONObject().put("url", tab.url).put("title", tab.title).put("pinned", tab.pinned))
         }
         prefs.edit()
             .putString(KEY_TABS, array.toString())
@@ -61,12 +67,6 @@ class BrowserStore(context: Context) {
     private fun isLegacyHome(url: String): Boolean {
         val normalized = url.trim().trimEnd('/').lowercase()
         return normalized == "https://duckduckgo.com" || normalized == "https://www.duckduckgo.com"
-    }
-
-    fun loadTabGridMode(): Boolean = prefs.getBoolean(KEY_TAB_GRID, false)
-
-    fun saveTabGridMode(grid: Boolean) {
-        prefs.edit().putBoolean(KEY_TAB_GRID, grid).apply()
     }
 
     fun loadHistory(): List<HistoryEntry> = parseArray(KEY_HISTORY) { obj ->
@@ -129,6 +129,5 @@ class BrowserStore(context: Context) {
         const val KEY_HISTORY = "history"
         const val KEY_BOOKMARKS = "bookmarks"
         const val KEY_LEGACY_HOME_MIGRATED = "legacy_home_migrated"
-        const val KEY_TAB_GRID = "tab_grid_mode"
     }
 }

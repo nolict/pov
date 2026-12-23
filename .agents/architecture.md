@@ -23,7 +23,7 @@ flowchart LR
 | `app/src/main/java/com/pov/browser/HomePage.kt` | Beranda internal (`pov://home`): kolom pencarian/URL + grid "Sering dikunjungi" dari riwayat (urut jumlah kunjungan) |
 | `app/src/main/java/com/pov/browser/BrowserController.kt` | State tab, WebView per tab, navigasi, home page internal (`HOME_PAGE = "pov://home"`), download (`DownloadManager`), riwayat + hitungan kunjungan, bookmark, halaman error |
 | `app/src/main/java/com/pov/browser/BrowserStore.kt` | Persistensi tab aktif, riwayat (termasuk jumlah kunjungan), bookmark di `SharedPreferences` (JSON via `org.json`) + migrasi tab home DuckDuckGo lama ke beranda internal |
-| `app/src/main/java/com/pov/browser/Panels.kt` | Panel Tab (2 mode: daftar dan grid, tersimpan di `SharedPreferences`), Unduhan, Riwayat, Bookmark |
+| `app/src/main/java/com/pov/browser/Panels.kt` | Panel Tab (deck stack ala Ardia: kartu preview tertumpuk horizontal dengan geometri proporsional layar, header favicon/judul/tutup di atas kartu, geser horizontal + snap, geser atas tutup tab, geser bawah pin/unpin tab, menu tutup semua tab, thumbnail WebView, bar bawah pill jumlah tab + kolom cari tab + tombol tab baru), Unduhan, Riwayat, Bookmark |
 | `app/src/main/java/com/pov/browser/core/PovCore.kt` | Deklarasi `external fun resolveAddress` + `System.loadLibrary("pov_core")` |
 | `core/src/omnibox.rs` | Pure function `resolve_address(input)` + konstanta homepage/search; unit test |
 | `core/src/jni_bridge.rs` | Simbol JNI `Java_com_pov_browser_core_PovCore_resolveAddress` |
