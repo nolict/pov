@@ -18,9 +18,10 @@ flowchart LR
 | Path | Tanggung jawab |
 |---|---|
 | `app/src/main/java/com/pov/browser/MainActivity.kt` | Activity, edge-to-edge, pasang Compose |
-| `app/src/main/java/com/pov/browser/BrowserScreen.kt` | Toolbar, omnibox, menu overflow, host WebView, panel overlay, back handler |
+| `app/src/main/java/com/pov/browser/Theme.kt` | Tema Material 3: palet Oceanic (dark) + Lighter (light) dari material-theme.com, typography kustom |
+| `app/src/main/java/com/pov/browser/BrowserScreen.kt` | Chrome UI: pill navigasi atas, bottom bar gaya Ardia (tab counter, address pill + load wash, menu, plus), host WebView, panel overlay, back handler |
 | `app/src/main/java/com/pov/browser/BrowserController.kt` | State tab, WebView per tab, navigasi, download (`DownloadManager`), riwayat, bookmark, halaman error |
-| `app/src/main/java/com/pov/browser/BrowserStore.kt` | Persistensi tab aktif, riwayat, bookmark di `SharedPreferences` (JSON via `org.json`) |
+| `app/src/main/java/com/pov/browser/BrowserStore.kt` | Persistensi tab aktif, riwayat, bookmark di `SharedPreferences` (JSON via `org.json`) + migrasi tab home DuckDuckGo lama ke Google |
 | `app/src/main/java/com/pov/browser/Panels.kt` | Panel Tab, Unduhan, Riwayat, Bookmark |
 | `app/src/main/java/com/pov/browser/core/PovCore.kt` | Deklarasi `external fun resolveAddress` + `System.loadLibrary("pov_core")` |
 | `core/src/omnibox.rs` | Pure function `resolve_address(input)` + konstanta homepage/search; unit test |
@@ -32,7 +33,7 @@ flowchart LR
 2. Rust mengembalikan URL `http(s)` (skema dipertahankan, host tanpa skema diberi `https://`) atau URL pencarian Google (query di-percent-encode).
 3. `BrowserController.navigate(url)` memperbarui tab aktif dan memanggil `WebView.loadUrl(url)`.
 4. Callback WebView (`onPageStarted`, `onPageFinished`, `doUpdateVisitedHistory`, `onReceivedTitle`, `onProgressChanged`, `onReceivedError`) memperbarui state tab: URL, judul, progress, loading, canGoBack/canGoForward; `onPageFinished`/`onReceivedTitle` mencatat riwayat.
-5. Multi-tab: tiap tab punya `WebView` sendiri di map `BrowserController`; host `FrameLayout` menampilkan WebView tab aktif. Tab bisa dibuat, ditutup, dipilih dari panel Tab; URL/judul/tab aktif disimpan dan dipulihkan.
+5. Multi-tab: tiap tab punya `WebView` sendiri di map `BrowserController`; host `FrameLayout` menampilkan WebView tab aktif. Tab bisa dibuat, ditutup, dipilih dari panel Tab; URL/judul/tab aktif disimpan dan dipulihkan. Tab home lama (`duckduckgo.com`) dimigrasi sekali ke Google saat restore.
 6. Unduhan: `DownloadListener` -> `DownloadManager.Request` (nama file aman & unik, cookie + User-Agent diteruskan, tujuan direktori eksternal khusus aplikasi). Panel Unduhan query `DownloadManager`, bisa membuka (URI + `FLAG_GRANT_READ_URI_PERMISSION`) dan menghapus.
 7. Riwayat (maks 200, dedupe per URL) dan bookmark disimpan di `SharedPreferences`; bookmark halaman aktif di-toggle dari menu overflow.
 8. Back Android: jika panel terbuka -> tutup panel; jika tab aktif `canGoBack` -> `goBack()`; selain itu keluar.

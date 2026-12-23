@@ -22,18 +22,40 @@ class BrowserStore(context: Context) {
     }
 
     fun saveTabs(tabs: List<BrowserTab>, activeIndex: Int) {
+        writeTabs(tabs.map { it.url to it.title }, activeIndex)
+    }
+
+    fun migrateLegacyHome(homeUrl: String): Pair<List<Pair<String, String>>, Int> {
+        val (tabs, activeIndex) = loadTabs()
+        if (prefs.getBoolean(KEY_LEGACY_HOME_MIGRATED, false)) return tabs to activeIndex
+        var changed = false
+        val migrated = tabs.map { (url, title) ->
+            if (isLegacyHome(url)) {
+                changed = true
+                homeUrl to ""
+            } else {
+                url to title
+            }
+        }
+        prefs.edit().putBoolean(KEY_LEGACY_HOME_MIGRATED, true).apply()
+        if (changed) writeTabs(migrated, activeIndex)
+        return migrated to activeIndex
+    }
+
+    private fun writeTabs(tabs: List<Pair<String, String>>, activeIndex: Int) {
         val array = JSONArray()
-        for (tab in tabs) {
-            array.put(
-                JSONObject()
-                    .put("url", tab.url)
-                    .put("title", tab.title),
-            )
+        for ((url, title) in tabs) {
+            array.put(JSONObject().put("url", url).put("title", title))
         }
         prefs.edit()
             .putString(KEY_TABS, array.toString())
             .putInt(KEY_ACTIVE_TAB, activeIndex)
             .apply()
+    }
+
+    private fun isLegacyHome(url: String): Boolean {
+        val normalized = url.trim().trimEnd('/').lowercase()
+        return normalized == "https://duckduckgo.com" || normalized == "https://www.duckduckgo.com"
     }
 
     fun loadHistory(): List<HistoryEntry> = parseArray(KEY_HISTORY) { obj ->
@@ -89,5 +111,6 @@ class BrowserStore(context: Context) {
         const val KEY_ACTIVE_TAB = "active_tab"
         const val KEY_HISTORY = "history"
         const val KEY_BOOKMARKS = "bookmarks"
+        const val KEY_LEGACY_HOME_MIGRATED = "legacy_home_migrated"
     }
 }

@@ -68,7 +68,7 @@ class BrowserController(private val activity: Activity) {
     }
 
     private fun restoreTabs() {
-        val (saved, activeIndex) = store.loadTabs()
+        val (saved, activeIndex) = store.migrateLegacyHome(PovCore.resolveAddress(""))
         for ((url, title) in saved) {
             tabs.add(BrowserTab(id = nextId++, url = url, title = title))
         }

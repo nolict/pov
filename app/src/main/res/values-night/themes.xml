@@ -1,0 +1,7 @@
+<resources>
+    <style name="Theme.PovBrowser" parent="@android:style/Theme.Material.NoActionBar">
+        <item name="android:windowBackground">@color/window_background</item>
+    </style>
+
+    <color name="window_background">#1E272C</color>
+</resources>

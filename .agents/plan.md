@@ -23,6 +23,7 @@ Browser Android milik sendiri: UI Jetpack Compose (Kotlin), engine Chromium dari
 - Unduhan via `DownloadManager`: nama file dari `Content-Disposition`/URL, nama unik, cookie + User-Agent WebView diteruskan, file di direktori eksternal khusus aplikasi, daftar unduhan bisa dibuka/dihapus.
 - Riwayat (maks 200 entri, dedupe URL) dan bookmark persisten di `SharedPreferences`; tab (URL, judul, tab aktif) juga dipulihkan saat aplikasi dibuka lagi.
 - Menu overflow: Tab baru, Unduhan, Riwayat, Bookmark, Tambah/Hapus bookmark halaman aktif.
+- Tema Material 3 dengan palet Oceanic (dark) dan Lighter (light) dari material-theme.com; chrome UI bergaya Ardia (pill bar bawah dengan tab counter, address pill + load wash, tombol plus).
 
 ## Non-goals M2
 - Mode privat, pengaturan, sync, ekstensi, tab restore WebView state penuh (hanya URL/judul).
@@ -54,7 +55,7 @@ Browser Android milik sendiri: UI Jetpack Compose (Kotlin), engine Chromium dari
 
 ## Rencana implementasi
 - `core/`: crate `pov-core` (`cdylib` + `rlib`): `omnibox.rs` (pure, unit test), `jni_bridge.rs` (fungsi JNI `resolveAddress`).
-- `app/`: manifest, resource minimal, `MainActivity.kt`, `BrowserScreen.kt` (Compose, toolbar, panel overlay, host WebView), `BrowserController.kt` (state tab, WebView per tab, DownloadManager, riwayat/bookmark), `BrowserStore.kt` (persistensi `SharedPreferences`), `Panels.kt` (panel Tab/Unduhan/Riwayat/Bookmark), `core/PovCore.kt` (wrapper JNI).
+- `app/`: manifest, resource minimal, `MainActivity.kt`, `Theme.kt` (Material 3 + palet material-theme.com), `BrowserScreen.kt` (Compose, pill bar gaya Ardia, panel overlay, host WebView), `BrowserController.kt` (state tab, WebView per tab, DownloadManager, riwayat/bookmark), `BrowserStore.kt` (persistensi `SharedPreferences` + migrasi home lama), `Panels.kt` (panel Tab/Unduhan/Riwayat/Bookmark), `core/PovCore.kt` (wrapper JNI).
 - Root Gradle: `settings.gradle.kts`, `build.gradle.kts`, `gradle.properties`, wrapper Gradle 9.5.0.
 - `tools/sbx.sh`: `setup | test | build | pull` -> semua eksekusi di sandbox `vps/abib`, repo disalin ke `/home/agent/pov`.
 - Docs: root `AGENTS.md` (entry), detail di `.agents/` (`plan.md`, `architecture.md`, `adr/`). Belum ada `README.md`.
