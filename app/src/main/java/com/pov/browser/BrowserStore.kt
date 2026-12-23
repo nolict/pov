@@ -13,7 +13,12 @@ data class HistoryEntry(
 
 data class Bookmark(val url: String, val title: String)
 
-data class StoredTab(val url: String, val title: String, val pinned: Boolean = false)
+data class StoredTab(
+    val url: String,
+    val title: String,
+    val pinned: Boolean = false,
+    val desktopMode: Boolean = false,
+)
 
 class BrowserStore(context: Context) {
     private val prefs = context.getSharedPreferences("pov_browser", Context.MODE_PRIVATE)
@@ -24,7 +29,12 @@ class BrowserStore(context: Context) {
             if (url.isEmpty()) {
                 null
             } else {
-                StoredTab(url = url, title = obj.optString("title"), pinned = obj.optBoolean("pinned", false))
+                StoredTab(
+                    url = url,
+                    title = obj.optString("title"),
+                    pinned = obj.optBoolean("pinned", false),
+                    desktopMode = obj.optBoolean("desktop_mode", false),
+                )
             }
         }
         val active = prefs.getInt(KEY_ACTIVE_TAB, 0)
@@ -33,7 +43,7 @@ class BrowserStore(context: Context) {
     }
 
     fun saveTabs(tabs: List<BrowserTab>, activeIndex: Int) {
-        writeTabs(tabs.map { StoredTab(it.url, it.title, it.pinned) }, activeIndex)
+        writeTabs(tabs.map { StoredTab(it.url, it.title, it.pinned, it.desktopMode) }, activeIndex)
     }
 
     fun migrateLegacyHome(homeUrl: String): Pair<List<StoredTab>, Int> {
@@ -43,7 +53,7 @@ class BrowserStore(context: Context) {
         val migrated = tabs.map { tab ->
             if (isLegacyHome(tab.url)) {
                 changed = true
-                StoredTab(homeUrl, "", tab.pinned)
+                StoredTab(homeUrl, "", tab.pinned, tab.desktopMode)
             } else {
                 tab
             }
@@ -56,7 +66,13 @@ class BrowserStore(context: Context) {
     private fun writeTabs(tabs: List<StoredTab>, activeIndex: Int) {
         val array = JSONArray()
         for (tab in tabs) {
-            array.put(JSONObject().put("url", tab.url).put("title", tab.title).put("pinned", tab.pinned))
+            array.put(
+                JSONObject()
+                    .put("url", tab.url)
+                    .put("title", tab.title)
+                    .put("pinned", tab.pinned)
+                    .put("desktop_mode", tab.desktopMode),
+            )
         }
         prefs.edit()
             .putString(KEY_TABS, array.toString())
@@ -110,6 +126,12 @@ class BrowserStore(context: Context) {
         prefs.edit().putString(KEY_BOOKMARKS, array.toString()).apply()
     }
 
+    fun loadTranslateTarget(): String? = prefs.getString(KEY_TRANSLATE_TARGET, null)
+
+    fun saveTranslateTarget(code: String) {
+        prefs.edit().putString(KEY_TRANSLATE_TARGET, code).apply()
+    }
+
     private fun <T> parseArray(key: String, transform: (JSONObject) -> T?): List<T> {
         val raw = prefs.getString(key, null) ?: return emptyList()
         return runCatching {
@@ -129,5 +151,6 @@ class BrowserStore(context: Context) {
         const val KEY_HISTORY = "history"
         const val KEY_BOOKMARKS = "bookmarks"
         const val KEY_LEGACY_HOME_MIGRATED = "legacy_home_migrated"
+        const val KEY_TRANSLATE_TARGET = "translate_target"
     }
 }

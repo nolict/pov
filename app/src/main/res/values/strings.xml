@@ -42,4 +42,23 @@
     <string name="download_status_paused">Dijeda</string>
     <string name="download_status_successful">Selesai</string>
     <string name="download_status_failed">Gagal</string>
+    <string name="translate">Terjemahkan</string>
+    <string name="show_original">Tampilkan asli</string>
+    <string name="translating">Menerjemahkan...</string>
+    <string name="translate_prompt_title">Terjemahkan halaman ini?</string>
+    <string name="translate_target">Ke %1$s</string>
+    <string name="translate_translating">Menerjemahkan ke %1$s...</string>
+    <string name="translate_done">Halaman diterjemahkan ke %1$s</string>
+    <string name="translate_failed">Gagal menerjemahkan halaman</string>
+    <string name="translate_no_text">Tidak ada teks yang bisa diterjemahkan</string>
+    <string name="translate_retry">Coba lagi</string>
+    <string name="translate_language_title">Pilih bahasa</string>
+    <string name="translate_language_search">Cari bahasa</string>
+    <string name="translate_language_empty">Bahasa tidak ditemukan</string>
+    <string name="translate_language_selected">Bahasa dipilih</string>
+    <string name="desktop_mode">Mode desktop</string>
+    <string name="active">Aktif</string>
+    <string name="translated_to">Diterjemahkan ke %1$s</string>
+    <string name="view_original">Lihat asli</string>
+    <string name="change_language">Ganti bahasa</string>
 </resources>

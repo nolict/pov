@@ -11,6 +11,7 @@ import android.net.Uri
 import android.os.Environment
 import android.view.ViewGroup
 import android.webkit.CookieManager
+import android.webkit.JavascriptInterface
 import android.webkit.URLUtil
 import android.webkit.WebChromeClient
 import android.webkit.WebResourceError
@@ -25,8 +26,11 @@ import androidx.compose.runtime.getValue
 import androidx.compose.runtime.mutableLongStateOf
 import androidx.compose.runtime.mutableStateListOf
 import androidx.compose.runtime.mutableStateMapOf
+import androidx.compose.runtime.mutableStateOf
 import androidx.compose.runtime.setValue
 import java.io.File
+import java.util.UUID
+import java.util.concurrent.Executors
 import kotlin.math.sqrt
 
 const val HOME_PAGE = "pov://home"
@@ -40,6 +44,7 @@ data class BrowserTab(
     val canGoBack: Boolean = false,
     val canGoForward: Boolean = false,
     val pinned: Boolean = false,
+    val desktopMode: Boolean = false,
 )
 
 data class DownloadItem(
@@ -54,8 +59,20 @@ data class DownloadItem(
 class BrowserController(private val activity: Activity) {
     private val store = BrowserStore(activity.applicationContext)
     private val webViews = mutableMapOf<Long, WebView>()
+    private val translationExecutor = Executors.newFixedThreadPool(3)
+    private val translationSessions = mutableMapOf<Long, TranslationSession>()
+    private val translationStates = mutableStateMapOf<Long, TranslationUiState>()
+    private val detectionGenerations = mutableMapOf<Long, Long>()
+    private val baseUserAgents = mutableMapOf<Long, String>()
+    private val mainFrameErrors = mutableSetOf<Long>()
+    @Volatile private var disposed = false
     private var host: FrameLayout? = null
     private var nextId = 1L
+
+    var translateTarget by mutableStateOf(
+        store.loadTranslateTarget()?.takeIf(::isSupportedLanguage) ?: defaultTranslateTarget(),
+    )
+        private set
 
     val tabs = mutableStateListOf<BrowserTab>()
     var activeTabId by mutableLongStateOf(0L)
@@ -77,7 +94,15 @@ class BrowserController(private val activity: Activity) {
     private fun restoreTabs() {
         val (saved, activeIndex) = store.migrateLegacyHome(HOME_PAGE)
         for (tab in saved) {
-            tabs.add(BrowserTab(id = nextId++, url = tab.url, title = tab.title, pinned = tab.pinned))
+            tabs.add(
+                BrowserTab(
+                    id = nextId++,
+                    url = tab.url,
+                    title = tab.title,
+                    pinned = tab.pinned,
+                    desktopMode = tab.desktopMode,
+                ),
+            )
         }
         if (tabs.isEmpty()) {
             tabs.add(BrowserTab(id = nextId++, url = HOME_PAGE))
@@ -99,6 +124,7 @@ class BrowserController(private val activity: Activity) {
     }
 
     fun dispose() {
+        disposed = true
         detachHost()
         for (webView in webViews.values) {
             (webView.parent as? ViewGroup)?.removeView(webView)
@@ -108,6 +134,12 @@ class BrowserController(private val activity: Activity) {
         webViews.clear()
         thumbnails.clear()
         tabIcons.clear()
+        translationSessions.clear()
+        translationStates.clear()
+        detectionGenerations.clear()
+        baseUserAgents.clear()
+        mainFrameErrors.clear()
+        translationExecutor.shutdownNow()
         CookieManager.getInstance().flush()
     }
 
@@ -197,6 +229,8 @@ class BrowserController(private val activity: Activity) {
     fun navigate(url: String) {
         val tab = activeTab ?: return
         val home = url == HOME_PAGE
+        mainFrameErrors.remove(tab.id)
+        resetTranslation(tab.id)
         updateTab(tab.id) {
             it.copy(
                 url = url,
@@ -397,11 +431,16 @@ class BrowserController(private val activity: Activity) {
                 .replace("; wv", "")
                 .replace(" Version/4.0", "")
         }
+        baseUserAgents[tabId] = webView.settings.userAgentString
+        applyDesktopMode(tabId, webView, tab.desktopMode)
+        webView.addJavascriptInterface(TranslationBridge(tabId), BRIDGE_NAME)
         CookieManager.getInstance().setAcceptCookie(true)
 
         webView.webViewClient = object : WebViewClient() {
             override fun onPageStarted(view: WebView, url: String?, favicon: Bitmap?) {
                 val current = url?.takeIf { it.isNotEmpty() && it != "about:blank" }
+                if (current != null) mainFrameErrors.remove(tabId)
+                resetTranslation(tabId)
                 if (favicon != null) tabIcons[tabId] = favicon
                 thumbnails.remove(tabId)
                 updateTab(tabId) {
@@ -414,6 +453,10 @@ class BrowserController(private val activity: Activity) {
                     )
                 }
                 persistTabs()
+            }
+
+            override fun onPageCommitVisible(view: WebView, url: String?) {
+                applyDesktopOverrides(tabId, view)
             }
 
             override fun onPageFinished(view: WebView, url: String?) {
@@ -433,17 +476,33 @@ class BrowserController(private val activity: Activity) {
                 view.post {
                     if (webViews[tabId] === view) captureThumbnail(tabId, view)
                 }
+                if (current != null && isWebUrl(current)) {
+                    applyDesktopOverrides(tabId, view)
+                }
+                if (current != null && isWebUrl(current) && tabId !in mainFrameErrors) {
+                    detectTranslation(tabId, view)
+                }
                 persistTabs()
             }
 
             override fun doUpdateVisitedHistory(view: WebView, url: String?, isReload: Boolean) {
                 if (url.isNullOrEmpty() || url == "about:blank") return
+                val previousUrl = tabs.firstOrNull { it.id == tabId }?.url
+                val isLoading = tabs.firstOrNull { it.id == tabId }?.loading == true
                 updateTab(tabId) {
                     it.copy(
                         url = url,
                         canGoBack = view.canGoBack(),
                         canGoForward = view.canGoForward(),
                     )
+                }
+                if (url != previousUrl && isWebUrl(url)) {
+                    resetTranslation(tabId)
+                    if (!isLoading) {
+                        view.postDelayed({
+                            if (!disposed) detectTranslation(tabId, view)
+                        }, 400L)
+                    }
                 }
             }
 
@@ -454,6 +513,8 @@ class BrowserController(private val activity: Activity) {
             ) {
                 if (!request.isForMainFrame) return
                 val failedUrl = request.url?.toString().orEmpty()
+                mainFrameErrors.add(tabId)
+                resetTranslation(tabId)
                 updateTab(tabId) {
                     it.copy(
                         url = failedUrl.ifEmpty { it.url },
@@ -504,6 +565,239 @@ class BrowserController(private val activity: Activity) {
         webViews[tabId] = webView
         webView.loadUrl(tab.url)
         return webView
+    }
+
+    fun translationFor(tabId: Long?): TranslationUiState =
+        if (tabId == null) TranslationUiState() else translationStates[tabId] ?: TranslationUiState()
+
+    fun selectTranslateTarget(code: String) {
+        val normalized = normalizeLanguageCode(code) ?: return
+        if (!isSupportedLanguage(normalized)) return
+        translateTarget = normalized
+        store.saveTranslateTarget(normalized)
+        val tabId = activeTab?.id ?: return
+        val state = translationStates[tabId] ?: return
+        if (state.phase == TranslationPhase.OFFERED && state.targetLanguage != normalized) {
+            translationStates[tabId] = state.copy(targetLanguage = normalized)
+        }
+    }
+
+    fun translateActiveTab(targetCode: String? = null) {
+        val tab = activeTab ?: return
+        if (!isWebUrl(tab.url)) return
+        val target = normalizeLanguageCode(targetCode ?: translateTarget) ?: return
+        if (!isSupportedLanguage(target)) return
+        val webView = webViews[tab.id] ?: return
+        selectTranslateTarget(target)
+        translationSessions.remove(tab.id)?.cancelled?.set(true)
+        val sessionId = UUID.randomUUID().toString()
+        translationSessions[tab.id] = TranslationSession(id = sessionId, target = target)
+        val previous = translationStates[tab.id]
+        translationStates[tab.id] = TranslationUiState(
+            phase = TranslationPhase.TRANSLATING,
+            sourceLanguage = previous?.sourceLanguage.orEmpty(),
+            targetLanguage = target,
+            bannerDismissed = false,
+        )
+        webView.evaluateJavascript(translationBootstrapJs(sessionId), null)
+    }
+
+    fun restoreActiveTranslation() {
+        val tab = activeTab ?: return
+        val session = translationSessions.remove(tab.id)
+        if (session != null) {
+            session.cancelled.set(true)
+            webViews[tab.id]?.evaluateJavascript(translationRestoreJs(session.id), null)
+        }
+        val state = translationStates[tab.id] ?: return
+        if (state.phase == TranslationPhase.TRANSLATED) {
+            translationStates[tab.id] = state.copy(
+                phase = TranslationPhase.OFFERED,
+                bannerDismissed = true,
+                failure = null,
+            )
+        }
+    }
+
+    fun dismissTranslationBanner() {
+        val tabId = activeTab?.id ?: return
+        val state = translationStates[tabId] ?: return
+        translationStates[tabId] = state.copy(bannerDismissed = true)
+    }
+
+    fun retryTranslation() {
+        val tabId = activeTab?.id ?: return
+        val state = translationStates[tabId] ?: return
+        translateActiveTab(state.targetLanguage.ifBlank { translateTarget })
+    }
+
+    fun toggleDesktopMode() {
+        val tab = activeTab ?: return
+        val enabled = !tab.desktopMode
+        updateTab(tab.id) { it.copy(desktopMode = enabled) }
+        val webView = webViews[tab.id]
+        if (webView != null) {
+            applyDesktopMode(tab.id, webView, enabled)
+            resetTranslation(tab.id)
+            if (isWebUrl(tab.url)) webView.reload() else showActiveTab()
+        }
+        persistTabs()
+    }
+
+    private fun applyDesktopMode(tabId: Long, webView: WebView, enabled: Boolean) {
+        val base = baseUserAgents[tabId] ?: webView.settings.userAgentString
+        webView.settings.apply {
+            userAgentString = if (enabled) desktopUserAgent(base) else base
+            useWideViewPort = enabled
+            loadWithOverviewMode = enabled
+        }
+    }
+
+    private fun applyDesktopOverrides(tabId: Long, webView: WebView) {
+        val tab = tabs.firstOrNull { it.id == tabId } ?: return
+        if (tab.desktopMode) {
+            webView.evaluateJavascript(DESKTOP_MODE_JS, null)
+        }
+    }
+
+    private fun desktopUserAgent(baseUserAgent: String): String {
+        val version = Regex("""Chrome/([\d.]+)""").find(baseUserAgent)?.groupValues?.getOrNull(1) ?: "120.0.0.0"
+        return "Mozilla/5.0 (X11; Linux x86_64) AppleWebKit/537.36 (KHTML, like Gecko) " +
+            "Chrome/$version Safari/537.36"
+    }
+
+    private fun detectTranslation(tabId: Long, view: WebView) {
+        val tab = tabs.firstOrNull { it.id == tabId } ?: return
+        if (!isWebUrl(tab.url)) return
+        val generation = detectionGenerations[tabId] ?: 0L
+        view.evaluateJavascript(TRANSLATION_DETECT_JS) { result ->
+            if (disposed) return@evaluateJavascript
+            if ((detectionGenerations[tabId] ?: 0L) != generation) return@evaluateJavascript
+            val currentTab = tabs.firstOrNull { it.id == tabId } ?: return@evaluateJavascript
+            if (!isWebUrl(currentTab.url)) return@evaluateJavascript
+            val existing = translationStates[tabId]
+            if (existing != null && existing.phase != TranslationPhase.IDLE) return@evaluateJavascript
+            val page = parseDetectedPage(result) ?: return@evaluateJavascript
+            val detected = detectLanguageFromSample(page.lang, page.sample) ?: return@evaluateJavascript
+            if (sameLanguage(detected, translateTarget)) return@evaluateJavascript
+            translationStates[tabId] = TranslationUiState(
+                phase = TranslationPhase.OFFERED,
+                sourceLanguage = detected,
+                targetLanguage = translateTarget,
+            )
+        }
+    }
+
+    private fun resetTranslation(tabId: Long) {
+        translationSessions.remove(tabId)?.cancelled?.set(true)
+        translationStates.remove(tabId)
+        detectionGenerations[tabId] = (detectionGenerations[tabId] ?: 0L) + 1L
+    }
+
+    private fun failTranslation(tabId: Long, sessionId: String, failure: TranslationFailure) {
+        val session = translationSessions[tabId] ?: return
+        if (session.id != sessionId) return
+        val state = translationStates[tabId] ?: return
+        if (state.phase != TranslationPhase.TRANSLATING) return
+        session.cancelled.set(true)
+        translationSessions.remove(tabId)
+        webViews[tabId]?.evaluateJavascript(translationRestoreJs(sessionId), null)
+        translationStates[tabId] = state.copy(
+            phase = TranslationPhase.ERROR,
+            bannerDismissed = false,
+            failure = failure,
+        )
+    }
+
+    private inner class TranslationBridge(private val tabId: Long) {
+        @JavascriptInterface
+        fun submitBatch(sessionId: String, batchIndex: Int, batchCount: Int, payloadJson: String) {
+            activity.runOnUiThread {
+                if (disposed) return@runOnUiThread
+                val session = translationSessions[tabId] ?: return@runOnUiThread
+                if (session.id != sessionId) return@runOnUiThread
+                if (batchCount <= 0 || batchIndex !in 0 until batchCount) return@runOnUiThread
+                if (session.batchCount >= 0 && session.batchCount != batchCount) return@runOnUiThread
+                session.batchCount = batchCount
+                if (batchIndex in session.completed || batchIndex in session.inFlight) return@runOnUiThread
+                val items = parseTranslationPayload(payloadJson)
+                if (items == null) {
+                    failTranslation(tabId, sessionId, TranslationFailure.FAILED)
+                    return@runOnUiThread
+                }
+                val webView = webViews[tabId]
+                if (webView == null) {
+                    failTranslation(tabId, sessionId, TranslationFailure.FAILED)
+                    return@runOnUiThread
+                }
+                session.inFlight.add(batchIndex)
+                val userAgent = runCatching { webView.settings.userAgentString }.getOrNull().orEmpty()
+                val target = session.target
+                val activeSession = session
+                translationExecutor.execute {
+                    if (disposed || activeSession.cancelled.get()) return@execute
+                    val result = runCatching {
+                        GoogleTranslateClient.translate(items.map { it.text }, target, userAgent)
+                    }
+                    if (disposed || activeSession.cancelled.get()) return@execute
+                    webView.post {
+                        if (disposed) return@post
+                        val current = translationSessions[tabId]
+                        if (current == null || current.id != sessionId) return@post
+                        result.onSuccess { response ->
+                            val itemsJson = buildTranslatedItemsJson(items.map { it.id }, response.translations)
+                            webView.evaluateJavascript(
+                                translationApplyJs(sessionId, batchIndex, itemsJson),
+                                null,
+                            )
+                            current.inFlight.remove(batchIndex)
+                            current.completed.add(batchIndex)
+                            val source = response.sourceLanguage
+                            if (source != null && source.isNotBlank()) {
+                                current.sourceLanguage = source
+                                val state = translationStates[tabId]
+                                if (state != null && state.sourceLanguage.isBlank()) {
+                                    translationStates[tabId] = state.copy(sourceLanguage = source)
+                                }
+                            }
+                            val latest = translationStates[tabId]
+                            if (latest != null && latest.phase == TranslationPhase.TRANSLATING) {
+                                translationStates[tabId] = latest.copy(
+                                    phase = TranslationPhase.TRANSLATED,
+                                    failure = null,
+                                )
+                            }
+                        }.onFailure {
+                            val latest = translationStates[tabId]
+                            if (latest != null && latest.phase == TranslationPhase.TRANSLATED) {
+                                current.inFlight.remove(batchIndex)
+                            } else {
+                                failTranslation(tabId, sessionId, TranslationFailure.FAILED)
+                            }
+                        }
+                    }
+                }
+            }
+        }
+
+        @JavascriptInterface
+        fun noText(sessionId: String) {
+            activity.runOnUiThread {
+                if (disposed) return@runOnUiThread
+                val session = translationSessions[tabId] ?: return@runOnUiThread
+                if (session.id != sessionId) return@runOnUiThread
+                session.cancelled.set(true)
+                translationSessions.remove(tabId)
+                val state = translationStates[tabId] ?: return@runOnUiThread
+                if (state.phase == TranslationPhase.TRANSLATING) {
+                    translationStates[tabId] = state.copy(
+                        phase = TranslationPhase.ERROR,
+                        bannerDismissed = false,
+                        failure = TranslationFailure.NO_TEXT,
+                    )
+                }
+            }
+        }
     }
 
     private fun updateTab(id: Long, transform: (BrowserTab) -> BrowserTab) {
@@ -577,7 +871,11 @@ class BrowserController(private val activity: Activity) {
     private fun destroyWebView(id: Long) {
         thumbnails.remove(id)
         tabIcons.remove(id)
+        baseUserAgents.remove(id)
+        mainFrameErrors.remove(id)
+        resetTranslation(id)
         val webView = webViews.remove(id) ?: return
+        webView.removeJavascriptInterface(BRIDGE_NAME)
         (webView.parent as? ViewGroup)?.removeView(webView)
         webView.stopLoading()
         webView.destroy()
@@ -618,6 +916,7 @@ class BrowserController(private val activity: Activity) {
     private companion object {
         const val MAX_HISTORY = 200
         const val PICTURE_PIXEL_BUDGET = 1_200_000
+        const val BRIDGE_NAME = "PovTranslate"
     }
 }
 

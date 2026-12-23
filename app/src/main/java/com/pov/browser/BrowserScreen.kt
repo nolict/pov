@@ -93,6 +93,8 @@ fun BrowserScreen() {
     }
     var panel by remember { mutableStateOf<Panel?>(null) }
     var menuOpen by remember { mutableStateOf(false) }
+    var languagePickerOpen by remember { mutableStateOf(false) }
+    var languagePickerOnSelect by remember { mutableStateOf<((String) -> Unit)?>(null) }
     var address by remember { mutableStateOf(controller.activeTab?.url.orEmpty()) }
     var editing by remember { mutableStateOf(false) }
     val focusManager = LocalFocusManager.current
@@ -153,6 +155,14 @@ fun BrowserScreen() {
     val currentUrl = activeTab?.url.orEmpty()
     val canBookmark = currentUrl.startsWith("http://") || currentUrl.startsWith("https://")
     val bookmarked = controller.bookmarks.any { it.url == currentUrl }
+    val translation = controller.translationFor(activeTab?.id)
+    val translationTarget = translation.targetLanguage.ifBlank { controller.translateTarget }
+    val showTranslationBanner = canBookmark &&
+        !translation.bannerDismissed &&
+        (translation.phase == TranslationPhase.OFFERED ||
+            translation.phase == TranslationPhase.TRANSLATING ||
+            translation.phase == TranslationPhase.ERROR)
+    val showTranslationNotice = canBookmark && translation.phase == TranslationPhase.TRANSLATED
 
     Box(
         modifier = Modifier
@@ -189,6 +199,34 @@ fun BrowserScreen() {
                         onSearch = onHomeSearch,
                         onOpen = onHomeOpen,
                         modifier = Modifier.fillMaxSize(),
+                    )
+                }
+                if (showTranslationBanner) {
+                    TranslationBanner(
+                        state = translation,
+                        targetLanguage = translationTarget,
+                        onTranslate = { controller.translateActiveTab() },
+                        onRetry = { controller.retryTranslation() },
+                        onRestore = { controller.restoreActiveTranslation() },
+                        onDismiss = { controller.dismissTranslationBanner() },
+                        modifier = Modifier
+                            .align(Alignment.BottomCenter)
+                            .padding(horizontal = 12.dp, vertical = 8.dp)
+                            .fillMaxWidth(),
+                    )
+                }
+                if (showTranslationNotice) {
+                    TranslationNoticeBar(
+                        targetLanguage = translationTarget,
+                        onShowOriginal = { controller.restoreActiveTranslation() },
+                        onChangeLanguage = {
+                            languagePickerOnSelect = { code -> controller.translateActiveTab(code) }
+                            languagePickerOpen = true
+                        },
+                        modifier = Modifier
+                            .align(Alignment.TopCenter)
+                            .padding(horizontal = 12.dp, vertical = 8.dp)
+                            .fillMaxWidth(),
                     )
                 }
             }
@@ -263,6 +301,10 @@ fun BrowserScreen() {
                 loading = activeTab?.loading == true,
                 canBookmark = canBookmark,
                 bookmarked = bookmarked,
+                desktopMode = activeTab?.desktopMode == true,
+                canTranslate = canBookmark,
+                translated = translation.phase == TranslationPhase.TRANSLATED,
+                translating = translation.phase == TranslationPhase.TRANSLATING,
                 onNewTab = {
                     menuOpen = false
                     newTab()
@@ -297,13 +339,55 @@ fun BrowserScreen() {
                     menuOpen = false
                     controller.toggleBookmark()
                 },
+                onDesktopToggle = {
+                    menuOpen = false
+                    controller.toggleDesktopMode()
+                },
+                onTranslate = {
+                    menuOpen = false
+                    controller.translateActiveTab()
+                },
+                onShowOriginal = {
+                    menuOpen = false
+                    controller.restoreActiveTranslation()
+                },
                 modifier = Modifier
                     .align(Alignment.BottomEnd)
                     .padding(end = 12.dp, bottom = 76.dp)
                     .windowInsetsPadding(WindowInsets.navigationBars.only(WindowInsetsSides.Bottom)),
             )
         }
+        if (languagePickerOpen) {
+            Surface(
+                modifier = Modifier.fillMaxSize(),
+                color = MaterialTheme.colorScheme.background,
+            ) {
+                Column(
+                    modifier = Modifier
+                        .fillMaxSize()
+                        .windowInsetsPadding(WindowInsets.safeDrawing),
+                ) {
+                    LanguagePickerPanel(
+                        selectedCode = translationTarget,
+                        onClose = {
+                            languagePickerOpen = false
+                            languagePickerOnSelect = null
+                        },
+                        onSelect = { code ->
+                            val action = languagePickerOnSelect
+                            languagePickerOpen = false
+                            languagePickerOnSelect = null
+                            action?.invoke(code)
+                        },
+                    )
+                }
+            }
+        }
         BackHandler(enabled = menuOpen) { menuOpen = false }
+        BackHandler(enabled = languagePickerOpen) {
+            languagePickerOpen = false
+            languagePickerOnSelect = null
+        }
     }
 }
 
@@ -314,6 +398,10 @@ private fun BrowserMenu(
     loading: Boolean,
     canBookmark: Boolean,
     bookmarked: Boolean,
+    desktopMode: Boolean,
+    canTranslate: Boolean,
+    translated: Boolean,
+    translating: Boolean,
     onNewTab: () -> Unit,
     onPrevTab: () -> Unit,
     onNextTab: () -> Unit,
@@ -322,6 +410,9 @@ private fun BrowserMenu(
     onHistory: () -> Unit,
     onBookmarks: () -> Unit,
     onBookmarkToggle: () -> Unit,
+    onDesktopToggle: () -> Unit,
+    onTranslate: () -> Unit,
+    onShowOriginal: () -> Unit,
     modifier: Modifier = Modifier,
 ) {
     Surface(
@@ -352,6 +443,25 @@ private fun BrowserMenu(
                 iconRes = R.drawable.ic_bookmarks,
                 label = stringResource(R.string.bookmarks),
                 onClick = onBookmarks,
+            )
+            MenuDivider()
+            MenuActionRow(
+                iconRes = R.drawable.ic_translate,
+                label = stringResource(
+                    when {
+                        translated -> R.string.show_original
+                        translating -> R.string.translating
+                        else -> R.string.translate
+                    },
+                ),
+                enabled = canTranslate && !translating,
+                onClick = if (translated) onShowOriginal else onTranslate,
+            )
+            MenuActionRow(
+                iconRes = R.drawable.ic_desktop,
+                label = stringResource(R.string.desktop_mode),
+                active = desktopMode,
+                onClick = onDesktopToggle,
             )
             MenuDivider()
             Row(
@@ -618,9 +728,14 @@ private fun MenuActionRow(
     label: String,
     onClick: () -> Unit,
     enabled: Boolean = true,
+    active: Boolean = false,
 ) {
     val scheme = MaterialTheme.colorScheme
-    val contentColor = if (enabled) scheme.onSurface else scheme.onSurface.copy(alpha = 0.38f)
+    val contentColor = when {
+        !enabled -> scheme.onSurface.copy(alpha = 0.38f)
+        active -> scheme.primary
+        else -> scheme.onSurface
+    }
     Row(
         modifier = Modifier
             .fillMaxWidth()
@@ -643,6 +758,15 @@ private fun MenuActionRow(
             maxLines = 1,
             overflow = TextOverflow.Ellipsis,
         )
+        if (active) {
+            Spacer(Modifier.weight(1f))
+            Text(
+                text = stringResource(R.string.active),
+                style = MaterialTheme.typography.labelLarge,
+                color = contentColor,
+                maxLines = 1,
+            )
+        }
     }
 }
 
