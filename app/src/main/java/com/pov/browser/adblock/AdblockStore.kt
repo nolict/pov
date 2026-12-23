@@ -35,8 +35,7 @@ class AdblockStore(context: Context) {
                         title = item.getString("title"),
                         url = item.getString("url"),
                         asset = item.getString("asset"),
-                        defaultEnabled = item.optBoolean("defaultEnabled", true),
-                        source = item.optString("source"),
+                        trusted = item.optBoolean("trusted", false),
                     ),
                 )
             }
@@ -50,14 +49,6 @@ class AdblockStore(context: Context) {
         val raw = prefs.getString(KEY_LIST_CONFIG, null) ?: return AdblockListConfig()
         return runCatching {
             val obj = JSONObject(raw)
-            val overrides = LinkedHashMap<String, Boolean>()
-            obj.optJSONObject("builtinOverrides")?.let { map ->
-                val keys = map.keys()
-                while (keys.hasNext()) {
-                    val id = keys.next()
-                    overrides[id] = map.optBoolean(id)
-                }
-            }
             val customLists = buildList {
                 val array = obj.optJSONArray("customLists") ?: JSONArray()
                 for (i in 0 until array.length()) {
@@ -75,17 +66,12 @@ class AdblockStore(context: Context) {
                     )
                 }
             }
-            AdblockListConfig(overrides, customLists)
+            AdblockListConfig(customLists)
         }.getOrDefault(AdblockListConfig())
     }
 
     fun saveConfig(config: AdblockListConfig) {
         val obj = JSONObject()
-        val overridesObj = JSONObject()
-        for ((id, enabled) in config.builtinOverrides) {
-            overridesObj.put(id, enabled)
-        }
-        obj.put("builtinOverrides", overridesObj)
         val customArray = JSONArray()
         for (list in config.customLists) {
             customArray.put(
@@ -104,6 +90,12 @@ class AdblockStore(context: Context) {
 
     fun saveGlobalEnabled(enabled: Boolean) {
         prefs.edit().putBoolean(KEY_GLOBAL_ENABLED, enabled).apply()
+    }
+
+    fun loadSkipCountdown(): Boolean = prefs.getBoolean(KEY_SKIP_COUNTDOWN, true)
+
+    fun saveSkipCountdown(enabled: Boolean) {
+        prefs.edit().putBoolean(KEY_SKIP_COUNTDOWN, enabled).apply()
     }
 
     fun loadExceptions(): Set<String> {
@@ -267,6 +259,7 @@ class AdblockStore(context: Context) {
         const val RESOURCES_ASSET = "adblock/resources.json"
         const val CACHE_FILE = "cache.dat"
         const val KEY_GLOBAL_ENABLED = "global_enabled"
+        const val KEY_SKIP_COUNTDOWN = "skip_countdown"
         const val KEY_EXCEPTIONS = "site_exceptions"
         const val KEY_LIST_CONFIG = "list_config"
         const val KEY_HTTP_META = "http_meta"

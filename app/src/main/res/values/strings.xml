@@ -71,11 +71,12 @@
     <string name="site_unknown">Situs ini tidak dapat dikenali</string>
     <string name="adblock_global">Aktifkan adblock</string>
     <string name="adblock_global_desc">Filter jaringan dan kosmetik aktif secara global</string>
+    <string name="skip_countdown">Skip countdown</string>
+    <string name="skip_countdown_desc">Percepat hitung mundur \"tunggu N detik\" di halaman unduhan dan tautan</string>
     <string name="adblock_update">Perbarui filter</string>
     <string name="adblock_updating">Memperbarui…</string>
     <string name="adblock_last_checked">Terakhir diperiksa: %1$s</string>
     <string name="adblock_never_checked">Belum pernah diperbarui</string>
-    <string name="adblock_builtin_lists">Daftar filter bawaan</string>
     <string name="adblock_custom_lists">Daftar kustom</string>
     <string name="adblock_custom_hint">https://contoh.com/filter.txt</string>
     <string name="adblock_add">Tambah</string>

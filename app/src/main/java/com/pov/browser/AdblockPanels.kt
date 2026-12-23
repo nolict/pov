@@ -160,7 +160,6 @@ fun AdblockPanel(controller: BrowserController, onClose: () -> Unit) {
     val manager = controller.adblock
     val policy = manager.policy
     val config = manager.config
-    val catalog = manager.catalog
     val mutating = manager.mutating
     val updating = manager.updating
     var customUrl by remember { mutableStateOf("") }
@@ -186,35 +185,21 @@ fun AdblockPanel(controller: BrowserController, onClose: () -> Unit) {
             verticalArrangement = Arrangement.spacedBy(10.dp),
         ) {
             item(key = "global") {
-                Surface(
-                    modifier = Modifier.fillMaxWidth(),
-                    shape = RoundedCornerShape(20.dp),
-                    color = MaterialTheme.colorScheme.surfaceContainer,
-                    tonalElevation = 1.dp,
-                ) {
-                    Row(
-                        modifier = Modifier
-                            .fillMaxWidth()
-                            .padding(16.dp),
-                        verticalAlignment = Alignment.CenterVertically,
-                    ) {
-                        Column(Modifier.weight(1f)) {
-                            Text(
-                                text = stringResource(R.string.adblock_global),
-                                style = MaterialTheme.typography.titleMedium,
-                            )
-                            Text(
-                                text = stringResource(R.string.adblock_global_desc),
-                                style = MaterialTheme.typography.bodySmall,
-                                color = MaterialTheme.colorScheme.onSurfaceVariant,
-                            )
-                        }
-                        Switch(
-                            checked = policy.globalEnabled,
-                            onCheckedChange = { controller.setGlobalAdblockEnabled(it) },
-                        )
-                    }
-                }
+                SwitchCard(
+                    title = stringResource(R.string.adblock_global),
+                    description = stringResource(R.string.adblock_global_desc),
+                    checked = policy.globalEnabled,
+                    onCheckedChange = { controller.setGlobalAdblockEnabled(it) },
+                )
+            }
+            item(key = "countdown") {
+                SwitchCard(
+                    title = stringResource(R.string.skip_countdown),
+                    description = stringResource(R.string.skip_countdown_desc),
+                    checked = manager.skipCountdown,
+                    enabled = policy.globalEnabled,
+                    onCheckedChange = { controller.setSkipCountdownEnabled(it) },
+                )
             }
             item(key = "update") {
                 Surface(
@@ -284,18 +269,6 @@ fun AdblockPanel(controller: BrowserController, onClose: () -> Unit) {
                         }
                     }
                 }
-            }
-            item(key = "builtin_header") {
-                SectionTitle(stringResource(R.string.adblock_builtin_lists))
-            }
-            items(catalog, key = { "builtin_${it.id}" }) { spec ->
-                FilterListRow(
-                    title = spec.title,
-                    subtitle = spec.source,
-                    checked = config.isBuiltinEnabled(spec),
-                    enabled = !mutating,
-                    onCheckedChange = { enabled -> manager.setBuiltinEnabled(spec.id, enabled) },
-                )
             }
             item(key = "custom_header") {
                 SectionTitle(stringResource(R.string.adblock_custom_lists))
@@ -416,6 +389,40 @@ fun AdblockPanel(controller: BrowserController, onClose: () -> Unit) {
                     }
                 }
             }
+        }
+    }
+}
+
+@Composable
+private fun SwitchCard(
+    title: String,
+    description: String,
+    checked: Boolean,
+    onCheckedChange: (Boolean) -> Unit,
+    enabled: Boolean = true,
+) {
+    Surface(
+        modifier = Modifier.fillMaxWidth(),
+        shape = RoundedCornerShape(20.dp),
+        color = MaterialTheme.colorScheme.surfaceContainer,
+        tonalElevation = 1.dp,
+    ) {
+        Row(
+            modifier = Modifier
+                .fillMaxWidth()
+                .padding(16.dp),
+            verticalAlignment = Alignment.CenterVertically,
+        ) {
+            Column(Modifier.weight(1f)) {
+                Text(text = title, style = MaterialTheme.typography.titleMedium)
+                Text(
+                    text = description,
+                    style = MaterialTheme.typography.bodySmall,
+                    color = MaterialTheme.colorScheme.onSurfaceVariant,
+                )
+            }
+            Spacer(Modifier.width(8.dp))
+            Switch(checked = checked, onCheckedChange = onCheckedChange, enabled = enabled)
         }
     }
 }

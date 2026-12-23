@@ -32,24 +32,40 @@ class AdblockRequestClassifierTest {
             AdblockRequestClassifier.classify("https://x.test/pic.PNG#frag", null, null, "GET"),
         )
         assertEquals(
-            "xmlhttprequest",
+            "script,xmlhttprequest",
             AdblockRequestClassifier.classify("https://x.test/api?x=1", null, null, "GET"),
+        )
+        assertEquals(
+            "xmlhttprequest,ping",
+            AdblockRequestClassifier.classify("https://x.test/collect", "*/*", null, "POST"),
         )
     }
 
     @Test
-    fun choosesSourceUrlFromPageThenReferer() {
+    fun classifiesHeadWithoutFetchDestinationAsXmlHttpRequest() {
         assertEquals(
-            "https://site.test/page",
+            "xmlhttprequest",
+            AdblockRequestClassifier.classify("https://x.test/probe.html", null, null, "HEAD"),
+        )
+    }
+
+    @Test
+    fun choosesSourceUrlFromRefererThenPage() {
+        assertEquals(
+            "https://frame.test/",
             AdblockRequestClassifier.chooseSourceUrl(
                 "https://site.test/page",
-                "https://other.test/",
+                "https://frame.test/",
                 "https://ads.test/x.js",
             ),
         )
         assertEquals(
             "https://ref.test/",
             AdblockRequestClassifier.chooseSourceUrl(null, "https://ref.test/", "https://ads.test/x.js"),
+        )
+        assertEquals(
+            "https://site.test/page",
+            AdblockRequestClassifier.chooseSourceUrl("https://site.test/page", null, "https://ads.test/x.js"),
         )
         assertEquals("", AdblockRequestClassifier.chooseSourceUrl("pov://home", null, "https://ads.test/x.js"))
     }

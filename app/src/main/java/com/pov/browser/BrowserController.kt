@@ -9,10 +9,13 @@ import android.graphics.Bitmap
 import android.graphics.BitmapFactory
 import android.graphics.Canvas
 import android.net.Uri
+import android.util.Base64
 import android.os.Environment
 import android.view.ViewGroup
 import android.webkit.CookieManager
 import android.webkit.JavascriptInterface
+import android.webkit.ServiceWorkerClient
+import android.webkit.ServiceWorkerController
 import android.webkit.URLUtil
 import android.webkit.WebChromeClient
 import android.webkit.WebResourceError
@@ -33,6 +36,8 @@ import androidx.compose.runtime.setValue
 import androidx.webkit.ScriptHandler
 import androidx.webkit.WebViewCompat
 import androidx.webkit.WebViewFeature
+import com.pov.browser.adblock.AdblockBridge
+import com.pov.browser.adblock.AdblockContentScript
 import com.pov.browser.adblock.AdblockManager
 import com.pov.browser.adblock.AdblockRequestClassifier
 import com.pov.browser.adblock.AdblockUpdateWorker
@@ -87,9 +92,7 @@ class BrowserController(private val activity: Activity) {
     @Volatile private var disposed = false
     private val tabPageUrls = ConcurrentHashMap<Long, String>()
     private val tabLoadGenerations = ConcurrentHashMap<Long, Long>()
-    private val tabScriptHandlers = mutableMapOf<Long, ScriptHandler>()
-    private val tabDocStartUrls = mutableMapOf<Long, String>()
-    private val tabFallbackUrls = mutableMapOf<Long, String>()
+    private val tabScriptlets = mutableMapOf<Long, TabScriptlets>()
     private val loadCounter = AtomicLong(0L)
     private var host: FrameLayout? = null
     private var nextId = 1L
@@ -119,6 +122,10 @@ class BrowserController(private val activity: Activity) {
         restoreTabs()
         AdblockUpdateWorker.schedule(activity.applicationContext)
         adblock.initialize()
+        ServiceWorkerController.getInstance().setServiceWorkerClient(object : ServiceWorkerClient() {
+            override fun shouldInterceptRequest(request: WebResourceRequest): WebResourceResponse? =
+                filterRequest(request, pageUrl = null)
+        })
     }
 
     private fun restoreTabs() {
@@ -477,6 +484,7 @@ class BrowserController(private val activity: Activity) {
         applyDesktopMode(tabId, webView, tab.desktopMode)
         webView.addJavascriptInterface(TranslationBridge(tabId), BRIDGE_NAME)
         CookieManager.getInstance().setAcceptCookie(true)
+        installContentScript(tabId, webView)
 
         webView.webViewClient = object : WebViewClient() {
             override fun shouldInterceptRequest(
@@ -484,32 +492,12 @@ class BrowserController(private val activity: Activity) {
                 request: WebResourceRequest,
             ): WebResourceResponse? {
                 if (request.isForMainFrame) return null
-                val url = request.url?.toString() ?: return null
-                if (!isWebUrl(url)) return null
-                if (!adblock.isReady()) return null
-                val pageUrl = tabPageUrls[tabId]
-                if (!adblock.isFilteringEnabledFor(pageUrl)) return null
-                val headers = request.requestHeaders ?: emptyMap()
-                val referer = headers["Referer"] ?: headers["referer"]
-                val accept = headers["Accept"] ?: headers["accept"]
-                val dest = headers["Sec-Fetch-Dest"] ?: headers["sec-fetch-dest"]
-                val method = (request.method ?: "GET").uppercase(Locale.ROOT)
-                val sourceUrl = AdblockRequestClassifier.chooseSourceUrl(pageUrl, referer, url)
-                val requestType = AdblockRequestClassifier.classify(url, accept, dest, method)
-                val blocked = try {
-                    PovCore.nativeCheckNetwork(url, sourceUrl, requestType, method)
-                } catch (_: Throwable) {
-                    false
+                val response = filterRequest(request, tabPageUrls[tabId])
+                if (response == null && acceptsHtml(request)) {
+                    val frameUrl = request.url.toString()
+                    view.post { registerScriptlets(tabId, view, frameUrl) }
                 }
-                if (!blocked) return null
-                return WebResourceResponse(
-                    "text/plain",
-                    "utf-8",
-                    200,
-                    "OK",
-                    mapOf("Cache-Control" to "no-store"),
-                    ByteArrayInputStream(ByteArray(0)),
-                )
+                return response
             }
 
             override fun shouldOverrideUrlLoading(
@@ -517,18 +505,19 @@ class BrowserController(private val activity: Activity) {
                 request: WebResourceRequest,
             ): Boolean {
                 val url = request.url?.toString() ?: return false
-                if (!isWebUrl(url)) return false
-                if (!request.isForMainFrame) return false
-                val method = (request.method ?: "GET").uppercase(Locale.ROOT)
-                if (method != "GET") return false
-                val current = tabPageUrls[tabId]
-                // Let WebView handle same-document fragment navigation (in-page anchors).
-                if (current != null && url.contains('#') && stripFragment(current) == stripFragment(url)) {
-                    return false
-                }
+                if (!isWebUrl(url) || !request.isForMainFrame) return false
                 if (!adblock.isReady() || !adblock.isFilteringEnabledFor(url)) return false
-                loadWithAdblock(tabId, view, url)
-                return true
+                val current = tabPageUrls[tabId]
+                if (current != null && isAdPopup(url, current)) return true
+                // A redirect may re-add stripped parameters, so only clean direct navigations.
+                val isGet = request.method.equals("GET", ignoreCase = true)
+                val cleaned = if (isGet && !request.isRedirect) cleanUrl(url, current) else url
+                if (cleaned != url) {
+                    loadWithAdblock(tabId, view, cleaned, referer = current)
+                    return true
+                }
+                registerScriptlets(tabId, view, url)
+                return false
             }
 
             override fun onPageStarted(view: WebView, url: String?, favicon: Bitmap?) {
@@ -542,6 +531,7 @@ class BrowserController(private val activity: Activity) {
                 thumbnails.remove(tabId)
                 if (current != null && isWebUrl(current)) {
                     tabPageUrls[tabId] = current
+                    injectContentScriptFallback(view)
                 }
                 updateTab(tabId) {
                     it.copy(
@@ -563,9 +553,6 @@ class BrowserController(private val activity: Activity) {
                 val current = url?.takeIf { it.isNotEmpty() && it != "about:blank" }
                 if (current != null && isWebUrl(current)) {
                     tabPageUrls[tabId] = current
-                    if (tabDocStartUrls[tabId] != current) {
-                        injectCosmeticFallback(tabId, view, current)
-                    }
                 }
                 updateTab(tabId) {
                     it.copy(
@@ -910,73 +897,167 @@ class BrowserController(private val activity: Activity) {
         }
     }
 
-    private fun loadWithAdblock(tabId: Long, webView: WebView, url: String) {
+    private fun loadWithAdblock(
+        tabId: Long,
+        webView: WebView,
+        url: String,
+        referer: String? = null,
+    ) {
         val generation = loadCounter.incrementAndGet()
         tabLoadGenerations[tabId] = generation
-        tabFallbackUrls.remove(tabId)
-        if (isWebUrl(url)) {
-            tabPageUrls[tabId] = url
-        } else {
+        if (!isWebUrl(url)) {
             tabPageUrls.remove(tabId)
-        }
-        if (!isWebUrl(url) || !adblock.isReady() || !adblock.isFilteringEnabledFor(url)) {
-            removeScriptHandler(tabId)
             webView.loadUrl(url)
             return
         }
-        if (!WebViewFeature.isFeatureSupported(WebViewFeature.DOCUMENT_START_SCRIPT)) {
-            removeScriptHandler(tabId)
-            webView.loadUrl(url)
-            return
+        val target = if (adblock.isFilteringEnabledFor(url)) cleanUrl(url, referer) else url
+        tabPageUrls[tabId] = target
+        registerScriptlets(tabId, webView, target) {
+            if (tabLoadGenerations[tabId] != generation || webViews[tabId] !== webView) {
+                return@registerScriptlets
+            }
+            if (referer == null) {
+                webView.loadUrl(target)
+            } else {
+                webView.loadUrl(target, mapOf("Referer" to referer))
+            }
         }
+    }
+
+    // ---- Adblock request filtering (runs on WebView background threads) ----
+
+    private fun filterRequest(request: WebResourceRequest, pageUrl: String?): WebResourceResponse? {
+        val url = request.url?.toString() ?: return null
+        if (!isWebUrl(url)) return null
+        val headers = request.requestHeaders.orEmpty()
+        fun header(name: String) =
+            headers.entries.firstOrNull { it.key.equals(name, ignoreCase = true) }?.value
+        val referer = header("Referer") ?: header("Origin")
+        val policyUrl = pageUrl ?: referer ?: url
+        if (!adblock.isFilteringEnabledFor(policyUrl) || !adblock.awaitReady()) return null
+        val method = (request.method ?: "GET").uppercase(Locale.ROOT)
+        val decision = try {
+            PovCore.nativeCheckNetwork(
+                url,
+                AdblockRequestClassifier.chooseSourceUrl(pageUrl, referer, url),
+                AdblockRequestClassifier.classify(url, header("Accept"), header("Sec-Fetch-Dest"), method),
+                method,
+            )
+        } catch (_: Throwable) {
+            null
+        } ?: return null
+        return redirectResponse(decision, header("Origin")) ?: WebResourceResponse(
+            "text/plain",
+            "utf-8",
+            403,
+            "Forbidden",
+            mapOf("Cache-Control" to "no-store"),
+            ByteArrayInputStream(ByteArray(0)),
+        )
+    }
+
+    /** Serves a `$redirect` replacement given as `data:<mime>;base64,<body>`. */
+    private fun redirectResponse(dataUrl: String, origin: String?): WebResourceResponse? {
+        if (!dataUrl.startsWith("data:")) return null
+        val body = runCatching {
+            Base64.decode(dataUrl.substringAfter(";base64,"), Base64.DEFAULT)
+        }.getOrNull() ?: return null
+        val headers = buildMap {
+            put("Cache-Control", "no-store")
+            put("Cross-Origin-Resource-Policy", "cross-origin")
+            put("Access-Control-Allow-Origin", origin ?: "*")
+            if (origin != null) put("Access-Control-Allow-Credentials", "true")
+        }
+        val mime = dataUrl.removePrefix("data:").substringBefore(';')
+        return WebResourceResponse(mime, "utf-8", 200, "OK", headers, ByteArrayInputStream(body))
+    }
+
+    private fun acceptsHtml(request: WebResourceRequest): Boolean =
+        request.requestHeaders.orEmpty().any { (name, value) ->
+            name.equals("Accept", ignoreCase = true) && value.contains("text/html")
+        }
+
+    /** Popups open in the same tab, so a blocked popup must not replace the page. */
+    private fun isAdPopup(url: String, sourceUrl: String): Boolean =
+        SiteKey.fromUrl(url) != SiteKey.fromUrl(sourceUrl) &&
+            runCatching { PovCore.nativeCheckNetwork(url, sourceUrl, "popup", "GET") }
+                .getOrNull() != null
+
+    private fun cleanUrl(url: String, sourceUrl: String?): String =
+        runCatching { PovCore.nativeRewriteNavigation(url, sourceUrl.orEmpty()) }.getOrNull() ?: url
+
+    // ---- Adblock content scripts ----
+
+    /** Scriptlets registered per origin, so they also run under a strict page CSP. */
+    private class TabScriptlets(val revision: Int) {
+        /** A null handler marks an origin without scriptlets. */
+        val handlers = LinkedHashMap<String, ScriptHandler?>()
+    }
+
+    private val documentStartSupported: Boolean
+        get() = WebViewFeature.isFeatureSupported(WebViewFeature.DOCUMENT_START_SCRIPT)
+
+    @SuppressLint("JavascriptInterface")
+    private fun installContentScript(tabId: Long, webView: WebView) {
+        webView.addJavascriptInterface(
+            AdblockBridge(adblock) { tabPageUrls[tabId] },
+            AdblockContentScript.bridgeName,
+        )
+        // Must stay the first registered script: it disables scriptlets on excepted sites.
+        if (documentStartSupported) {
+            WebViewCompat.addDocumentStartJavaScript(
+                webView,
+                AdblockContentScript.source(activity),
+                setOf("*"),
+            )
+        }
+    }
+
+    private fun injectContentScriptFallback(webView: WebView) {
+        if (documentStartSupported) return
+        webView.evaluateJavascript(AdblockContentScript.source(activity), null)
+    }
+
+    private fun registerScriptlets(
+        tabId: Long,
+        webView: WebView,
+        url: String,
+        onReady: () -> Unit = {},
+    ) {
         val origin = SiteKey.originRule(url)
-        if (origin == null) {
-            removeScriptHandler(tabId)
-            webView.loadUrl(url)
+        val known = tabScriptlets[tabId]?.takeIf { it.revision == adblock.engineRevision }
+        if (origin == null || !documentStartSupported || !adblock.isReady() ||
+            known?.handlers?.containsKey(origin) == true
+        ) {
+            onReady()
             return
         }
-        adblock.getCosmeticScript(url) { script ->
-            if (tabLoadGenerations[tabId] != generation) return@getCosmeticScript
-            if (webViews[tabId] !== webView) return@getCosmeticScript
-            removeScriptHandler(tabId)
-            if (script.isNotEmpty() && adblock.isFilteringEnabledFor(url)) {
-                try {
-                    tabScriptHandlers[tabId] = WebViewCompat.addDocumentStartJavaScript(
-                        webView,
-                        script,
-                        setOf(origin),
-                    )
-                    tabDocStartUrls[tabId] = url
-                } catch (_: Throwable) {
-                    // Fall back to onPageFinished cosmetic injection.
-                }
-            }
-            webView.loadUrl(url)
+        adblock.getScriptlets(url) { script ->
+            if (webViews[tabId] === webView) addScriptlets(tabId, webView, origin, script)
+            onReady()
         }
     }
 
-    private fun injectCosmeticFallback(tabId: Long, webView: WebView, url: String) {
-        if (!isWebUrl(url) || !adblock.isReady() || !adblock.isFilteringEnabledFor(url)) return
-        if (tabFallbackUrls[tabId] == url) return
-        tabFallbackUrls[tabId] = url
-        adblock.getCosmeticScript(url) { script ->
-            if (script.isEmpty()) return@getCosmeticScript
-            if (webViews[tabId] !== webView) return@getCosmeticScript
-            if (tabPageUrls[tabId] != url) return@getCosmeticScript
-            if (!adblock.isFilteringEnabledFor(url)) return@getCosmeticScript
-            webView.evaluateJavascript(script, null)
+    private fun addScriptlets(tabId: Long, webView: WebView, origin: String, script: String) {
+        val current = tabScriptlets[tabId]
+        val scriptlets = if (current?.revision == adblock.engineRevision) {
+            current
+        } else {
+            current?.handlers?.values?.forEach { it?.remove() }
+            TabScriptlets(adblock.engineRevision).also { tabScriptlets[tabId] = it }
         }
-    }
-
-    private fun removeScriptHandler(tabId: Long) {
-        tabScriptHandlers.remove(tabId)?.let { handler ->
-            try {
-                handler.remove()
-            } catch (_: Throwable) {
-                // Handler may already be gone with its WebView.
-            }
+        if (scriptlets.handlers.containsKey(origin)) return
+        scriptlets.handlers[origin] = if (script.isEmpty()) {
+            null
+        } else {
+            runCatching {
+                WebViewCompat.addDocumentStartJavaScript(webView, script, setOf(origin))
+            }.getOrNull()
         }
-        tabDocStartUrls.remove(tabId)
+        if (scriptlets.handlers.size > MAX_SCRIPTLET_ORIGINS) {
+            val oldest = scriptlets.handlers.keys.first()
+            scriptlets.handlers.remove(oldest)?.remove()
+        }
     }
 
     // ---- Adblock policy toggles (reload only when the active page is affected) ----
@@ -988,6 +1069,11 @@ class BrowserController(private val activity: Activity) {
         adblock.setGlobalEnabled(enabled)
         val after = hadWebUrl && adblock.isFilteringEnabledFor(activeUrl)
         if (hadWebUrl && before != after) reload()
+    }
+
+    fun setSkipCountdownEnabled(enabled: Boolean) {
+        adblock.updateSkipCountdown(enabled)
+        if (adblock.isFilteringEnabledFor(activeTab?.url)) reload()
     }
 
     fun setSiteAdblockEnabled(site: String, enabled: Boolean) {
@@ -1150,8 +1236,7 @@ class BrowserController(private val activity: Activity) {
         mainFrameErrors.remove(id)
         resetTranslation(id)
         tabLoadGenerations[id] = loadCounter.incrementAndGet()
-        removeScriptHandler(id)
-        tabFallbackUrls.remove(id)
+        tabScriptlets.remove(id)
         tabPageUrls.remove(id)
         val webView = webViews.remove(id) ?: return
         webView.removeJavascriptInterface(BRIDGE_NAME)
@@ -1198,6 +1283,7 @@ class BrowserController(private val activity: Activity) {
         const val MAX_HISTORY = 200
         const val PICTURE_PIXEL_BUDGET = 1_200_000
         const val BRIDGE_NAME = "PovTranslate"
+        const val MAX_SCRIPTLET_ORIGINS = 40
     }
 }
 

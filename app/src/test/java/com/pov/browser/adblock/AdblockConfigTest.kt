@@ -1,27 +1,18 @@
 package com.pov.browser.adblock
 
 import org.junit.Assert.assertEquals
-import org.junit.Assert.assertFalse
 import org.junit.Assert.assertTrue
 import org.junit.Test
 
 class AdblockConfigTest {
     private val catalog = listOf(
-        BuiltinListSpec("brave", "Brave", "https://a.test/list.txt", "adblock/lists/a.txt", true, "Brave"),
-        BuiltinListSpec("urlhaus", "URLhaus", "https://b.test/list.txt", "adblock/lists/b.txt", false, "Brave"),
+        BuiltinListSpec("brave", "Brave", "https://a.test/list.txt", "adblock/lists/a.txt", trusted = true),
+        BuiltinListSpec("abpindo", "ABPindo", "https://b.test/list.txt", "adblock/lists/b.txt", trusted = false),
     )
 
     @Test
-    fun builtinDefaultsAndOverrides() {
-        var config = AdblockListConfig()
-        assertTrue(config.isBuiltinEnabled(catalog[0]))
-        assertFalse(config.isBuiltinEnabled(catalog[1]))
-        assertEquals(listOf("brave"), config.enabledBuiltinIds(catalog))
-
-        config = config.withBuiltinEnabled(catalog[1], true).withBuiltinEnabled(catalog[0], false)
-        assertEquals(listOf("urlhaus"), config.enabledBuiltinIds(catalog))
-        config = config.withBuiltinEnabled(catalog[0], true)
-        assertEquals(listOf("brave", "urlhaus"), config.enabledBuiltinIds(catalog))
+    fun everyBuiltinListIsAlwaysEnabled() {
+        assertEquals(listOf("brave", "abpindo"), AdblockListConfig().enabledIds(catalog))
     }
 
     @Test
@@ -34,7 +25,7 @@ class AdblockConfigTest {
         assertEquals(listOf("custom-a", "custom-b"), config.enabledCustomIds())
         config = config.withCustomRemoved("custom-a")
         assertEquals(listOf("custom-b"), config.enabledCustomIds())
-        assertEquals(listOf("brave", "custom-b"), config.enabledIds(catalog))
+        assertEquals(listOf("brave", "abpindo", "custom-b"), config.enabledIds(catalog))
     }
 
     @Test

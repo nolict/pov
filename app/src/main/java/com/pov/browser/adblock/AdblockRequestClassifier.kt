@@ -2,14 +2,16 @@ package com.pov.browser.adblock
 
 import java.util.Locale
 
-/** Heuristics to approximate request type and source URL that WebView does not expose. */
+/** Approximates the request type and initiator, which WebView does not expose. */
 object AdblockRequestClassifier {
     fun chooseSourceUrl(pageUrl: String?, referer: String?, requestUrl: String): String {
-        if (isHttpUrl(pageUrl)) return pageUrl!!
+        // The referrer identifies the initiating frame, like Brave's request initiator.
         if (isHttpUrl(referer)) return referer!!
+        if (isHttpUrl(pageUrl)) return pageUrl!!
         return ""
     }
 
+    /** Returns one type, or comma-separated candidates when the request is ambiguous. */
     fun classify(
         url: String,
         accept: String? = null,
@@ -27,6 +29,9 @@ object AdblockRequestClassifier {
             "empty" -> return "xmlhttprequest"
             "object", "embed" -> return "object"
         }
+
+        // A HEAD subresource request checks metadata without loading an HTML document.
+        if (method.equals("HEAD", ignoreCase = true)) return "xmlhttprequest"
 
         val acceptLower = accept?.lowercase(Locale.ROOT).orEmpty()
         if (acceptLower.isNotEmpty()) {
@@ -58,7 +63,8 @@ object AdblockRequestClassifier {
             "mp4", "webm", "mp3", "ogg", "wav", "m4a", "m4v", "mov", "ts" -> "media"
             "html", "htm" -> "subdocument"
             "json", "xml", "txt" -> "xmlhttprequest"
-            else -> "xmlhttprequest"
+            // Script tags and fetch both send `Accept: */*`; only scripts are always GET.
+            else -> if (method.equals("POST", ignoreCase = true)) "xmlhttprequest,ping" else "script,xmlhttprequest"
         }
     }
 

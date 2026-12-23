@@ -8,8 +8,8 @@ data class BuiltinListSpec(
     val title: String,
     val url: String,
     val asset: String,
-    val defaultEnabled: Boolean,
-    val source: String,
+    /** Whether the list may use `trusted-*` scriptlets (Brave `permission_mask`). */
+    val trusted: Boolean,
 )
 
 data class CustomListConfig(
@@ -19,17 +19,10 @@ data class CustomListConfig(
     val enabled: Boolean = true,
 )
 
-/** Persisted selection of built-in and custom filter lists. */
+/** Persisted custom filter lists; built-in lists are always active. */
 data class AdblockListConfig(
-    val builtinOverrides: Map<String, Boolean> = emptyMap(),
     val customLists: List<CustomListConfig> = emptyList(),
 ) {
-    fun isBuiltinEnabled(spec: BuiltinListSpec): Boolean =
-        builtinOverrides[spec.id] ?: spec.defaultEnabled
-
-    fun withBuiltinEnabled(spec: BuiltinListSpec, enabled: Boolean): AdblockListConfig =
-        copy(builtinOverrides = builtinOverrides + (spec.id to enabled))
-
     fun withCustomEnabled(id: String, enabled: Boolean): AdblockListConfig =
         copy(
             customLists = customLists.map {
@@ -43,14 +36,11 @@ data class AdblockListConfig(
     fun withCustomRemoved(id: String): AdblockListConfig =
         copy(customLists = customLists.filterNot { it.id == id })
 
-    fun enabledBuiltinIds(catalog: List<BuiltinListSpec>): List<String> =
-        catalog.filter { isBuiltinEnabled(it) }.map { it.id }
-
     fun enabledCustomIds(): List<String> =
         customLists.filter { it.enabled }.map { it.id }
 
     fun enabledIds(catalog: List<BuiltinListSpec>): List<String> =
-        enabledBuiltinIds(catalog) + enabledCustomIds()
+        catalog.map { it.id } + enabledCustomIds()
 }
 
 enum class CustomListUrlError {

@@ -10,6 +10,7 @@ import com.pov.browser.core.PovCore
 import java.util.Locale
 import java.util.UUID
 import java.util.concurrent.Callable
+import java.util.concurrent.CountDownLatch
 import java.util.concurrent.Executors
 import java.util.concurrent.TimeUnit
 
@@ -24,6 +25,11 @@ class AdblockManager private constructor(context: Context) {
     private val executor = Executors.newSingleThreadExecutor { runnable ->
         Thread(runnable, "pov-adblock").apply { isDaemon = true }
     }
+    /** Separate from [executor] so navigation never waits for a filter update. */
+    private val lookupExecutor = Executors.newSingleThreadExecutor { runnable ->
+        Thread(runnable, "pov-adblock-lookup").apply { isDaemon = true }
+    }
+    private val bootstrapped = CountDownLatch(1)
     private val mainHandler = Handler(Looper.getMainLooper())
 
     @Volatile private var activeConfig: AdblockListConfig = store.loadConfig()
@@ -32,6 +38,11 @@ class AdblockManager private constructor(context: Context) {
     @Volatile private var policySnapshot: AdblockPolicy =
         AdblockPolicy(store.loadGlobalEnabled(), store.loadExceptions())
     @Volatile private var readySnapshot: Boolean = false
+    @Volatile private var skipCountdownSnapshot: Boolean = store.loadSkipCountdown()
+
+    /** Changes whenever the engine is replaced; scriptlets registered earlier are stale. */
+    @Volatile var engineRevision: Int = 0
+        private set
     private var initialized = false
     private var initStarted = false
 
@@ -39,7 +50,7 @@ class AdblockManager private constructor(context: Context) {
         private set
     var config by mutableStateOf(activeConfig)
         private set
-    var catalog by mutableStateOf<List<BuiltinListSpec>>(emptyList())
+    var skipCountdown by mutableStateOf(skipCountdownSnapshot)
         private set
     var ready by mutableStateOf(false)
         private set
@@ -68,6 +79,8 @@ class AdblockManager private constructor(context: Context) {
                     statusMessage = message
                     statusError = true
                 }
+            } finally {
+                bootstrapped.countDown()
             }
         }
     }
@@ -85,7 +98,6 @@ class AdblockManager private constructor(context: Context) {
         activeCatalog = lists
         activeCatalogVersion = version
         initialized = true
-        post { catalog = lists }
         if (!resourcesOk) {
             val message = "Gagal memuat sumber daya filter"
             store.saveUpdateState(store.loadLastChecked(), message, true)
@@ -108,7 +120,7 @@ class AdblockManager private constructor(context: Context) {
                 false
             }
             if (loaded) {
-                readySnapshot = true
+                markReady()
                 post { ready = true }
                 return
             }
@@ -121,7 +133,7 @@ class AdblockManager private constructor(context: Context) {
             } catch (_: Exception) {
                 // Cache write failure is not fatal; the engine is already active.
             }
-            readySnapshot = true
+            markReady()
             post { ready = true }
         } else {
             val message = "Gagal mengompilasi filter bawaan"
@@ -135,25 +147,25 @@ class AdblockManager private constructor(context: Context) {
     }
 
     private fun compileTexts(cfg: AdblockListConfig): ByteArray? {
-        val texts = ArrayList<String>()
-        for (id in cfg.enabledBuiltinIds(activeCatalog)) {
-            val spec = activeCatalog.firstOrNull { it.id == id } ?: continue
-            val text = store.readLastGoodText(id) ?: store.readAssetText(spec.asset) ?: continue
-            texts.add(text)
+        val texts = LinkedHashMap<String, String>()
+        for (spec in activeCatalog) {
+            texts[spec.id] =
+                store.readLastGoodText(spec.id) ?: store.readAssetText(spec.asset) ?: continue
         }
         for (list in cfg.customLists) {
             if (!list.enabled) continue
-            val text = store.readLastGoodText(list.id) ?: continue
-            texts.add(text)
+            texts[list.id] = store.readLastGoodText(list.id) ?: continue
         }
-        val combined = buildString {
-            for (text in texts) {
-                append(text)
-                if (!text.endsWith("\n")) append('\n')
-            }
-        }
+        return compile(texts)
+    }
+
+    private fun compile(textsById: Map<String, String>): ByteArray? {
+        val trusted = activeCatalog.filter { it.trusted }.map { it.id }.toSet()
         return try {
-            PovCore.nativeCompileAdblock(combined)
+            PovCore.nativeCompileAdblock(
+                textsById.values.toTypedArray(),
+                textsById.keys.map { it in trusted }.toBooleanArray(),
+            )
         } catch (_: Throwable) {
             null
         }
@@ -161,9 +173,9 @@ class AdblockManager private constructor(context: Context) {
 
     private fun cacheKey(cfg: AdblockListConfig): String {
         val revs = store.loadListRevs()
-        val ids = cfg.enabledBuiltinIds(activeCatalog) + cfg.enabledCustomIds()
+        val ids = cfg.enabledIds(activeCatalog)
         val entries = ids.joinToString(";") { "$it:${revs[it] ?: 0L}" }
-        return "v2|cat$activeCatalogVersion|$entries"
+        return "v3|cat$activeCatalogVersion|$entries"
     }
 
     private fun applyCandidate(candidate: AdblockListConfig, successMessage: String): String? {
@@ -174,7 +186,7 @@ class AdblockManager private constructor(context: Context) {
             store.saveCacheKey(cacheKey(candidate))
             store.saveConfig(candidate)
             activeConfig = candidate
-            readySnapshot = true
+            markReady()
             post {
                 config = candidate
                 ready = true
@@ -233,14 +245,6 @@ class AdblockManager private constructor(context: Context) {
     }
 
     // ---- List configuration ----------------------------------------------------
-
-    fun setBuiltinEnabled(id: String, enabled: Boolean) {
-        startMutation {
-            val spec = activeCatalog.firstOrNull { it.id == id } ?: return@startMutation "Daftar tidak ditemukan"
-            val candidate = activeConfig.withBuiltinEnabled(spec, enabled)
-            applyCandidate(candidate, "Filter diterapkan")
-        }
-    }
 
     fun setCustomEnabled(id: String, enabled: Boolean) {
         startMutation {
@@ -413,18 +417,16 @@ class AdblockManager private constructor(context: Context) {
 
     private fun performUpdate() {
         val cfg = activeConfig
-        val enabledBuiltins = cfg.enabledBuiltinIds(activeCatalog)
         val enabledCustom = cfg.customLists.filter { it.enabled }
         val metaMap = store.loadHttpMeta().toMutableMap()
         val revs = store.loadListRevs().toMutableMap()
         val currentTexts = LinkedHashMap<String, String>()
         val urls = LinkedHashMap<String, String>()
 
-        for (id in enabledBuiltins) {
-            val spec = activeCatalog.firstOrNull { it.id == id } ?: continue
-            val text = store.readLastGoodText(id) ?: store.readAssetText(spec.asset) ?: ""
-            currentTexts[id] = text
-            urls[id] = spec.url
+        for (spec in activeCatalog) {
+            currentTexts[spec.id] =
+                store.readLastGoodText(spec.id) ?: store.readAssetText(spec.asset) ?: ""
+            urls[spec.id] = spec.url
         }
         for (list in enabledCustom) {
             val text = store.readLastGoodText(list.id)
@@ -461,17 +463,7 @@ class AdblockManager private constructor(context: Context) {
         var isError = false
 
         if (plan.hasRuleChanges) {
-            val combined = buildString {
-                for (text in plan.textsById.values) {
-                    append(text)
-                    if (!text.endsWith("\n")) append('\n')
-                }
-            }
-            val bytes = try {
-                PovCore.nativeCompileAdblock(combined)
-            } catch (_: Throwable) {
-                null
-            }
+            val bytes = compile(plan.textsById)
             if (bytes == null) {
                 message = "Gagal mengompilasi filter; filter lama dipertahankan"
                 isError = true
@@ -489,7 +481,7 @@ class AdblockManager private constructor(context: Context) {
                 store.saveHttpMeta(metaMap)
                 store.writeEngineCache(bytes)
                 store.saveCacheKey(cacheKey(cfg))
-                readySnapshot = true
+                markReady()
                 post { ready = true }
                 val updatedCount = plan.changedIds.size
                 val failedCount = plan.failedIds.size
@@ -527,12 +519,35 @@ class AdblockManager private constructor(context: Context) {
         }
     }
 
-    // ---- Request + cosmetic helpers -------------------------------------------
+    // ---- Request + document helpers -------------------------------------------
 
-    fun getCosmeticScript(url: String, callback: (String) -> Unit) {
-        executor.execute {
+    /**
+     * Blocks a WebView background thread until the engine has loaded, so requests made
+     * right after launch are filtered too. Must not be called on the main thread.
+     */
+    fun awaitReady(): Boolean {
+        if (!readySnapshot) bootstrapped.await(BOOTSTRAP_WAIT_SECONDS, TimeUnit.SECONDS)
+        return readySnapshot
+    }
+
+    fun isSkipCountdownEnabled(): Boolean = skipCountdownSnapshot
+
+    fun updateSkipCountdown(enabled: Boolean) {
+        skipCountdownSnapshot = enabled
+        skipCountdown = enabled
+        store.saveSkipCountdown(enabled)
+    }
+
+    private fun markReady() {
+        engineRevision++
+        readySnapshot = true
+    }
+
+    /** Scriptlets to register for the origin of [url]; [callback] runs on the main thread. */
+    fun getScriptlets(url: String, callback: (String) -> Unit) {
+        lookupExecutor.execute {
             val script = try {
-                PovCore.nativeCosmeticScript(url)
+                AdblockContentScript.withTokens(PovCore.nativeScriptlets(url))
             } catch (_: Throwable) {
                 ""
             }
@@ -555,6 +570,7 @@ class AdblockManager private constructor(context: Context) {
     }
 
     companion object {
+        private const val BOOTSTRAP_WAIT_SECONDS = 6L
         private const val UPDATE_USER_AGENT = "PovBrowser/1.0 (Android; adblock filter update)"
 
         @Volatile private var instance: AdblockManager? = null
