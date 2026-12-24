@@ -185,31 +185,44 @@ const runContentScript = () => {
 
   const THROTTLE_MS = 100
   let scheduled = false
+  let waiting = []
   const flush = () => {
     scheduled = false
+    const records = waiting
+    waiting = []
+    collectAll(records)
     attachSheet()
     hideGeneric()
     if (procedural.length && document.documentElement) runProcedural()
   }
 
-  const onMutations = (records) => {
-    applyPolicies()
+  const collectAll = (records) => {
+    if (page.generichide) return
     for (const { type, target, addedNodes } of records) {
       if (type === 'attributes') {
         collect(target)
         continue
       }
       for (const node of addedNodes) {
-        if (node.nodeType !== 1) continue
+        // Busy pages remove much of what they add before the next batch.
+        if (node.nodeType !== 1 || !node.isConnected) continue
         collect(node)
         if (node.firstElementChild) {
           for (const child of node.querySelectorAll('[id],[class]')) collect(child)
         }
       }
     }
+  }
+
+  const onMutations = (records) => {
+    applyPolicies()
     // Leading edge hides ads before first paint; later batches are throttled.
-    if (scheduled) return
+    if (scheduled) {
+      for (const record of records) waiting.push(record)
+      return
+    }
     scheduled = true
+    collectAll(records)
     attachSheet()
     hideGeneric()
     nativeSetTimeout(flush, THROTTLE_MS)

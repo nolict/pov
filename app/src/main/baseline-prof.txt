@@ -1,0 +1,2 @@
+HSPLcom/pov/browser/**;->**(**)**
+Lcom/pov/browser/**;

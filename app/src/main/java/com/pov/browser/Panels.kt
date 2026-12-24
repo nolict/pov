@@ -238,7 +238,7 @@ data class DeckGeometry(
     }
 }
 
-/** The cards of the tab deck; stays composed below the page so that opening it costs nothing. */
+/** The cards of the tab deck; once prepared they stay composed below the page so that opening it costs nothing. */
 @Composable
 fun DeckLayer(
     controller: BrowserController,
@@ -271,7 +271,9 @@ fun DeckLayer(
         val mover = remember(motion) { TabMover(controller, motion, scope) }
         val hidden = if (motion.open && !motion.organizing) Modifier else Modifier.clearAndSetSemantics { }
         Box(Modifier.fillMaxSize().holdToMove(mover, g, grid)) {
-            DeckCards(controller = controller, motion = motion, g = g, onSelect = onSelect, home = home, modifier = hidden)
+            if (motion.deckComposed) {
+                DeckCards(controller = controller, motion = motion, g = g, onSelect = onSelect, home = home, modifier = hidden)
+            }
             if (motion.gridVisible) {
                 val bar = with(density) { (DeckBar.inset + DeckBar.height).toPx() }
                 TabGrid(controller, motion, mover, g, grid, navBottom + bar, onSelect, home)
@@ -309,6 +311,7 @@ fun DeckChrome(controller: BrowserController, motion: TabMotion, onNewTab: () ->
                 )
             }
         }
+        if (!motion.deckComposed) return@Box
         val bar = (if (motion.open) Modifier else Modifier.clearAndSetSemantics { })
             .align(Alignment.BottomCenter)
             .fillMaxWidth()

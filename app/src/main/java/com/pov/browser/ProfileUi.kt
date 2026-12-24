@@ -107,6 +107,7 @@ fun BrowserApp(
     fun openIncognito() {
         if (!profiles.supported) return
         if (incognitoHolder.value == null) {
+            profiles.openIncognito()
             incognitoHolder.value = BrowserController(activity, incognitoProfile)
         }
         showingIncognito = true

@@ -96,6 +96,10 @@ class TabMotion(private val controller: BrowserController, private val scope: Co
         tabs.indexOfFirst { it.id == currentTab?.id }.takeIf { it >= 0 } ?: tabs.lastIndex.coerceAtLeast(0)
     }
     val deckVisible: Boolean by derivedStateOf { overview.value > 0f || open }
+
+    /** Set shortly after the start: building the hidden deck takes long and would hold up the first frame. */
+    var deckPrepared by mutableStateOf(false)
+    val deckComposed: Boolean get() = deckPrepared || deckVisible
     val pageVisible: Boolean by derivedStateOf { pageAlpha.value > 0f }
 
     fun pageCovers(id: Long): Boolean = pageAlpha.value == 1f && !entering && currentTab?.id == id

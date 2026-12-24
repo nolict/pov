@@ -174,6 +174,10 @@ fun BrowserScreen(
     val keyboard = LocalSoftwareKeyboardController.current
     val scope = rememberCoroutineScope()
     val motion = remember { TabMotion(controller, scope) }
+    LaunchedEffect(motion) {
+        delay(DECK_PREPARE_MS)
+        motion.deckPrepared = true
+    }
     val activeTab = controller.activeTab
     val barTab = motion.currentTab
     val recent by remember(controller) { derivedStateOf { controller.history.take(10) } }
@@ -718,6 +722,7 @@ private fun Modifier.deckShield(motion: TabMotion, onSelect: (Long) -> Unit): Mo
 
 private val SLIDE_FLING = 350.dp
 private const val ACTION_BAR_VISIBLE_MS = 6_000L
+private const val DECK_PREPARE_MS = 700L
 private const val KEYBOARD_HANDOVER_MS = 150L
 
 @OptIn(ExperimentalLayoutApi::class)

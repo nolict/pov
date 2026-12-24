@@ -162,8 +162,10 @@ data class DownloadItem(
 class BrowserController(private val activity: Activity, private val profile: BrowserProfile) {
     val incognito: Boolean = profile.incognito
     private val store = BrowserStore(activity.applicationContext, profile.id)
-    private val webProfile = Profiles.get(activity).webProfile(profile)
-    private val cookies = webProfile?.cookieManager ?: CookieManager.getInstance()
+    // These start the WebView, so nothing may use them before the first frame.
+    private val webProfile by lazy { Profiles.get(activity).webProfile(profile) }
+    private val cookies by lazy { webProfile?.cookieManager ?: CookieManager.getInstance() }
+    private var webStarted = false
     private val webViews = mutableMapOf<Long, WebView>()
     private val translationExecutor = Executors.newFixedThreadPool(3)
     private val iconExecutor = Executors.newSingleThreadExecutor()
@@ -282,6 +284,11 @@ class BrowserController(private val activity: Activity, private val profile: Bro
         activity.registerComponentCallbacks(memoryCallbacks)
         AdblockUpdateWorker.schedule(activity.applicationContext)
         adblock.initialize()
+    }
+
+    private fun startWeb() {
+        if (webStarted) return
+        webStarted = true
         val serviceWorkers = webProfile?.serviceWorkerController ?: ServiceWorkerController.getInstance()
         serviceWorkers.setServiceWorkerClient(object : ServiceWorkerClient() {
             override fun shouldInterceptRequest(request: WebResourceRequest): WebResourceResponse? =
@@ -319,7 +326,11 @@ class BrowserController(private val activity: Activity, private val profile: Bro
             host = container
         }
         // Making a WebView is slow: let the browser itself appear first.
-        container.post { if (host === container && !disposed) showActiveTab() }
+        container.post {
+            if (host !== container || disposed) return@post
+            startWeb()
+            showActiveTab()
+        }
     }
 
     /** The page runs behind the floating bar, so its end and its own bottom bars must clear it. */
@@ -416,7 +427,7 @@ class BrowserController(private val activity: Activity, private val profile: Bro
         mainFrameErrors.clear()
         translationExecutor.shutdownNow()
         iconExecutor.shutdownNow()
-        cookies.flush()
+        if (webStarted) cookies.flush()
     }
 
     /** While the deck covers the page, the WebView of a newly active tab is attached only when it closes. */
@@ -780,7 +791,7 @@ class BrowserController(private val activity: Activity, private val profile: Bro
     /** Shows only prepared articles: no scripts, no storage, no files. */
     fun createReaderWebView(): WebView {
         val webView = WebView(activity)
-        if (webProfile != null) WebViewCompat.setProfile(webView, webProfile.name)
+        webProfile?.let { WebViewCompat.setProfile(webView, it.name) }
         webView.settings.apply {
             javaScriptEnabled = false
             allowFileAccess = false
@@ -1301,9 +1312,10 @@ class BrowserController(private val activity: Activity, private val profile: Bro
     }
 
     private fun createWebView(tabId: Long): WebView {
+        startWeb()
         val webView = WebView(activity)
         // Must come first: a WebView that was used cannot change its profile.
-        if (webProfile != null) WebViewCompat.setProfile(webView, webProfile.name)
+        webProfile?.let { WebViewCompat.setProfile(webView, it.name) }
         webView.layoutParams = ViewGroup.LayoutParams(
             ViewGroup.LayoutParams.MATCH_PARENT,
             ViewGroup.LayoutParams.MATCH_PARENT,
@@ -1320,6 +1332,9 @@ class BrowserController(private val activity: Activity, private val profile: Bro
             // Windows are handled in onCreateWindow; otherwise popups replace the page.
             setSupportMultipleWindows(true)
             setGeolocationEnabled(true)
+            // Like other browsers: a page without a viewport is made to fit the screen.
+            useWideViewPort = true
+            loadWithOverviewMode = true
             setSupportZoom(true)
             builtInZoomControls = true
             displayZoomControls = false
@@ -1687,8 +1702,6 @@ class BrowserController(private val activity: Activity, private val profile: Bro
         val base = baseUserAgents[tabId] ?: webView.settings.userAgentString
         webView.settings.apply {
             userAgentString = if (enabled) desktopUserAgent(base) else base
-            useWideViewPort = enabled
-            loadWithOverviewMode = enabled
         }
     }
 

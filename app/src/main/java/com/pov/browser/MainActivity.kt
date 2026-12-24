@@ -9,6 +9,8 @@ import androidx.activity.enableEdgeToEdge
 import androidx.compose.runtime.getValue
 import androidx.compose.runtime.mutableStateOf
 import androidx.compose.runtime.setValue
+import androidx.webkit.WebViewFeature
+import kotlin.concurrent.thread
 
 class MainActivity : ComponentActivity() {
     private var link by mutableStateOf<String?>(null)
@@ -17,6 +19,8 @@ class MainActivity : ComponentActivity() {
 
     override fun onCreate(savedInstanceState: Bundle?) {
         super.onCreate(savedInstanceState)
+        // Loading the WebView is slow and the first frame waits for it; this gives it a head start.
+        thread { WebViewFeature.isFeatureSupported(WebViewFeature.MULTI_PROFILE) }
         // Neither a restart nor the list of recent apps may open the same link or profile again.
         if (savedInstanceState == null && intent.flags and Intent.FLAG_ACTIVITY_LAUNCHED_FROM_HISTORY == 0) {
             link = linkOf(intent)

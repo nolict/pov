@@ -1,5 +1,6 @@
 package com.pov.browser
 
+import android.annotation.SuppressLint
 import android.content.Context
 import android.os.Handler
 import android.os.Looper
@@ -28,7 +29,7 @@ class Profiles private constructor(private val context: Context) {
     private val main = Handler(Looper.getMainLooper())
 
     /** Old WebViews know only one profile; then there is one here too. */
-    val supported = WebViewFeature.isFeatureSupported(WebViewFeature.MULTI_PROFILE)
+    val supported by lazy { WebViewFeature.isFeatureSupported(WebViewFeature.MULTI_PROFILE) }
 
     val shortcuts = ProfileShortcuts(context)
 
@@ -40,9 +41,12 @@ class Profiles private constructor(private val context: Context) {
         // Before any profile is used: the WebView refuses to delete one it has loaded.
         for (gone in pendingDeletes()) purge(gone, startup = true)
         // An incognito session never survives the process; drop whatever it left behind.
-        if (supported) purge(INCOGNITO_ID, startup = true)
+        // Only after a session, as this starts the whole WebView before the first frame.
+        if (prefs.getBoolean(KEY_INCOGNITO_LEFT, true) && (!supported || purge(INCOGNITO_ID, startup = true))) {
+            prefs.edit().putBoolean(KEY_INCOGNITO_LEFT, false).apply()
+        }
         SharedImages.clear(context)
-        if (supported) shortcuts.sync(list.profiles)
+        main.post { if (supported) shortcuts.sync(list.profiles) }
     }
 
     fun add(name: String, color: Int): BrowserProfile {
@@ -67,6 +71,12 @@ class Profiles private constructor(private val context: Context) {
             // Made by a WebView without profiles; the default one cannot be deleted, only emptied.
             if (gone.webName != gone.id) clearWebData(CookieManager.getInstance(), WebStorage.getInstance()) {}
         }, 1_000)
+    }
+
+    /** Must be on disk before the session leaves anything behind, or the next start would not delete it. */
+    @SuppressLint("ApplySharedPref")
+    fun openIncognito() {
+        prefs.edit().putBoolean(KEY_INCOGNITO_LEFT, true).commit()
     }
 
     /** Ends the incognito session: its profile is cleared now and deleted before the next start. */
@@ -141,7 +151,8 @@ class Profiles private constructor(private val context: Context) {
 
     private fun pendingDeletes(): Set<String> = prefs.getStringSet(KEY_PENDING, null).orEmpty().toSet()
 
-    private fun purge(id: String, startup: Boolean) {
+    /** Returns false when the WebView still has data of the profile. */
+    private fun purge(id: String, startup: Boolean): Boolean {
         context.deleteSharedPreferences(storeName(id))
         iconDir(context, id).deleteRecursively()
         val deleted = runCatching {
@@ -155,6 +166,7 @@ class Profiles private constructor(private val context: Context) {
                 ProfileStore.getInstance().getProfile(id)?.let { clearWebData(it.cookieManager, it.webStorage) {} }
             }
         }
+        return deleted
     }
 
     /** The data from before there were profiles is dropped, as agreed with the user. */
@@ -195,6 +207,7 @@ class Profiles private constructor(private val context: Context) {
         private const val KEY_ACTIVE = "active"
         private const val KEY_NEXT = "next"
         private const val KEY_PENDING = "pending_deletes"
+        private const val KEY_INCOGNITO_LEFT = "incognito_left"
         private const val KEY_LEGACY_WIPED = "legacy_wiped"
         private const val ICON_FOLDER = "favicons"
 
