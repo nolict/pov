@@ -4,6 +4,7 @@ import android.app.Activity
 import android.content.Context
 import android.content.ContextWrapper
 import android.graphics.Bitmap
+import android.view.View
 import android.widget.FrameLayout
 import androidx.activity.compose.BackHandler
 import androidx.compose.foundation.background
@@ -87,9 +88,9 @@ private enum class Panel { Tabs, Downloads, History, Bookmarks, Site, Adblock }
 @Composable
 fun BrowserScreen() {
     val context = LocalContext.current
-    val controller = remember {
-        BrowserController(checkNotNull(context.findActivity()) { "Activity context required" })
-    }
+    val activity = remember { checkNotNull(context.findActivity()) { "Activity context required" } }
+    val controller = remember { BrowserController(activity) }
+    var pageHost by remember { mutableStateOf<View?>(null) }
     var panel by remember { mutableStateOf<Panel?>(null) }
     var menuOpen by remember { mutableStateOf(false) }
     var languagePickerOpen by remember { mutableStateOf(false) }
@@ -186,6 +187,7 @@ fun BrowserScreen() {
                     factory = { ctx ->
                         FrameLayout(ctx).also { container ->
                             controller.attachHost(container)
+                            pageHost = container
                         }
                     },
                 )
@@ -231,6 +233,8 @@ fun BrowserScreen() {
                 }
             }
         }
+        val pageShown = panel == null && !languagePickerOpen && !controller.isFullscreen && currentUrl != HOME_PAGE
+        StatusBarBackground(activity.window, pageHost.takeIf { pageShown })
         BrowserBar(
             modifier = Modifier.fillMaxSize(),
             tabCount = controller.tabs.size,
