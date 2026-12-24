@@ -46,6 +46,8 @@ import kotlinx.coroutines.launch
 @Composable
 fun BrowserMenu(
     controller: BrowserController,
+    profile: BrowserProfile?,
+    onProfiles: () -> Unit,
     onNewTab: () -> Unit,
     onSite: () -> Unit,
     onDownloads: () -> Unit,
@@ -71,6 +73,7 @@ fun BrowserMenu(
                 .padding(16.dp),
             verticalArrangement = Arrangement.spacedBy(12.dp),
         ) {
+            if (profile != null) ProfileMenuRow(profile, run(onProfiles))
             PageRow(controller, ::run)
             ActionTiles(controller, ::run, onSite, onDownloads)
             Column(
@@ -261,7 +264,7 @@ private fun PageButton(
 }
 
 @Composable
-private fun MenuRow(
+internal fun MenuRow(
     @DrawableRes iconRes: Int,
     label: String,
     onClick: () -> Unit,

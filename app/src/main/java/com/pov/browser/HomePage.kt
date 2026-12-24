@@ -11,8 +11,8 @@ import androidx.compose.foundation.layout.Box
 import androidx.compose.foundation.layout.Column
 import androidx.compose.foundation.layout.Row
 import androidx.compose.foundation.layout.Spacer
-import androidx.compose.foundation.layout.fillMaxSize
 import androidx.compose.foundation.layout.fillMaxHeight
+import androidx.compose.foundation.layout.fillMaxSize
 import androidx.compose.foundation.layout.fillMaxWidth
 import androidx.compose.foundation.layout.height
 import androidx.compose.foundation.layout.navigationBarsPadding
@@ -48,10 +48,12 @@ import androidx.compose.ui.focus.onFocusChanged
 import androidx.compose.ui.graphics.SolidColor
 import androidx.compose.ui.graphics.asImageBitmap
 import androidx.compose.ui.input.pointer.pointerInput
+import androidx.compose.ui.layout.ContentScale
 import androidx.compose.ui.platform.LocalFocusManager
 import androidx.compose.ui.platform.LocalSoftwareKeyboardController
 import androidx.compose.ui.res.stringResource
-import androidx.compose.ui.layout.ContentScale
+import androidx.compose.ui.semantics.contentDescription
+import androidx.compose.ui.semantics.semantics
 import androidx.compose.ui.text.TextRange
 import androidx.compose.ui.text.input.ImeAction
 import androidx.compose.ui.text.input.KeyboardType
@@ -68,6 +70,8 @@ fun HomePage(
     onSearch: (String) -> Unit,
     onOpen: (String) -> Unit,
     modifier: Modifier = Modifier,
+    profile: BrowserProfile? = null,
+    onProfiles: () -> Unit = {},
 ) {
     val scheme = MaterialTheme.colorScheme
 
@@ -80,7 +84,19 @@ fun HomePage(
             .padding(start = 24.dp, end = 24.dp, bottom = BOTTOM_BAR_DP.dp),
         horizontalAlignment = Alignment.CenterHorizontally,
     ) {
-        Spacer(Modifier.height(48.dp))
+        Box(
+            modifier = Modifier
+                .fillMaxWidth()
+                .height(48.dp),
+            contentAlignment = Alignment.CenterEnd,
+        ) {
+            if (profile != null) {
+                val label = stringResource(R.string.profile_current, profile.name)
+                IconButton(onClick = onProfiles, modifier = Modifier.semantics { contentDescription = label }) {
+                    ProfileAvatar(profile, 32.dp)
+                }
+            }
+        }
         Text(
             text = stringResource(R.string.app_name),
             style = MaterialTheme.typography.titleLarge,

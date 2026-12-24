@@ -20,8 +20,8 @@ data class StoredTab(
     val desktopMode: Boolean = false,
 )
 
-class BrowserStore(context: Context) {
-    private val prefs = context.getSharedPreferences("pov_browser", Context.MODE_PRIVATE)
+class BrowserStore(context: Context, profileId: String) {
+    private val prefs = context.getSharedPreferences(Profiles.storeName(profileId), Context.MODE_PRIVATE)
 
     fun loadTabs(): Pair<List<StoredTab>, Int> {
         val tabs = parseArray(KEY_TABS) { obj ->

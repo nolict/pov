@@ -8,10 +8,10 @@ import android.net.Uri
 import android.os.Handler
 import android.os.Looper
 import android.os.SystemClock
-import android.webkit.CookieManager
 import androidx.compose.runtime.getValue
 import androidx.compose.runtime.mutableStateOf
 import androidx.compose.runtime.setValue
+import com.pov.browser.Profiles
 import java.io.File
 import java.io.IOException
 import java.util.concurrent.Executors
@@ -69,6 +69,7 @@ class Downloads private constructor(private val context: Context) {
     }
 
     fun add(
+        profileId: String,
         url: String,
         pageUrl: String?,
         fileName: String,
@@ -76,7 +77,7 @@ class Downloads private constructor(private val context: Context) {
         userAgent: String?,
     ) = change {
         val id = maxOf(System.currentTimeMillis(), (records.keys.maxOrNull() ?: 0) + 1)
-        records[id] = DownloadRecord(id, url, pageUrl, fileName, mimeType, userAgent)
+        records[id] = DownloadRecord(id, url, pageUrl, fileName, mimeType, userAgent, profileId)
     }
 
     fun pause(id: Long) = change {
@@ -95,10 +96,10 @@ class Downloads private constructor(private val context: Context) {
     }
 
     /** Continues [id] from a new link. The task itself starts over if the file behind it differs. */
-    fun replaceLink(id: Long, url: String, userAgent: String?) = change {
+    fun replaceLink(id: Long, profileId: String, url: String, userAgent: String?) = change {
         val record = records[id] ?: return@change
         if (record.isActive || record.state == DownloadState.COMPLETED) return@change
-        records[id] = record.copy(url = url, userAgent = userAgent, state = DownloadState.QUEUED, error = null)
+        records[id] = record.copy(url = url, userAgent = userAgent, profileId = profileId, state = DownloadState.QUEUED, error = null)
     }
 
     fun remove(id: Long, deleteFile: Boolean) = change {
@@ -318,13 +319,15 @@ class Downloads private constructor(private val context: Context) {
         override fun headersFor(url: String) = buildMap {
             put("Accept", "*/*")
             record.userAgent?.takeIf { it.isNotBlank() }?.let { put("User-Agent", it) }
-            CookieManager.getInstance().getCookie(url)?.takeIf { it.isNotBlank() }?.let { put("Cookie", it) }
+            Profiles.cookiesFor(context, record.profileId)?.getCookie(url)?.takeIf { it.isNotBlank() }?.let { put("Cookie", it) }
             HttpRules.referer(record.pageUrl, url)?.let { put("Referer", it) }
         }
 
         override fun onResponse(url: String, headers: Map<String?, List<String>>) {
-            headers.filterKeys { it.equals("Set-Cookie", ignoreCase = true) }.values.flatten()
-                .forEach { CookieManager.getInstance().setCookie(url, it) }
+            val fresh = headers.filterKeys { it.equals("Set-Cookie", ignoreCase = true) }.values.flatten()
+            if (fresh.isEmpty()) return
+            val cookies = Profiles.cookiesFor(context, record.profileId) ?: return
+            fresh.forEach { cookies.setCookie(url, it) }
         }
 
         override fun isNetworkAllowed() = this@Downloads.isNetworkAllowed()

@@ -133,8 +133,10 @@ data class DownloadItem(
 )
 
 @SuppressLint("SetJavaScriptEnabled")
-class BrowserController(private val activity: Activity) {
-    private val store = BrowserStore(activity.applicationContext)
+class BrowserController(private val activity: Activity, private val profile: BrowserProfile) {
+    private val store = BrowserStore(activity.applicationContext, profile.id)
+    private val webProfile = Profiles.get(activity).webProfile(profile)
+    private val cookies = webProfile?.cookieManager ?: CookieManager.getInstance()
     private val webViews = mutableMapOf<Long, WebView>()
     private val translationExecutor = Executors.newFixedThreadPool(3)
     private val iconExecutor = Executors.newSingleThreadExecutor()
@@ -192,7 +194,8 @@ class BrowserController(private val activity: Activity) {
         restoreTabs()
         AdblockUpdateWorker.schedule(activity.applicationContext)
         adblock.initialize()
-        ServiceWorkerController.getInstance().setServiceWorkerClient(object : ServiceWorkerClient() {
+        val serviceWorkers = webProfile?.serviceWorkerController ?: ServiceWorkerController.getInstance()
+        serviceWorkers.setServiceWorkerClient(object : ServiceWorkerClient() {
             override fun shouldInterceptRequest(request: WebResourceRequest): WebResourceResponse? =
                 filterRequest(request, pageUrl = null)
         })
@@ -313,7 +316,7 @@ class BrowserController(private val activity: Activity) {
         mainFrameErrors.clear()
         translationExecutor.shutdownNow()
         iconExecutor.shutdownNow()
-        CookieManager.getInstance().flush()
+        cookies.flush()
     }
 
     /** While the deck covers the page, the WebView of a newly active tab is attached only when it closes. */
@@ -527,7 +530,7 @@ class BrowserController(private val activity: Activity) {
 
     /** Deletes cookies, cache and storage of [site] and its subdomains, then reloads the page if it is still open. */
     fun clearSiteData(site: String, onDone: () -> Unit) {
-        WebStorageCompat.deleteBrowsingDataForSite(WebStorage.getInstance(), site) {
+        WebStorageCompat.deleteBrowsingDataForSite(webProfile?.webStorage ?: WebStorage.getInstance(), site) {
             if (disposed) return@deleteBrowsingDataForSite
             if (SiteKey.fromUrl(activeTab?.url) == site) reload()
             onDone()
@@ -613,14 +616,14 @@ class BrowserController(private val activity: Activity) {
     fun startDownload(pending: PendingDownload, name: String) {
         pendingDownload = null
         val fileName = sanitizeFileName(name)
-        downloads.add(pending.url, pending.pageUrl, fileName, pending.mimeType, pending.userAgent)
+        downloads.add(profile.id, pending.url, pending.pageUrl, fileName, pending.mimeType, pending.userAgent)
         toast(activity.getString(R.string.download_started, fileName))
     }
 
     fun continueDownload(old: DownloadRecord, pending: PendingDownload) {
         pendingDownload = null
         renewingId = null
-        downloads.replaceLink(old.id, pending.url, pending.userAgent)
+        downloads.replaceLink(old.id, profile.id, pending.url, pending.userAgent)
         toast(activity.getString(R.string.download_started, old.fileName))
     }
 
@@ -833,6 +836,8 @@ class BrowserController(private val activity: Activity) {
 
     private fun createWebView(tabId: Long): WebView {
         val webView = WebView(activity)
+        // Must come first: a WebView that was used cannot change its profile.
+        if (webProfile != null) WebViewCompat.setProfile(webView, webProfile.name)
         webView.layoutParams = ViewGroup.LayoutParams(
             ViewGroup.LayoutParams.MATCH_PARENT,
             ViewGroup.LayoutParams.MATCH_PARENT,
@@ -861,7 +866,7 @@ class BrowserController(private val activity: Activity) {
         baseUserAgents[tabId] = webView.settings.userAgentString
         applyDesktopMode(tabId, webView, tabs.any { it.id == tabId && it.desktopMode })
         webView.addJavascriptInterface(TranslationBridge(tabId), BRIDGE_NAME)
-        CookieManager.getInstance().setAcceptCookie(true)
+        cookies.setAcceptCookie(true)
         installContentScript(tabId, webView)
 
         webView.webViewClient = object : WebViewClient() {
@@ -1621,7 +1626,7 @@ class BrowserController(private val activity: Activity) {
         }
     }
 
-    private fun siteIconDir(): File = File(activity.applicationContext.filesDir, "favicons")
+    private fun siteIconDir(): File = Profiles.iconDir(activity, profile.id)
 
     private fun siteIconFile(host: String): File =
         File(siteIconDir(), host.replace(Regex("[^a-z0-9.-]"), "_") + ".png")

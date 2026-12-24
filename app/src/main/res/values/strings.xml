@@ -15,6 +15,32 @@
     <string name="clear_site_data_title">Hapus data %1$s?</string>
     <string name="clear_site_data_text">Cookie, cache, dan penyimpanan situs ini beserta subdomainnya akan dihapus. Kamu akan keluar dari akun di situs ini. Riwayat, bookmark, dan unduhan tidak ikut terhapus.</string>
     <string name="site_data_cleared">Data %1$s dihapus</string>
+    <string name="profiles">Profil</string>
+    <string name="profile_first_name">Utama</string>
+    <string name="profile_current">Profil %1$s</string>
+    <string name="profile_switch">Ganti profil</string>
+    <string name="profile_add">Tambah profil</string>
+    <string name="profile_manage">Kelola</string>
+    <string name="profile_edit">Ubah profil</string>
+    <string name="profile_create">Buat</string>
+    <string name="profile_name">Nama</string>
+    <string name="profile_name_taken">Nama ini sudah dipakai</string>
+    <string name="profile_delete">Hapus profil</string>
+    <string name="profile_delete_title">Hapus profil %1$s?</string>
+    <string name="profile_delete_text">Akun login, cookie, tab, riwayat, dan bookmark profil ini akan dihapus permanen. File unduhan tidak ikut terhapus.</string>
+    <string name="menu_with_profile">Menu, profil %1$s</string>
+    <string-array name="profile_colors">
+        <item>Biru</item>
+        <item>Hijau</item>
+        <item>Ungu</item>
+        <item>Merah</item>
+        <item>Oranye</item>
+        <item>Merah muda</item>
+        <item>Toska</item>
+        <item>Abu-abu</item>
+    </string-array>
+    <string name="done">Selesai</string>
+    <string name="save">Simpan</string>
     <string name="undo">Batalkan</string>
     <plurals name="tabs_closed">
         <item quantity="other">%1$d tab ditutup</item>

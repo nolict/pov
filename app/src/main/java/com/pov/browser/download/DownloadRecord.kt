@@ -17,6 +17,8 @@ data class DownloadRecord(
     val fileName: String,
     val mimeType: String?,
     val userAgent: String?,
+    /** Whose login fetches the file; null for downloads from before there were profiles. */
+    val profileId: String?,
     val state: DownloadState = DownloadState.QUEUED,
     val error: DownloadError? = null,
     val checkpoint: DownloadCheckpoint? = null,
@@ -80,6 +82,7 @@ class DownloadStore(context: Context) {
         put("name", r.fileName)
         putOpt("mime", r.mimeType)
         putOpt("agent", r.userAgent)
+        putOpt("profile", r.profileId)
         put("state", r.state.name)
         putOpt("error", r.error?.name)
         putOpt("uri", r.contentUri)
@@ -111,6 +114,7 @@ class DownloadStore(context: Context) {
             fileName = o.getString("name"),
             mimeType = text("mime"),
             userAgent = text("agent"),
+            profileId = text("profile"),
             state = DownloadState.valueOf(o.getString("state")),
             error = text("error")?.let(DownloadError::valueOf),
             checkpoint = checkpoint,

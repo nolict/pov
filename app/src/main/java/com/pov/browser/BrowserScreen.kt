@@ -110,13 +110,18 @@ import kotlinx.coroutines.flow.first
 private enum class Panel { Downloads, History, Bookmarks, Site, Adblock }
 
 @Composable
-fun BrowserScreen() {
+fun BrowserScreen(
+    profiles: Profiles,
+    profile: BrowserProfile,
+    onSwitchProfile: (BrowserProfile, () -> Unit) -> Unit,
+) {
     val context = LocalContext.current
     val activity = remember { checkNotNull(context.findActivity()) { "Activity context required" } }
-    val controller = remember { BrowserController(activity) }
+    val controller = remember { BrowserController(activity, profile) }
     var pageHost by remember { mutableStateOf<View?>(null) }
     var panel by remember { mutableStateOf<Panel?>(null) }
     var menuOpen by remember { mutableStateOf(false) }
+    var profilesOpen by remember { mutableStateOf(false) }
     var siteToClear by remember { mutableStateOf<String?>(null) }
     var languagePickerOpen by remember { mutableStateOf(false) }
     var languagePickerOnSelect by remember { mutableStateOf<((String) -> Unit)?>(null) }
@@ -218,6 +223,11 @@ fun BrowserScreen() {
                         onSearch = onHomeSearch,
                         onOpen = onHomeOpen,
                         modifier = Modifier.fillMaxSize(),
+                        profile = profile.takeIf { profiles.supported },
+                        onProfiles = {
+                            clearInput()
+                            profilesOpen = true
+                        },
                     )
                 }
                 val picture: @Composable (BrowserTab) -> Unit = { tab ->
@@ -298,6 +308,8 @@ fun BrowserScreen() {
         BrowserBar(
             motion = motion,
             modifier = Modifier.fillMaxSize(),
+            // With one profile there is nothing to tell apart.
+            profile = profile.takeIf { profiles.list.profiles.size > 1 },
             tabCount = controller.tabs.size,
             address = address,
             favicon = controller.siteIconFor(barTab?.url.orEmpty()),
@@ -387,6 +399,8 @@ fun BrowserScreen() {
         if (menuOpen) {
             BrowserMenu(
                 controller = controller,
+                profile = profile.takeIf { profiles.supported },
+                onProfiles = { profilesOpen = true },
                 onNewTab = { newTab() },
                 onSite = { panel = Panel.Site },
                 onDownloads = { panel = Panel.Downloads },
@@ -396,6 +410,9 @@ fun BrowserScreen() {
                 onClearData = { siteToClear = it },
                 onClose = { menuOpen = false },
             )
+        }
+        if (profilesOpen) {
+            ProfileSheet(profiles, onSwitch = onSwitchProfile, onClose = { profilesOpen = false })
         }
         siteToClear?.let { site ->
             val done = stringResource(R.string.site_data_cleared, site)
@@ -538,6 +555,7 @@ private const val KEYBOARD_HANDOVER_MS = 150L
 @OptIn(ExperimentalLayoutApi::class)
 @Composable
 private fun BrowserBar(
+    profile: BrowserProfile?,
     tabCount: Int,
     address: String,
     favicon: Bitmap?,
@@ -746,12 +764,29 @@ private fun BrowserBar(
                                 onClick = onMenuOpen,
                                 modifier = Modifier.size(38.dp),
                             ) {
-                                Icon(
-                                    Icons.Filled.MoreVert,
-                                    contentDescription = stringResource(R.string.menu),
-                                    tint = scheme.onSurfaceVariant,
-                                    modifier = Modifier.size(20.dp),
-                                )
+                                Box(Modifier.fillMaxSize()) {
+                                    Icon(
+                                        Icons.Filled.MoreVert,
+                                        contentDescription = if (profile == null) {
+                                            stringResource(R.string.menu)
+                                        } else {
+                                            stringResource(R.string.menu_with_profile, profile.name)
+                                        },
+                                        tint = scheme.onSurfaceVariant,
+                                        modifier = Modifier
+                                            .align(Alignment.Center)
+                                            .size(20.dp),
+                                    )
+                                    if (profile != null) {
+                                        Box(
+                                            Modifier
+                                                .align(Alignment.TopEnd)
+                                                .padding(top = 6.dp, end = 5.dp)
+                                                .size(10.dp)
+                                                .background(profileColor(profile.color), CircleShape),
+                                        )
+                                    }
+                                }
                             }
                         }
                     }
