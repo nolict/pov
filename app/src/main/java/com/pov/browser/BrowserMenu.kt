@@ -77,17 +77,14 @@ fun BrowserMenu(
             if (profile != null) ProfileMenuRow(profile, run(onProfiles))
             PageRow(controller, ::run)
             PageActions(controller, ::run)
-            PageSwitches(controller, ::run, onSite)
-            if (controller.incognito) {
-                onExitIncognito?.let { leave ->
-                    MenuRow(R.drawable.ic_incognito, stringResource(R.string.incognito_exit), run(leave))
-                }
-            } else {
-                onIncognito?.let { enter ->
-                    val label = stringResource(if (incognitoActive) R.string.incognito_return else R.string.incognito_enter)
-                    MenuRow(R.drawable.ic_incognito, label, run(enter))
-                }
-            }
+            PageSwitches(
+                controller = controller,
+                run = ::run,
+                onSite = onSite,
+                onIncognito = onIncognito,
+                onExitIncognito = onExitIncognito,
+                incognitoActive = incognitoActive,
+            )
             Row(horizontalArrangement = Arrangement.spacedBy(8.dp)) {
                 if (!controller.incognito) {
                     ActionTile(R.drawable.ic_history, stringResource(R.string.history), run(onHistory), Modifier.weight(1f))
@@ -217,7 +214,14 @@ private fun PageActions(controller: BrowserController, run: (() -> Unit) -> () -
 
 /** What is on or off for the open page. */
 @Composable
-private fun PageSwitches(controller: BrowserController, run: (() -> Unit) -> () -> Unit, onSite: () -> Unit) {
+private fun PageSwitches(
+    controller: BrowserController,
+    run: (() -> Unit) -> () -> Unit,
+    onSite: () -> Unit,
+    onIncognito: (() -> Unit)?,
+    onExitIncognito: (() -> Unit)?,
+    incognitoActive: Boolean,
+) {
     val tab = controller.activeTab
     val site = SiteKey.fromUrl(tab?.url)
     val adblock = controller.adblock
@@ -239,6 +243,24 @@ private fun PageSwitches(controller: BrowserController, run: (() -> Unit) -> () 
             active = tab?.desktopMode == true,
             modifier = Modifier.weight(1f),
         )
+        if (controller.incognito) {
+            SwitchTile(
+                iconRes = R.drawable.ic_incognito,
+                label = stringResource(R.string.incognito),
+                onClick = run { onExitIncognito?.invoke() },
+                enabled = onExitIncognito != null,
+                active = true,
+                modifier = Modifier.weight(1f),
+            )
+        } else if (onIncognito != null) {
+            SwitchTile(
+                iconRes = R.drawable.ic_incognito,
+                label = stringResource(R.string.incognito),
+                onClick = run(onIncognito),
+                active = incognitoActive,
+                modifier = Modifier.weight(1f),
+            )
+        }
     }
 }
 
@@ -260,22 +282,21 @@ private fun SwitchTile(
         color = if (active) scheme.primaryContainer else scheme.secondaryContainer,
         contentColor = if (active) scheme.onPrimaryContainer else scheme.onSecondaryContainer,
     ) {
-        Row(
+        Column(
             modifier = Modifier
-                .heightIn(min = 56.dp)
-                .padding(horizontal = 14.dp, vertical = 8.dp),
-            verticalAlignment = Alignment.CenterVertically,
+                .fillMaxWidth()
+                .heightIn(min = 68.dp)
+                .padding(horizontal = 4.dp),
+            horizontalAlignment = Alignment.CenterHorizontally,
+            verticalArrangement = Arrangement.spacedBy(4.dp, Alignment.CenterVertically),
         ) {
             Icon(painterResource(iconRes), contentDescription = null, modifier = Modifier.size(22.dp))
-            Spacer(Modifier.width(12.dp))
-            Column {
-                Text(label, style = MaterialTheme.typography.labelLarge, maxLines = 1, overflow = TextOverflow.Ellipsis)
-                Text(
-                    text = stringResource(if (active) R.string.active else R.string.inactive),
-                    style = MaterialTheme.typography.labelSmall,
-                    maxLines = 1,
-                )
-            }
+            Text(label, style = MaterialTheme.typography.labelSmall, maxLines = 1, overflow = TextOverflow.Ellipsis)
+            Text(
+                text = stringResource(if (active) R.string.active else R.string.inactive),
+                style = MaterialTheme.typography.labelSmall,
+                maxLines = 1,
+            )
         }
     }
 }

@@ -7,6 +7,7 @@
     <string name="address_hint">Cari atau ketik URL</string>
     <string name="menu">Menu</string>
     <string name="incognito_mode">Mode incognito</string>
+    <string name="incognito">Incognito</string>
     <string name="incognito_enter">Jelajah incognito</string>
     <string name="incognito_return">Kembali ke mode incognito</string>
     <string name="tab_switch_to_normal">Lihat tab biasa</string>

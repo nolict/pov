@@ -42,7 +42,7 @@ Wajib bahasa Inggris, satu baris, Conventional Commits.
 - Tanpa baris atribusi (`Co-Authored-By`, `Generated with ...`).
 
 ## Git workflow
-- Setelah perubahan selesai dan terverifikasi, commit lalu push ke `main` (bila user meminta).
+- Setelah perubahan selesai dan terverifikasi, commit lalu push ke `main` tanpa perlu diminta ulang.
 - Sebelum push, selalu `git fetch origin` dan gabungkan commit terbaru `origin/main` (rebase atau merge). Kalau `main` punya commit kontribusi baru, wajib diamankan: selesaikan konflik dengan mempertahankan perubahan kontributor, jangan menimpa atau force-push.
 - Jangan commit file yang tidak terkait perubahan (misalnya artefak lokal).
 
