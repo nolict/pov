@@ -18,6 +18,8 @@ import androidx.compose.animation.slideOutVertically
 import androidx.compose.foundation.background
 import androidx.compose.foundation.border
 import androidx.compose.foundation.clickable
+import androidx.compose.foundation.gestures.awaitEachGesture
+import androidx.compose.foundation.gestures.awaitFirstDown
 import androidx.compose.foundation.gestures.detectDragGestures
 import androidx.compose.foundation.gestures.detectTapGestures
 import androidx.compose.foundation.layout.Box
@@ -81,6 +83,7 @@ import androidx.compose.ui.geometry.Offset
 import androidx.compose.ui.geometry.Size
 import androidx.compose.ui.graphics.SolidColor
 import androidx.compose.ui.graphics.graphicsLayer
+import androidx.compose.ui.input.pointer.PointerEventPass
 import androidx.compose.ui.input.pointer.pointerInput
 import androidx.compose.ui.input.pointer.util.VelocityTracker
 import androidx.compose.ui.platform.LocalContext
@@ -228,9 +231,9 @@ fun BrowserScreen() {
                 motion.neighbour?.let { tab ->
                     Box(Modifier.fillMaxSize().graphicsLayer(motion::neighbourLayer)) { picture(tab) }
                 }
-                if (motion.deckVisible && motion.pageVisible) {
+                if (motion.deckVisible && (motion.pageVisible || motion.shieldHeld)) {
                     // The page is still drawn over the deck: touches belong to the deck already.
-                    Box(Modifier.fillMaxSize().zIndex(1f).deckShield(motion))
+                    Box(Modifier.fillMaxSize().zIndex(1f).deckShield(motion, ::selectTab))
                 }
                 Box(Modifier.fillMaxSize().graphicsLayer(motion::pageLayer)) {
                     AndroidView(
@@ -477,10 +480,31 @@ private fun <T : Any> SlidingPanel(value: T?, content: @Composable (T) -> Unit) 
     }
 }
 
-private fun Modifier.deckShield(motion: TabMotion): Modifier {
+private fun Modifier.deckShield(motion: TabMotion, onSelect: (Long) -> Unit): Modifier {
     val g = motion.geometry
     return if (motion.open && g != null) {
-        deckScroll(motion.scroll, g, motion.tabs.size)
+        // Stay until the finger is up, or a tap would get lost when the page disappears under it.
+        pointerInput(Unit) {
+            try {
+                awaitEachGesture {
+                    awaitFirstDown(requireUnconsumed = false, pass = PointerEventPass.Initial)
+                    motion.shieldHeld = true
+                    while (awaitPointerEvent(PointerEventPass.Final).changes.any { it.pressed }) Unit
+                    motion.shieldHeld = false
+                }
+            } finally {
+                motion.shieldHeld = false
+            }
+        }
+            .deckScroll(motion.scroll, g, motion.tabs.size)
+            .pointerInput(Unit) {
+                var pressed: BrowserTab? = null
+                detectTapGestures(
+                    // Cards move while the deck opens: take the one that was touched.
+                    onPress = { pressed = motion.cardAt(it.x, it.y) },
+                    onTap = { pressed?.let { tab -> onSelect(tab.id) } },
+                )
+            }
     } else {
         pointerInput(Unit) { awaitPointerEventScope { while (true) awaitPointerEvent().changes.forEach { it.consume() } } }
     }

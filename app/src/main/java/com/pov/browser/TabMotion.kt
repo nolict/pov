@@ -90,6 +90,26 @@ class TabMotion(private val controller: BrowserController, private val scope: Co
 
     fun pageCovers(id: Long): Boolean = pageAlpha.value == 1f && !entering && currentTab?.id == id
 
+    /** A finger is down on the shield that covers the page while the deck opens. */
+    var shieldHeld by mutableStateOf(false)
+
+    /** The front card at this point of the screen, also while the deck is still moving. */
+    fun cardAt(x: Float, y: Float): BrowserTab? {
+        val g = geometry ?: return null
+        val p = overview.value
+        val scale = (g.width + (g.cardWidth - g.width) * p) / g.cardWidth
+        val current = currentIndex
+        val anchor = g.leading(current - scroll.value)
+        val deckX = (x - anchor * p) / scale + anchor
+        val deckY = (y - g.cardTop * p) / scale + g.cardTop
+        if (deckY < g.cardTop || deckY > g.cardTop + g.cardHeight) return null
+        val index = tabs.indices.lastOrNull { index ->
+            val left = g.leading(index - scroll.value) + if (index > current) g.spread(p) else 0f
+            deckX in left..left + g.cardWidth
+        }
+        return index?.let(tabs::get)
+    }
+
     /** How far the deck controls replace the address bar. */
     val chrome: Float get() = if (entering) overview.value * (1f - enter.value) else overview.value
 
@@ -121,11 +141,11 @@ class TabMotion(private val controller: BrowserController, private val scope: Co
         open = true
         move {
             if (overview.value == 0f) scroll.snapTo(currentIndex.toFloat())
-            overview.animateTo(1f, settleSpring(0.0005f), velocity)
-            controller.deckOpen = true
+            overview.animateTo(1f, settleSpring(0.003f), velocity)
             // One frame at rest first: taking the picture blocks the main thread.
             withFrameNanos { }
             controller.captureActiveThumbnail()
+            controller.deckOpen = true
             pageAlpha.animateTo(0f, tween(FADE_MS))
         }
     }
@@ -140,7 +160,7 @@ class TabMotion(private val controller: BrowserController, private val scope: Co
         move {
             launch { pageAlpha.animateTo(1f, tween(FADE_MS)) }
             if (index >= 0) launch { scroll.animateTo(index.toFloat(), settleSpring(0.001f)) }
-            overview.animateTo(0f, settleSpring(0.0005f), velocity)
+            overview.animateTo(0f, settleSpring(0.003f), velocity)
             commit(tab.id)
         }
     }
