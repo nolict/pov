@@ -41,6 +41,11 @@ Wajib bahasa Inggris, satu baris, Conventional Commits.
 - Tanpa scope, tanpa titik di akhir, maksimal 72 karakter, tanpa body.
 - Tanpa baris atribusi (`Co-Authored-By`, `Generated with ...`).
 
+## Git workflow
+- Setelah perubahan selesai dan terverifikasi, commit lalu push ke `main` (bila user meminta).
+- Sebelum push, selalu `git fetch origin` dan gabungkan commit terbaru `origin/main` (rebase atau merge). Kalau `main` punya commit kontribusi baru, wajib diamankan: selesaikan konflik dengan mempertahankan perubahan kontributor, jangan menimpa atau force-push.
+- Jangan commit file yang tidak terkait perubahan (misalnya artefak lokal).
+
 
 ## Constraints
 ### MUST

@@ -137,6 +137,7 @@ data class DownloadItem(
 
 @SuppressLint("SetJavaScriptEnabled")
 class BrowserController(private val activity: Activity, private val profile: BrowserProfile) {
+    val incognito: Boolean = profile.incognito
     private val store = BrowserStore(activity.applicationContext, profile.id)
     private val webProfile = Profiles.get(activity).webProfile(profile)
     private val cookies = webProfile?.cookieManager ?: CookieManager.getInstance()
@@ -160,7 +161,11 @@ class BrowserController(private val activity: Activity, private val profile: Bro
     val adblock: AdblockManager = AdblockManager.getInstance(activity)
 
     var translateTarget by mutableStateOf(
-        store.loadTranslateTarget()?.takeIf(::isSupportedLanguage) ?: defaultTranslateTarget(),
+        if (incognito) {
+            defaultTranslateTarget()
+        } else {
+            store.loadTranslateTarget()?.takeIf(::isSupportedLanguage) ?: defaultTranslateTarget()
+        },
     )
         private set
 
@@ -195,12 +200,17 @@ class BrowserController(private val activity: Activity, private val profile: Bro
     var blockedPopup by mutableStateOf<BlockedPopup?>(null)
         private set
 
+    /** Leaves an incognito session when its last tab is gone instead of opening another home tab. */
+    var onNoTabs: (() -> Unit)? = null
+
     val activeTab: BrowserTab?
         get() = tabs.firstOrNull { it.id == activeTabId } ?: tabs.firstOrNull()
 
     init {
-        history.addAll(store.loadHistory())
-        bookmarks.addAll(store.loadBookmarks())
+        if (!incognito) {
+            history.addAll(store.loadHistory())
+            bookmarks.addAll(store.loadBookmarks())
+        }
         restoreTabs()
         AdblockUpdateWorker.schedule(activity.applicationContext)
         adblock.initialize()
@@ -212,6 +222,11 @@ class BrowserController(private val activity: Activity, private val profile: Bro
     }
 
     private fun restoreTabs() {
+        if (incognito) {
+            tabs.add(BrowserTab(id = nextId++, url = HOME_PAGE))
+            activeTabId = tabs.first().id
+            return
+        }
         val (saved, activeIndex) = store.migrateLegacyHome(HOME_PAGE)
         for (tab in saved) {
             tabs.add(
@@ -405,7 +420,7 @@ class BrowserController(private val activity: Activity, private val profile: Bro
         destroyWebView(id, delayMs = 500)
         tabs.removeAt(index)
         if (tabs.isEmpty()) {
-            openPlaceholder()
+            finishEmptyTabs()
             return
         }
         if (activeTabId == id) {
@@ -430,7 +445,7 @@ class BrowserController(private val activity: Activity, private val profile: Bro
         for ((_, tab) in closable) destroyWebView(tab.id)
         tabs.removeAll { !it.pinned }
         if (tabs.isEmpty()) {
-            openPlaceholder()
+            finishEmptyTabs()
             return
         }
         if (tabs.none { it.id == activeTabId }) {
@@ -459,6 +474,11 @@ class BrowserController(private val activity: Activity, private val profile: Bro
     private fun openPlaceholder() {
         newTab()
         closedTabs = closedTabs?.copy(placeholderId = activeTabId)
+    }
+
+    private fun finishEmptyTabs() {
+        val leave = if (incognito) onNoTabs else null
+        if (leave != null) leave() else openPlaceholder()
     }
 
     /** Brings back every remembered tab; returns their ids, the one closed last first. */
@@ -654,6 +674,7 @@ class BrowserController(private val activity: Activity, private val profile: Bro
         .take(limit)
 
     fun toggleBookmark() {
+        if (incognito) return
         val tab = activeTab ?: return
         val url = tab.url
         if (!isWebUrl(url)) return
@@ -1205,7 +1226,7 @@ class BrowserController(private val activity: Activity, private val profile: Bro
         val normalized = normalizeLanguageCode(code) ?: return
         if (!isSupportedLanguage(normalized)) return
         translateTarget = normalized
-        store.saveTranslateTarget(normalized)
+        if (!incognito) store.saveTranslateTarget(normalized)
         val tabId = activeTab?.id ?: return
         val state = translationStates[tabId] ?: return
         if (state.phase == TranslationPhase.OFFERED && state.targetLanguage != normalized) {
@@ -1643,7 +1664,7 @@ class BrowserController(private val activity: Activity, private val profile: Bro
     }
 
     private fun recordVisit(url: String, title: String) {
-        if (!isWebUrl(url)) return
+        if (incognito || !isWebUrl(url)) return
         val existing = history.indexOfFirst { it.url == url }
         val previous = if (existing >= 0) history.removeAt(existing) else null
         val entry = HistoryEntry(
@@ -1660,7 +1681,7 @@ class BrowserController(private val activity: Activity, private val profile: Bro
     }
 
     private fun updateHistoryTitle(url: String, title: String) {
-        if (!isWebUrl(url) || title.isBlank()) return
+        if (incognito || !isWebUrl(url) || title.isBlank()) return
         val index = history.indexOfFirst { it.url == url }
         if (index < 0) return
         val entry = history[index]
@@ -1677,6 +1698,8 @@ class BrowserController(private val activity: Activity, private val profile: Bro
 
     /** Loads the saved icon of a site; with [fetch] a missing one is looked up online. */
     fun requestSiteIcon(url: String, fetch: Boolean = true) {
+        // Incognito keeps only icons the page itself provides; no network fetch, no disk cache.
+        if (incognito) return
         val host = siteHost(url) ?: return
         if (siteIcons.containsKey(host) || !requestedSiteIcons.add(host)) return
         val submitted = submitIconTask {
@@ -1696,7 +1719,7 @@ class BrowserController(private val activity: Activity, private val profile: Bro
         val host = siteHost(url ?: return) ?: return
         if (siteIcons[host] === icon) return
         siteIcons[host] = icon
-        submitIconTask { saveSiteIcon(host, icon) }
+        if (!incognito) submitIconTask { saveSiteIcon(host, icon) }
     }
 
     private fun submitIconTask(task: () -> Unit): Boolean = runCatching {
@@ -1870,6 +1893,7 @@ class BrowserController(private val activity: Activity, private val profile: Bro
     }
 
     private fun persistTabs() {
+        if (incognito) return
         val activeIndex = tabs.indexOfFirst { it.id == activeTabId }.coerceAtLeast(0)
         store.saveTabs(tabs, activeIndex)
     }

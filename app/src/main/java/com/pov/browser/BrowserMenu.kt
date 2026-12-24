@@ -48,6 +48,9 @@ fun BrowserMenu(
     controller: BrowserController,
     profile: BrowserProfile?,
     onProfiles: () -> Unit,
+    onIncognito: (() -> Unit)? = null,
+    onExitIncognito: (() -> Unit)? = null,
+    incognitoActive: Boolean = false,
     onSite: () -> Unit,
     onDownloads: () -> Unit,
     onHistory: () -> Unit,
@@ -75,9 +78,21 @@ fun BrowserMenu(
             PageRow(controller, ::run)
             PageActions(controller, ::run)
             PageSwitches(controller, ::run, onSite)
+            if (controller.incognito) {
+                onExitIncognito?.let { leave ->
+                    MenuRow(R.drawable.ic_incognito, stringResource(R.string.incognito_exit), run(leave))
+                }
+            } else {
+                onIncognito?.let { enter ->
+                    val label = stringResource(if (incognitoActive) R.string.incognito_return else R.string.incognito_enter)
+                    MenuRow(R.drawable.ic_incognito, label, run(enter))
+                }
+            }
             Row(horizontalArrangement = Arrangement.spacedBy(8.dp)) {
-                ActionTile(R.drawable.ic_history, stringResource(R.string.history), run(onHistory), Modifier.weight(1f))
-                ActionTile(R.drawable.ic_bookmarks, stringResource(R.string.bookmarks), run(onBookmarks), Modifier.weight(1f))
+                if (!controller.incognito) {
+                    ActionTile(R.drawable.ic_history, stringResource(R.string.history), run(onHistory), Modifier.weight(1f))
+                    ActionTile(R.drawable.ic_bookmarks, stringResource(R.string.bookmarks), run(onBookmarks), Modifier.weight(1f))
+                }
                 ActionTile(R.drawable.ic_download, stringResource(R.string.downloads), run(onDownloads), Modifier.weight(1f))
                 ActionTile(R.drawable.ic_settings, stringResource(R.string.settings), run(onSettings), Modifier.weight(1f))
             }
@@ -133,12 +148,14 @@ private fun PageRow(controller: BrowserController, run: (() -> Unit) -> () -> Un
                     overflow = TextOverflow.Ellipsis,
                 )
             }
-            PageButton(
-                if (bookmarked) R.drawable.ic_bookmark else R.drawable.ic_bookmark_border,
-                stringResource(if (bookmarked) R.string.remove_bookmark else R.string.add_bookmark),
-                run(controller::toggleBookmark),
-                enabled = host != null,
-            )
+            if (!controller.incognito) {
+                PageButton(
+                    if (bookmarked) R.drawable.ic_bookmark else R.drawable.ic_bookmark_border,
+                    stringResource(if (bookmarked) R.string.remove_bookmark else R.string.add_bookmark),
+                    run(controller::toggleBookmark),
+                    enabled = host != null,
+                )
+            }
             PageButton(
                 if (loading) R.drawable.ic_close else R.drawable.ic_refresh,
                 stringResource(if (loading) R.string.stop else R.string.reload),

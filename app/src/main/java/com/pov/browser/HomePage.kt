@@ -37,6 +37,7 @@ import androidx.compose.ui.Modifier
 import androidx.compose.ui.draw.clip
 import androidx.compose.ui.graphics.asImageBitmap
 import androidx.compose.ui.layout.ContentScale
+import androidx.compose.ui.res.painterResource
 import androidx.compose.ui.res.stringResource
 import androidx.compose.ui.semantics.contentDescription
 import androidx.compose.ui.semantics.semantics
@@ -54,6 +55,7 @@ fun HomePage(
     modifier: Modifier = Modifier,
     profile: BrowserProfile? = null,
     onProfiles: () -> Unit = {},
+    incognito: Boolean = false,
 ) {
     val scheme = MaterialTheme.colorScheme
 
@@ -90,7 +92,31 @@ fun HomePage(
             modifier = Modifier.fillMaxWidth(),
         )
         Spacer(Modifier.height(32.dp))
-        if (sites.isEmpty()) {
+        if (incognito) {
+            Column(
+                modifier = Modifier.padding(horizontal = 12.dp, vertical = 24.dp),
+                horizontalAlignment = Alignment.CenterHorizontally,
+                verticalArrangement = Arrangement.spacedBy(10.dp),
+            ) {
+                Icon(
+                    painterResource(R.drawable.ic_incognito),
+                    contentDescription = null,
+                    tint = scheme.onSurfaceVariant,
+                    modifier = Modifier.size(56.dp),
+                )
+                Text(
+                    text = stringResource(R.string.incognito_title),
+                    style = MaterialTheme.typography.titleMedium,
+                    color = scheme.onSurface,
+                )
+                Text(
+                    text = stringResource(R.string.incognito_desc),
+                    style = MaterialTheme.typography.bodyMedium,
+                    color = scheme.onSurfaceVariant,
+                    textAlign = TextAlign.Center,
+                )
+            }
+        } else if (sites.isEmpty()) {
             Text(
                 text = stringResource(R.string.frequently_visited_empty),
                 style = MaterialTheme.typography.bodyMedium,

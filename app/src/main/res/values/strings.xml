@@ -6,6 +6,16 @@
     <string name="stop">Berhenti</string>
     <string name="address_hint">Cari atau ketik URL</string>
     <string name="menu">Menu</string>
+    <string name="incognito_mode">Mode incognito</string>
+    <string name="incognito_enter">Jelajah incognito</string>
+    <string name="incognito_return">Kembali ke mode incognito</string>
+    <string name="tab_switch_to_normal">Lihat tab biasa</string>
+    <string name="tab_switch_to_incognito">Kembali ke tab incognito</string>
+    <string name="incognito_title">Mode incognito</string>
+    <string name="incognito_desc">Riwayat, cookie, dan data situs dari sesi ini tidak disimpan setelah kamu keluar.</string>
+    <string name="incognito_exit">Keluar dari mode incognito</string>
+    <string name="incognito_exit_title">Keluar dari mode incognito?</string>
+    <string name="incognito_exit_text">Semua tab incognito akan ditutup dan riwayat, cookie, serta data situs dari sesi ini dihapus permanen.</string>
     <string name="menu_protection">Perlindungan</string>
     <string name="secure_connection">Koneksi aman</string>
     <string name="clear_search">Hapus pencarian</string>

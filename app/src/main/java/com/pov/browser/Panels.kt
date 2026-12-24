@@ -89,6 +89,7 @@ import androidx.compose.ui.input.pointer.util.VelocityTracker
 import androidx.compose.ui.layout.ContentScale
 import androidx.compose.ui.layout.layout
 import androidx.compose.ui.platform.LocalDensity
+import androidx.compose.ui.res.painterResource
 import androidx.compose.ui.res.pluralStringResource
 import androidx.compose.ui.res.stringResource
 import androidx.compose.ui.semantics.Role
@@ -305,6 +306,7 @@ fun DeckChrome(controller: BrowserController, motion: TabMotion, onNewTab: () ->
             enabled = motion.open,
             canCloseAll = !motion.closeAll && allTabs.any { !it.pinned && (allTabs.size > 1 || it.url != HOME_PAGE) },
             tabCount = allTabs.size,
+            incognito = controller.incognito,
             onCloseAll = { motion.closeAll = true },
             onNewTab = { if (motion.open) onNewTab() },
             onBack = { motion.closeDeck() },
@@ -852,6 +854,7 @@ private fun DeckBottomBar(
     enabled: Boolean,
     canCloseAll: Boolean,
     tabCount: Int,
+    incognito: Boolean,
     onCloseAll: () -> Unit,
     onNewTab: () -> Unit,
     onBack: () -> Unit,
@@ -914,11 +917,24 @@ private fun DeckBottomBar(
                         .padding(horizontal = 4.dp),
                     contentAlignment = Alignment.Center,
                 ) {
-                    Text(
-                        text = if (tabCount > 99) "99+" else tabCount.toString(),
-                        style = MaterialTheme.typography.labelSmall,
-                        color = scheme.onSurfaceVariant,
-                    )
+                    Row(
+                        verticalAlignment = Alignment.CenterVertically,
+                        horizontalArrangement = Arrangement.spacedBy(3.dp),
+                    ) {
+                        if (incognito) {
+                            Icon(
+                                painterResource(R.drawable.ic_incognito),
+                                contentDescription = stringResource(R.string.incognito_mode),
+                                tint = scheme.onSurfaceVariant,
+                                modifier = Modifier.size(12.dp),
+                            )
+                        }
+                        Text(
+                            text = if (tabCount > 99) "99+" else tabCount.toString(),
+                            style = MaterialTheme.typography.labelSmall,
+                            color = scheme.onSurfaceVariant,
+                        )
+                    }
                 }
             }
         }

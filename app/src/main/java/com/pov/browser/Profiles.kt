@@ -37,6 +37,8 @@ class Profiles private constructor(private val context: Context) {
         if (!prefs.getBoolean(KEY_LEGACY_WIPED, false)) wipeLegacyData()
         // Before any profile is used: the WebView refuses to delete one it has loaded.
         for (gone in pendingDeletes()) purge(gone, startup = true)
+        // An incognito session never survives the process; drop whatever it left behind.
+        if (supported) purge(INCOGNITO_ID, startup = true)
     }
 
     fun add(name: String, color: Int): BrowserProfile {
@@ -63,11 +65,24 @@ class Profiles private constructor(private val context: Context) {
         }, 1_000)
     }
 
+    /** Ends the incognito session: its profile is cleared now and deleted before the next start. */
+    fun closeIncognito() {
+        if (!supported) return
+        prefs.edit().putStringSet(KEY_PENDING, pendingDeletes() + INCOGNITO_ID).apply()
+        purge(INCOGNITO_ID, startup = false)
+    }
+
     /** Null when the WebView has only its default profile. */
     fun webProfile(profile: BrowserProfile): Profile? =
         if (supported) ProfileStore.getInstance().getOrCreateProfile(profile.webName) else null
 
     private fun cookies(id: String?): CookieManager? {
+        if (id == INCOGNITO_ID) {
+            if (!supported) return null
+            return runCatching { ProfileStore.getInstance().getProfile(INCOGNITO_ID) }
+                .getOrNull()
+                ?.cookieManager
+        }
         val profile = list.profiles.firstOrNull { it.id == id } ?: return null
         return webProfile(profile)?.cookieManager ?: CookieManager.getInstance()
     }
@@ -168,6 +183,7 @@ class Profiles private constructor(private val context: Context) {
     }
 
     companion object {
+        const val INCOGNITO_ID = "incognito"
         private const val KEY_PROFILES = "profiles"
         private const val KEY_ACTIVE = "active"
         private const val KEY_NEXT = "next"

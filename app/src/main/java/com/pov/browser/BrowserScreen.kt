@@ -97,7 +97,10 @@ import androidx.compose.ui.platform.LocalContext
 import androidx.compose.ui.platform.LocalDensity
 import androidx.compose.ui.platform.LocalFocusManager
 import androidx.compose.ui.platform.LocalSoftwareKeyboardController
+import androidx.compose.ui.res.painterResource
 import androidx.compose.ui.res.stringResource
+import androidx.compose.ui.semantics.contentDescription
+import androidx.compose.ui.semantics.semantics
 import androidx.compose.ui.text.TextRange
 import androidx.compose.ui.text.input.ImeAction
 import androidx.compose.ui.text.input.KeyboardType
@@ -126,17 +129,31 @@ private enum class Panel(val parent: Panel? = null) {
 fun BrowserScreen(
     profiles: Profiles,
     profile: BrowserProfile,
+    controller: BrowserController,
     link: String?,
     onLinkOpened: () -> Unit,
+    incognitoActive: Boolean = false,
     onSwitchProfile: (BrowserProfile, () -> Unit) -> Unit,
+    onEnterIncognito: (() -> Unit)? = null,
+    onShowIncognito: (() -> Unit)? = null,
+    onShowNormal: (() -> Unit)? = null,
+    onLeaveIncognito: (() -> Unit)? = null,
 ) {
     val context = LocalContext.current
     val activity = remember { checkNotNull(context.findActivity()) { "Activity context required" } }
-    val controller = remember { BrowserController(activity, profile) }
+    // The controller outlives this screen while the other tab stack is shown.
+    DisposableEffect(controller) {
+        controller.onNoTabs = onLeaveIncognito
+        onDispose {
+            controller.deckOpen = false
+            controller.onNoTabs = null
+        }
+    }
     var pageHost by remember { mutableStateOf<View?>(null) }
     var panel by remember { mutableStateOf<Panel?>(null) }
     var menuOpen by remember { mutableStateOf(false) }
     var profilesOpen by remember { mutableStateOf(false) }
+    var confirmLeaveIncognito by remember { mutableStateOf(false) }
     var siteToClear by remember { mutableStateOf<String?>(null) }
     var languagePickerOpen by remember { mutableStateOf(false) }
     var languagePickerOnSelect by remember { mutableStateOf<((String) -> Unit)?>(null) }
@@ -149,10 +166,6 @@ fun BrowserScreen(
     val activeTab = controller.activeTab
     val barTab = motion.currentTab
     val homeSites by remember(controller) { derivedStateOf { controller.frequentlyVisited() } }
-
-    DisposableEffect(controller) {
-        onDispose { controller.dispose() }
-    }
 
     LaunchedEffect(barTab?.id, barTab?.url) {
         if (!editing) address = displayAddress(barTab)
@@ -252,11 +265,12 @@ fun BrowserScreen(
                         onSearch = { addressFocus.requestFocus() },
                         onOpen = onHomeOpen,
                         modifier = Modifier.fillMaxSize(),
-                        profile = profile.takeIf { profiles.supported },
+                        profile = profile.takeIf { profiles.supported && !profile.incognito },
                         onProfiles = {
                             clearInput()
                             profilesOpen = true
                         },
+                        incognito = controller.incognito,
                     )
                 }
                 val picture: @Composable (BrowserTab) -> Unit = { tab ->
@@ -350,7 +364,11 @@ fun BrowserScreen(
             motion = motion,
             modifier = Modifier.fillMaxSize(),
             // With one profile there is nothing to tell apart.
-            profile = profile.takeIf { profiles.list.profiles.size > 1 },
+            profile = profile.takeIf { profiles.list.profiles.size > 1 && !profile.incognito },
+            incognito = controller.incognito,
+            normalProfile = profiles.list.active,
+            onShowNormalTabs = onShowNormal,
+            onShowIncognitoTabs = onShowIncognito,
             tabCount = controller.tabs.size,
             address = address,
             favicon = controller.siteIconFor(barTab?.url.orEmpty()),
@@ -477,8 +495,15 @@ fun BrowserScreen(
         if (menuOpen) {
             BrowserMenu(
                 controller = controller,
-                profile = profile.takeIf { profiles.supported },
+                profile = profile.takeIf { profiles.supported && !profile.incognito },
                 onProfiles = { profilesOpen = true },
+                onIncognito = onEnterIncognito,
+                incognitoActive = incognitoActive,
+                onExitIncognito = if (onLeaveIncognito != null) {
+                    { confirmLeaveIncognito = true }
+                } else {
+                    null
+                },
                 onSite = { panel = Panel.Site },
                 onDownloads = { panel = Panel.Downloads },
                 onHistory = { panel = Panel.History },
@@ -488,7 +513,31 @@ fun BrowserScreen(
             )
         }
         if (profilesOpen) {
-            ProfileSheet(profiles, onSwitch = onSwitchProfile, onClose = { profilesOpen = false })
+            ProfileSheet(
+                profiles = profiles,
+                onSwitch = onSwitchProfile,
+                onClose = { profilesOpen = false },
+                onIncognito = onEnterIncognito,
+                incognitoActive = incognitoActive,
+            )
+        }
+        if (confirmLeaveIncognito) {
+            AlertDialog(
+                onDismissRequest = { confirmLeaveIncognito = false },
+                title = { Text(stringResource(R.string.incognito_exit_title)) },
+                text = { Text(stringResource(R.string.incognito_exit_text)) },
+                confirmButton = {
+                    TextButton(onClick = {
+                        confirmLeaveIncognito = false
+                        onLeaveIncognito?.invoke()
+                    }) { Text(stringResource(R.string.incognito_exit), color = MaterialTheme.colorScheme.error) }
+                },
+                dismissButton = {
+                    TextButton(onClick = { confirmLeaveIncognito = false }) {
+                        Text(stringResource(R.string.cancel))
+                    }
+                },
+            )
         }
         siteToClear?.let { site ->
             val done = stringResource(R.string.site_data_cleared, site)
@@ -636,6 +685,10 @@ private fun BrowserBar(
     onSuggestion: (Suggestion) -> Unit,
     onDismiss: () -> Unit,
     profile: BrowserProfile?,
+    incognito: Boolean,
+    normalProfile: BrowserProfile?,
+    onShowNormalTabs: (() -> Unit)?,
+    onShowIncognitoTabs: (() -> Unit)?,
     tabCount: Int,
     address: String,
     favicon: Bitmap?,
@@ -859,10 +912,15 @@ private fun BrowserBar(
                                     .padding(start = 12.dp, end = 2.dp),
                                 verticalAlignment = Alignment.CenterVertically,
                             ) {
-                                if (site != null) {
-                                    TabFavicon(icon = favicon, isHome = false, title = site, size = 20.dp)
-                                } else {
-                                    Icon(
+                                when {
+                                    incognito -> Icon(
+                                        painterResource(R.drawable.ic_incognito),
+                                        contentDescription = stringResource(R.string.incognito_mode),
+                                        tint = scheme.primary,
+                                        modifier = Modifier.size(18.dp),
+                                    )
+                                    site != null -> TabFavicon(icon = favicon, isHome = false, title = site, size = 20.dp)
+                                    else -> Icon(
                                         Icons.Filled.Search,
                                         contentDescription = null,
                                         tint = scheme.onSurfaceVariant,
@@ -984,6 +1042,38 @@ private fun BrowserBar(
                                 modifier = Modifier.size(24.dp),
                             )
                         }
+                        if (incognito && onShowNormalTabs != null) {
+                            val label = stringResource(R.string.tab_switch_to_normal)
+                            IconButton(
+                                onClick = onShowNormalTabs,
+                                modifier = Modifier
+                                    .size(40.dp)
+                                    .semantics { contentDescription = label },
+                            ) {
+                                if (normalProfile != null) {
+                                    ProfileAvatar(normalProfile, 24.dp)
+                                } else {
+                                    Icon(
+                                        painterResource(R.drawable.ic_incognito),
+                                        contentDescription = null,
+                                        tint = scheme.onSurfaceVariant,
+                                        modifier = Modifier.size(22.dp),
+                                    )
+                                }
+                            }
+                        } else if (!incognito && onShowIncognitoTabs != null) {
+                            IconButton(
+                                onClick = onShowIncognitoTabs,
+                                modifier = Modifier.size(40.dp),
+                            ) {
+                                Icon(
+                                    painterResource(R.drawable.ic_incognito),
+                                    contentDescription = stringResource(R.string.tab_switch_to_incognito),
+                                    tint = scheme.primary,
+                                    modifier = Modifier.size(22.dp),
+                                )
+                            }
+                        }
                         Box(
                             modifier = Modifier
                                 .size(48.dp)
@@ -1016,7 +1106,7 @@ private fun BrowserBar(
 private fun displayAddress(tab: BrowserTab?): String =
     tab?.url?.takeUnless { it == HOME_PAGE }.orEmpty()
 
-private fun Context.findActivity(): Activity? = when (this) {
+internal fun Context.findActivity(): Activity? = when (this) {
     is Activity -> this
     is ContextWrapper -> baseContext.findActivity()
     else -> null

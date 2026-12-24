@@ -1,7 +1,14 @@
 package com.pov.browser
 
 /** One user of the browser. [webName] is the WebView profile that holds its logins, cookies, cache and site storage. */
-data class BrowserProfile(val id: String, val name: String, val color: Int, val webName: String = id)
+data class BrowserProfile(
+    val id: String,
+    val name: String,
+    val color: Int,
+    val webName: String = id,
+    /** Ephemeral session: nothing is persisted and its data is wiped on exit. */
+    val incognito: Boolean = false,
+)
 
 /** All profiles and which one is active. Never empty; ids are never used twice. */
 data class ProfileList(val profiles: List<BrowserProfile>, val activeId: String, val nextNumber: Int) {

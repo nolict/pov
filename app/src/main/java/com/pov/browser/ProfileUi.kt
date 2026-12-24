@@ -38,6 +38,7 @@ import androidx.compose.material3.Text
 import androidx.compose.material3.TextButton
 import androidx.compose.material3.rememberModalBottomSheetState
 import androidx.compose.runtime.Composable
+import androidx.compose.runtime.DisposableEffect
 import androidx.compose.runtime.LaunchedEffect
 import androidx.compose.runtime.ReadOnlyComposable
 import androidx.compose.runtime.getValue
@@ -72,25 +73,92 @@ import kotlinx.coroutines.launch
 @Composable
 fun BrowserApp(link: String? = null, onLinkOpened: () -> Unit = {}) {
     val context = LocalContext.current
+    val activity = remember { checkNotNull(context.findActivity()) { "Activity context required" } }
     val profiles = remember { Profiles.get(context) }
+    val incognitoProfile = remember {
+        BrowserProfile(
+            id = Profiles.INCOGNITO_ID,
+            name = context.getString(R.string.incognito_mode),
+            color = 0,
+            webName = Profiles.INCOGNITO_ID,
+            incognito = true,
+        )
+    }
+    val activeProfile = profiles.list.active
+    val mainController = remember(activeProfile.id) { BrowserController(activity, activeProfile) }
+    DisposableEffect(mainController) {
+        onDispose { mainController.dispose() }
+    }
+    // Stays alive while the user looks at normal tabs, so both tab stacks can be switched freely.
+    val incognitoHolder = remember { mutableStateOf<BrowserController?>(null) }
+    var showingIncognito by remember { mutableStateOf(false) }
     var switchingTo by remember { mutableStateOf<BrowserProfile?>(null) }
     var afterSwitch by remember { mutableStateOf<() -> Unit>({}) }
+
+    fun openIncognito() {
+        if (!profiles.supported) return
+        if (incognitoHolder.value == null) {
+            incognitoHolder.value = BrowserController(activity, incognitoProfile)
+        }
+        showingIncognito = true
+    }
+
+    fun closeIncognito() {
+        val controller = incognitoHolder.value
+        incognitoHolder.value = null
+        showingIncognito = false
+        controller?.dispose()
+        if (controller != null) profiles.closeIncognito()
+    }
+
+    DisposableEffect(Unit) {
+        onDispose {
+            incognitoHolder.value?.dispose()
+            if (incognitoHolder.value != null) profiles.closeIncognito()
+        }
+    }
+
     Box(Modifier.fillMaxSize()) {
-        val active = profiles.list.active
-        // Each profile gets a browser of its own; the one left behind is closed.
-        key(active.id) {
-            BrowserScreen(
-                profiles = profiles,
-                profile = active,
-                link = link,
-                onLinkOpened = onLinkOpened,
-                onSwitchProfile = { target, then ->
-                    if (switchingTo == null) {
-                        afterSwitch = then
-                        switchingTo = target
-                    }
-                },
-            )
+        val active = if (showingIncognito) incognitoProfile else activeProfile
+        val controller = if (showingIncognito) incognitoHolder.value else mainController
+        // Each profile or tab stack gets a browser of its own; the one left behind is closed.
+        if (controller != null) {
+            key(if (showingIncognito) Profiles.INCOGNITO_ID else activeProfile.id) {
+                BrowserScreen(
+                    profiles = profiles,
+                    profile = active,
+                    controller = controller,
+                    link = link,
+                    onLinkOpened = onLinkOpened,
+                    incognitoActive = !showingIncognito && incognitoHolder.value != null,
+                    onSwitchProfile = { target, then ->
+                        if (!showingIncognito && switchingTo == null) {
+                            afterSwitch = then
+                            switchingTo = target
+                        }
+                    },
+                    onEnterIncognito = if (!showingIncognito && profiles.supported) {
+                        { openIncognito() }
+                    } else {
+                        null
+                    },
+                    onShowIncognito = if (!showingIncognito && incognitoHolder.value != null) {
+                        { showingIncognito = true }
+                    } else {
+                        null
+                    },
+                    onShowNormal = if (showingIncognito) {
+                        { showingIncognito = false }
+                    } else {
+                        null
+                    },
+                    onLeaveIncognito = if (showingIncognito) {
+                        { closeIncognito() }
+                    } else {
+                        null
+                    },
+                )
+            }
         }
         switchingTo?.let { target ->
             val cover = remember { Animatable(0f) }
@@ -168,6 +236,8 @@ fun ProfileSheet(
     profiles: Profiles,
     onSwitch: (BrowserProfile, () -> Unit) -> Unit,
     onClose: () -> Unit,
+    onIncognito: (() -> Unit)? = null,
+    incognitoActive: Boolean = false,
 ) {
     val sheetState = rememberModalBottomSheetState(skipPartiallyExpanded = true)
     val scope = rememberCoroutineScope()
@@ -213,6 +283,15 @@ fun ProfileSheet(
                 modifier = Modifier.clip(RoundedCornerShape(20.dp)),
                 verticalArrangement = Arrangement.spacedBy(2.dp),
             ) {
+                if (onIncognito != null) {
+                    val label = stringResource(if (incognitoActive) R.string.incognito_return else R.string.incognito_enter)
+                    MenuRow(R.drawable.ic_incognito, label) {
+                        scope.launch { sheetState.hide() }.invokeOnCompletion {
+                            onClose()
+                            onIncognito()
+                        }
+                    }
+                }
                 MenuRow(R.drawable.ic_add, stringResource(R.string.profile_add), { adding = true })
                 MenuRow(
                     if (managing) R.drawable.ic_check else R.drawable.ic_settings,
