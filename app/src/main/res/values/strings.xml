@@ -412,4 +412,9 @@
         <item>Latin</item>
         <item>Esperanto</item>
     </string-array>
+    <string name="install">Install to home screen</string>
+    <string name="install_confirm">Install</string>
+    <string name="install_window">Opens in its own window</string>
+    <string name="install_tab">This site is not an app. It opens in Pov.</string>
+    <string name="web_app_return">Back to the app</string>
 </resources>

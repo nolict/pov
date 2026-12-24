@@ -410,55 +410,13 @@ fun BrowserScreen(
                 menuOpen = true
             },
         )
-        val blockedBar = Modifier
-            .align(Alignment.BottomCenter)
-            .padding(start = 16.dp, end = 16.dp, bottom = 80.dp)
-            .navigationBarsPadding()
-        val appLink = controller.blockedAppLink
-        val popup = controller.blockedPopup
-        val openedTab = controller.openedTab
-        val refused = controller.refusedPermission
-        if (refused != null) {
-            ActionBar(
-                id = refused.ordinal.toLong(),
-                text = stringResource(R.string.permission_refused, stringResource(refused.label)),
-                action = stringResource(R.string.settings),
-                onAction = {
-                    controller.dismissRefusedPermission()
-                    context.startActivity(appPermissionSettings(context))
-                },
-                onTimeout = controller::dismissRefusedPermission,
-                modifier = blockedBar,
-            )
-        } else if (appLink != null) {
-            ActionBar(
-                id = appLink.id,
-                text = appLink.label?.let { stringResource(R.string.app_link_blocked, it) }
-                    ?: stringResource(R.string.app_link_blocked_unknown),
-                action = stringResource(R.string.open),
-                onAction = controller::openBlockedAppLink,
-                onTimeout = controller::dismissBlockedAppLink,
-                modifier = blockedBar,
-            )
-        } else if (popup != null) {
-            ActionBar(
-                id = popup.id,
-                text = stringResource(R.string.popup_blocked, SiteKey.hostFromUrl(popup.url).orEmpty()),
-                action = stringResource(R.string.open),
-                onAction = controller::openBlockedPopup,
-                onTimeout = controller::dismissBlockedPopup,
-                modifier = blockedBar,
-            )
-        } else if (openedTab != null) {
-            ActionBar(
-                id = openedTab,
-                text = stringResource(R.string.tab_opened),
-                action = stringResource(R.string.show_tab),
-                onAction = controller::showOpenedTab,
-                onTimeout = controller::dismissOpenedTab,
-                modifier = blockedBar,
-            )
-        }
+        PageNotices(
+            controller,
+            Modifier
+                .align(Alignment.BottomCenter)
+                .padding(start = 16.dp, end = 16.dp, bottom = 80.dp)
+                .navigationBarsPadding(),
+        )
         SlidingPanel(panel) { currentPanel ->
             Surface(
                 modifier = Modifier.fillMaxSize(),
@@ -531,13 +489,12 @@ fun BrowserScreen(
             }
         }
         BackHandler(enabled = controller.reader != null, onBack = controller::closeReader)
-        controller.pageHold?.let { key(it) { PageHoldSheet(controller, it, onOpenInIncognito) } }
-        controller.permissionPrompt?.let { key(it) { PermissionPromptDialog(controller, it) } }
-        controller.fileRequest?.let { key(it) { FilePicker(controller, it) } }
-        controller.pendingDownload?.let { DownloadSheet(controller, it) }
+        PageDialogs(controller, onOpenInIncognito)
+        controller.installRequest?.let { key(it) { InstallDialog(controller, it, profiles.shortcuts, profile.id) } }
         if (menuOpen) {
             BrowserMenu(
                 controller = controller,
+                canInstall = !profile.incognito && profiles.shortcuts.canPin,
                 profile = profile.takeIf { profiles.supported && !profile.incognito },
                 onProfiles = { profilesOpen = true },
                 onIncognito = onEnterIncognito,
@@ -632,6 +589,66 @@ fun BrowserScreen(
         }
         BackHandler(enabled = controller.isFullscreen) { controller.exitFullscreen() }
     }
+}
+
+/** Short messages about the page, one at a time. */
+@Composable
+internal fun PageNotices(controller: BrowserController, modifier: Modifier) {
+    val context = LocalContext.current
+    val appLink = controller.blockedAppLink
+    val popup = controller.blockedPopup
+    val openedTab = controller.openedTab
+    val refused = controller.refusedPermission
+    if (refused != null) {
+        ActionBar(
+            id = refused.ordinal.toLong(),
+            text = stringResource(R.string.permission_refused, stringResource(refused.label)),
+            action = stringResource(R.string.settings),
+            onAction = {
+                controller.dismissRefusedPermission()
+                context.startActivity(appPermissionSettings(context))
+            },
+            onTimeout = controller::dismissRefusedPermission,
+            modifier = modifier,
+        )
+    } else if (appLink != null) {
+        ActionBar(
+            id = appLink.id,
+            text = appLink.label?.let { stringResource(R.string.app_link_blocked, it) }
+                ?: stringResource(R.string.app_link_blocked_unknown),
+            action = stringResource(R.string.open),
+            onAction = controller::openBlockedAppLink,
+            onTimeout = controller::dismissBlockedAppLink,
+            modifier = modifier,
+        )
+    } else if (popup != null) {
+        ActionBar(
+            id = popup.id,
+            text = stringResource(R.string.popup_blocked, SiteKey.hostFromUrl(popup.url).orEmpty()),
+            action = stringResource(R.string.open),
+            onAction = controller::openBlockedPopup,
+            onTimeout = controller::dismissBlockedPopup,
+            modifier = modifier,
+        )
+    } else if (openedTab != null) {
+        ActionBar(
+            id = openedTab,
+            text = stringResource(R.string.tab_opened),
+            action = stringResource(R.string.show_tab),
+            onAction = controller::showOpenedTab,
+            onTimeout = controller::dismissOpenedTab,
+            modifier = modifier,
+        )
+    }
+}
+
+/** What a page needs from the user. */
+@Composable
+internal fun PageDialogs(controller: BrowserController, onOpenInIncognito: ((String) -> Unit)?) {
+    controller.pageHold?.let { key(it) { PageHoldSheet(controller, it, onOpenInIncognito) } }
+    controller.permissionPrompt?.let { key(it) { PermissionPromptDialog(controller, it) } }
+    controller.fileRequest?.let { key(it) { FilePicker(controller, it) } }
+    controller.pendingDownload?.let { DownloadSheet(controller, it) }
 }
 
 @Composable

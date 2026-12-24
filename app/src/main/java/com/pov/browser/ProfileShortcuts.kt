@@ -15,10 +15,16 @@ import android.widget.Toast
 import androidx.compose.runtime.getValue
 import androidx.compose.runtime.mutableIntStateOf
 import androidx.compose.runtime.setValue
+import androidx.compose.runtime.snapshotFlow
+import androidx.compose.ui.platform.WindowInfo
 import androidx.core.content.ContextCompat
 import java.util.concurrent.Executors
+import kotlinx.coroutines.Dispatchers
+import kotlinx.coroutines.flow.first
+import kotlinx.coroutines.withContext
+import kotlinx.coroutines.withTimeoutOrNull
 
-/** Home screen icons that open Pov in one profile. The shortcut id is the profile id. */
+/** Home screen icons: of profiles, whose id is the profile id, and of installed sites, see [WebApp.shortcutId]. */
 class ProfileShortcuts(private val context: Context) {
     private val manager: ShortcutManager? = context.getSystemService(ShortcutManager::class.java)
     private val worker = Executors.newSingleThreadExecutor()
@@ -39,12 +45,29 @@ class ProfileShortcuts(private val context: Context) {
         ContextCompat.registerReceiver(context, receiver, IntentFilter(ACTION_PINNED), ContextCompat.RECEIVER_NOT_EXPORTED)
     }
 
+    /** Returns whether the user added it. [window] is the one that asks: a window behind a dialog never has the focus. [shortcut] gets the size of its icon. */
+    suspend fun pinAndWait(window: WindowInfo, shortcut: (Int) -> ShortcutInfo): Boolean {
+        val before = pinned
+        if (withContext(Dispatchers.Default) { pin(shortcut) }) {
+            // Time for the launcher's question to appear, then until the user is back from it.
+            val added = snapshotFlow { pinned != before }
+            withTimeoutOrNull(2_000) { added.first { it } }
+            snapshotFlow { pinned != before || window.isWindowFocused }.first { it }
+            withTimeoutOrNull(1_000) { added.first { it } }
+        }
+        return pinned != before
+    }
+
+    suspend fun pinAndWait(window: WindowInfo, profile: BrowserProfile): Boolean = pinAndWait(window) { shortcut(profile, 0) }
+
     /** Asks the launcher, which asks the user; false when it cannot even be asked. */
-    fun pin(profile: BrowserProfile): Boolean = runCatching {
+    private fun pin(shortcut: (Int) -> ShortcutInfo): Boolean = runCatching {
         val done = Intent(ACTION_PINNED).setPackage(context.packageName)
         val callback = PendingIntent.getBroadcast(context, 0, done, PendingIntent.FLAG_IMMUTABLE)
-        manager?.requestPinShortcut(shortcut(profile, 0), callback.intentSender)
+        manager?.requestPinShortcut(shortcut(iconSize), callback.intentSender)
     }.getOrNull() == true
+
+    private val iconSize: Int get() = manager?.iconMaxWidth?.takeIf { it > 0 } ?: 256
 
     /** Fills the menu of the app icon and brings the icons on the home screen up to date. */
     fun sync(profiles: List<BrowserProfile>) {
@@ -58,7 +81,7 @@ class ProfileShortcuts(private val context: Context) {
                 val pinnedIds = pinned.map { it.id }
                 manager.updateShortcuts(shortcuts.filter { it.id in pinnedIds })
                 // Only the user can remove these; without this they would open somebody else's profile.
-                val gone = pinned.filter { it.isEnabled && profiles.none { profile -> profile.id == it.id } }.map { it.id }
+                val gone = pinned.filter { it.isEnabled && profiles.none { profile -> profile.id == it.id || it.id.startsWith(WebApp.shortcutPrefix(profile.id)) } }.map { it.id }
                 if (gone.isNotEmpty()) manager.disableShortcuts(gone, context.getString(R.string.profile_gone))
             }
         }
@@ -74,7 +97,7 @@ class ProfileShortcuts(private val context: Context) {
 
     /** The launcher shows the middle two thirds; the rest only gets the color of the mascot's background. */
     private fun icon(color: Int): Bitmap {
-        val size = manager?.iconMaxWidth?.takeIf { it > 0 } ?: 256
+        val size = iconSize
         val bitmap = Bitmap.createBitmap(size, size, Bitmap.Config.ARGB_8888)
         val mascot = checkNotNull(context.getDrawable(mascotRes(color)))
         val canvas = Canvas(bitmap)

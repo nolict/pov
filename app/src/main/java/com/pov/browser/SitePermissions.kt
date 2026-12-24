@@ -99,8 +99,8 @@ class SitePermissions(saved: SiteChoices, private val save: (SiteChoices) -> Uni
     }
 
     /** Tabs that still hold something the user has taken back; each is reported once. */
-    fun takeRevoked(): List<Long> = visits.filterValues { visit ->
-        visit.used.any { it !in visit.once && sites[visit.origin]?.get(it) != true }
+    fun takeRevoked(owned: (Long) -> Boolean = { true }): List<Long> = visits.filter { (tabId, visit) ->
+        owned(tabId) && visit.used.any { it !in visit.once && sites[visit.origin]?.get(it) != true }
     }.keys.toList().onEach { visits[it]?.used?.clear() }
 
     /** The tab shows [origin] now, or null when it is closed. */

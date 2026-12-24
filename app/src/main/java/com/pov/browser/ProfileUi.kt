@@ -503,15 +503,8 @@ private fun AddToHomeButton(shortcuts: ProfileShortcuts, profile: BrowserProfile
         enabled = !waiting,
         onClick = {
             waiting = true
-            val before = shortcuts.pinned
             scope.launch {
-                if (shortcuts.pin(profile)) {
-                    // Time for the launcher's question to appear, then until the user is back from it.
-                    delay(2_000)
-                    snapshotFlow { window.isWindowFocused }.first { it }
-                    delay(1_000)
-                }
-                if (shortcuts.pinned == before) {
+                if (!shortcuts.pinAndWait(window, profile)) {
                     Toast.makeText(context, R.string.profile_not_added_to_home, Toast.LENGTH_LONG).show()
                 }
                 waiting = false

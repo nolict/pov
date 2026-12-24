@@ -14,6 +14,7 @@ import androidx.compose.runtime.setValue
 import com.pov.browser.Profiles
 import java.io.File
 import java.io.IOException
+import java.util.UUID
 import java.util.concurrent.Executors
 import java.util.concurrent.ScheduledFuture
 import java.util.concurrent.TimeUnit
@@ -78,6 +79,28 @@ class Downloads private constructor(private val context: Context) {
     ) = change {
         val id = maxOf(System.currentTimeMillis(), (records.keys.maxOrNull() ?: 0) + 1)
         records[id] = DownloadRecord(id, url, pageUrl, fileName, mimeType, userAgent, profileId)
+    }
+
+    /** For a file that is not finished yet; what stays behind is deleted at the next start. */
+    fun newPageFile() = File(partialFolder().apply { mkdirs() }, "page-${UUID.randomUUID()}")
+
+    /** Saves [file], which a page made itself, so there is nothing to fetch. */
+    fun addFile(profileId: String, pageUrl: String?, fileName: String, mimeType: String?, file: File) {
+        var id = 0L
+        change {
+            id = maxOf(System.currentTimeMillis(), (records.keys.maxOrNull() ?: 0) + 1)
+            val size = file.length()
+            records[id] = DownloadRecord(
+                id, "blob:", pageUrl, fileName, mimeType, null, profileId, DownloadState.SAVING, downloaded = size, total = size,
+            )
+        }
+        workers.execute {
+            file.renameTo(partialFile(id))
+            val done = publish(id)
+            if (synchronized(lock) { id !in records }) partialFile(id).delete()
+            done?.let(notifications::showCompleted)
+            refresh()
+        }
     }
 
     fun pause(id: Long) = change {
@@ -237,18 +260,7 @@ class Downloads private constructor(private val context: Context) {
                 update { it.copy(state = DownloadState.SAVING) }
                 save()
                 publishItems()
-                val record = synchronized(lock) { records[id] }
-                if (record != null) {
-                    try {
-                        val uri = publisher.publish(partialFile(id), record.fileName, record.mimeType)
-                        partialFile(id).delete()
-                        update { it.copy(state = DownloadState.COMPLETED, checkpoint = null, contentUri = uri?.toString()) }
-                        done = synchronized(lock) { records[id] }
-                    } catch (_: IOException) {
-                        val error = if (partialFile(id).usableSpace < task.totalBytes) DownloadError.NO_SPACE else DownloadError.STORAGE
-                        update { it.copy(state = DownloadState.FAILED, error = error) }
-                    }
-                }
+                done = publish(id)
             }
             // Paused by the user, or stopped by the system and still wanted.
             DownloadOutcome.Cancelled, DownloadOutcome.NetworkLost -> update {
@@ -263,6 +275,21 @@ class Downloads private constructor(private val context: Context) {
         if (removed) partialFile(id).delete()
         done?.let(notifications::showCompleted)
         refresh()
+    }
+
+    /** Moves the finished file to the public folder; null when that failed. */
+    private fun publish(id: Long): DownloadRecord? {
+        val record = synchronized(lock) { records[id] } ?: return null
+        val result = try {
+            val uri = publisher.publish(partialFile(id), record.fileName, record.mimeType)
+            partialFile(id).delete()
+            record.copy(state = DownloadState.COMPLETED, checkpoint = null, contentUri = uri?.toString())
+        } catch (_: IOException) {
+            val noSpace = partialFile(id).usableSpace < record.total
+            record.copy(state = DownloadState.FAILED, error = if (noSpace) DownloadError.NO_SPACE else DownloadError.STORAGE)
+        }
+        synchronized(lock) { if (id in records) records[id] = result }
+        return result.takeIf { it.state == DownloadState.COMPLETED }
     }
 
     private fun tick() {

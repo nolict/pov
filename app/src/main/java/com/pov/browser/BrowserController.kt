@@ -148,6 +148,8 @@ data class PendingDownload(
     val size: Long,
     /** An unfinished download this link may continue. */
     val continues: DownloadRecord?,
+    /** Already here, because the page made the file itself. */
+    val file: File? = null,
 )
 
 data class DownloadItem(
@@ -158,9 +160,18 @@ data class DownloadItem(
     val contentUri: String?,
 )
 
+/**
+ * With [webApp] this runs one installed site beside the browser of the same profile. That browser owns the
+ * tabs, history and bookmarks, so an app never writes them.
+ */
 @SuppressLint("SetJavaScriptEnabled")
-class BrowserController(private val activity: Activity, private val profile: BrowserProfile) {
+class BrowserController(
+    private val activity: Activity,
+    private val profile: BrowserProfile,
+    private val webApp: WebApp? = null,
+) {
     val incognito: Boolean = profile.incognito
+    private val keepsNothing = incognito || webApp != null
     private val store = BrowserStore(activity.applicationContext, profile.id)
     // These start the WebView, so nothing may use them before the first frame.
     private val webProfile by lazy { Profiles.get(activity).webProfile(profile) }
@@ -203,7 +214,8 @@ class BrowserController(private val activity: Activity, private val profile: Bro
         @Deprecated("Android calls onTrimMemory as well")
         override fun onLowMemory() = Unit
     }
-    private var nextId = 1L
+    // Controllers of one profile share its permissions, which are kept by tab.
+    private var nextId = firstTabId.also { firstTabId += 1L shl 32 }
     private var nextPromptId = 1L
     val adblock: AdblockManager = AdblockManager.getInstance(activity)
 
@@ -232,6 +244,7 @@ class BrowserController(private val activity: Activity, private val profile: Bro
         private set
     var blockedAppLink by mutableStateOf<BlockedAppLink?>(null)
         private set
+    @Volatile private var pageFile: PageFile? = null
     var pendingDownload by mutableStateOf<PendingDownload?>(null)
         private set
     /** The link or image whose menu is open. */
@@ -254,7 +267,8 @@ class BrowserController(private val activity: Activity, private val profile: Bro
     val sitePermissions = if (incognito) {
         SitePermissions(emptyMap()) {}
     } else {
-        SitePermissions(store.loadSitePermissions(), store::saveSitePermissions)
+        // One for the browser and the apps of a profile, or the last to save would undo the others' choices.
+        sharedPermissions.getOrPut(profile.id) { SitePermissions(store.loadSitePermissions(), store::saveSitePermissions) }
     }
 
     /** Sites, by [SiteKey], that the user wants to see as on a computer. */
@@ -264,6 +278,10 @@ class BrowserController(private val activity: Activity, private val profile: Bro
     /** Pages in other tabs wait until the user looks at them. */
     val permissionPrompt: PermissionPrompt? get() = permissionPrompts.firstOrNull { it.tabId == activeTabId }
 
+    /** The page the user wants on the home screen. */
+    var installRequest by mutableStateOf<InstallRequest?>(null)
+        private set
+
     /** The page in front wants files from the user. */
     var fileRequest by mutableStateOf<FileRequest?>(null)
         private set
@@ -272,14 +290,14 @@ class BrowserController(private val activity: Activity, private val profile: Bro
     var refusedPermission by mutableStateOf<SitePermission?>(null)
         private set
 
-    /** Leaves an incognito session when its last tab is gone instead of opening another home tab. */
+    /** Leaves an incognito session or an app when its last tab is gone instead of opening another home tab. */
     var onNoTabs: (() -> Unit)? = null
 
     val activeTab: BrowserTab?
         get() = tabs.firstOrNull { it.id == activeTabId } ?: tabs.firstOrNull()
 
     init {
-        if (!incognito) {
+        if (!keepsNothing) {
             history.addAll(store.loadHistory())
             bookmarks.addAll(store.loadBookmarks())
         }
@@ -292,16 +310,18 @@ class BrowserController(private val activity: Activity, private val profile: Bro
     private fun startWeb() {
         if (webStarted) return
         webStarted = true
+        // Android keeps this for as long as the process runs, so it must not hold on to the controller.
+        val adblock = adblock
         val serviceWorkers = webProfile?.serviceWorkerController ?: ServiceWorkerController.getInstance()
         serviceWorkers.setServiceWorkerClient(object : ServiceWorkerClient() {
             override fun shouldInterceptRequest(request: WebResourceRequest): WebResourceResponse? =
-                filterRequest(request, pageUrl = null)
+                filterRequest(adblock, request, pageUrl = null)
         })
     }
 
     private fun restoreTabs() {
-        if (incognito) {
-            tabs.add(BrowserTab(id = nextId++, url = HOME_PAGE))
+        if (keepsNothing) {
+            tabs.add(BrowserTab(id = nextId++, url = webApp?.startUrl ?: HOME_PAGE))
             activeTabId = tabs.first().id
             return
         }
@@ -337,6 +357,7 @@ class BrowserController(private val activity: Activity, private val profile: Bro
 
     /** The page runs behind the floating bar, so its end and its own bottom bars must clear it. */
     private fun keepPageAboveBar(webView: WebView) {
+        if (webApp != null) return
         val density = activity.resources.displayMetrics.density
         val width = webView.width / density
         if (width <= 0f) return
@@ -409,6 +430,9 @@ class BrowserController(private val activity: Activity, private val profile: Bro
 
     fun dispose() {
         disposed = true
+        pageFile?.file?.delete()
+        pendingDownload?.file?.delete()
+        for (tab in tabs) sitePermissions.onVisit(tab.id, null)
         activity.unregisterComponentCallbacks(memoryCallbacks)
         exitFullscreen()
         detachHost()
@@ -575,7 +599,7 @@ class BrowserController(private val activity: Activity, private val profile: Bro
     }
 
     private fun finishEmptyTabs() {
-        val leave = if (incognito) onNoTabs else null
+        val leave = if (keepsNothing) onNoTabs else null
         if (leave != null) leave() else openPlaceholder()
     }
 
@@ -776,7 +800,7 @@ class BrowserController(private val activity: Activity, private val profile: Bro
 
     /** A page keeps a camera it was given until it is loaded again. */
     private fun reloadRevoked() {
-        for (id in sitePermissions.takeRevoked()) webViews[id]?.reload()
+        for (id in sitePermissions.takeRevoked(webViews::containsKey)) webViews[id]?.reload()
     }
 
     fun openReader() {
@@ -808,6 +832,43 @@ class BrowserController(private val activity: Activity, private val profile: Bro
             mixedContentMode = WebSettings.MIXED_CONTENT_NEVER_ALLOW
         }
         return webView
+    }
+
+    /** Looks for the manifest of the page only now, so browsing pays nothing for it. */
+    fun askInstall() {
+        val tab = activeTab ?: return
+        val webView = activeWebView ?: return
+        val icon = siteIconFor(tab.url)
+        val headers = headersFor(tab.url, webView.settings.userAgentString, crossSiteCookies = false)
+        val offer = CompletableFuture<InstallOffer>()
+        installRequest = InstallRequest(tab.url, offer)
+        val title = tab.title.ifBlank { SiteKey.hostFromUrl(tab.url).orEmpty() }
+        webView.evaluateJavascript(FIND_MANIFEST_JS) { found ->
+            CompletableFuture.runAsync {
+                offer.complete(
+                    runCatching { loadInstallOffer(tab.url, title, found, icon, headers) }
+                        .getOrElse { InstallOffer(title, tab.url, null, icon, maskable = false) },
+                )
+            }
+        }
+    }
+
+    fun dismissInstall() {
+        installRequest = null
+    }
+
+    /** From a page outside the app back into it. */
+    fun returnToApp() {
+        val app = webApp ?: return
+        val tab = activeTab ?: return
+        if (tabs.any { it.id == tab.openerId }) {
+            selectTab(checkNotNull(tab.openerId), capture = false)
+            closeTab(tab.id)
+            return
+        }
+        val pages = activeWebView?.copyBackForwardList()
+        val back = pages?.let { list -> (list.currentIndex - 1 downTo 0).firstOrNull { app.contains(list.getItemAtIndex(it).url) } }
+        if (back != null) activeWebView?.goBackOrForward(back - pages.currentIndex) else navigate(app.startUrl)
     }
 
     fun copyLink() {
@@ -1014,7 +1075,10 @@ class BrowserController(private val activity: Activity, private val profile: Bro
         }
         val targets = if (choice.allProfiles) profiles.list.profiles else listOf(profile)
         for (target in targets) {
-            if (target.id != profile.id) BrowserStore(activity, target.id).clear(choice)
+            if (target.id != profile.id) {
+                if (choice.webData) sharedPermissions[target.id]?.forget { true }
+                BrowserStore(activity, target.id).clear(choice)
+            }
             // The icons tell which sites were visited.
             if (choice.history) Profiles.iconDir(activity, target.id).deleteRecursively()
         }
@@ -1070,7 +1134,7 @@ class BrowserController(private val activity: Activity, private val profile: Bro
         size: Long,
     ) {
         if (!isWebUrl(url)) {
-            toast(R.string.download_unsupported)
+            if (url.startsWith("blob:") || url.startsWith("data:")) takePageFile(view, url) else toast(R.string.download_unsupported)
             return
         }
         // The address already points at the file; go back to the page that is still on screen.
@@ -1102,10 +1166,45 @@ class BrowserController(private val activity: Activity, private val profile: Bro
         persistTabs()
     }
 
+    /** Only the page can read it, so it is copied before the user is asked; the page may be gone by then. */
+    private fun takePageFile(view: WebView, url: String) {
+        if (pendingDownload != null) return
+        pageFile?.file?.delete()
+        val page = PageFile(downloads.newPageFile())
+        pageFile = page
+        view.evaluateJavascript(sendPageFileJs(page.token, url), null)
+    }
+
+    private fun onPageFile(tabId: Long, page: PageFile, name: String, mimeType: String, complete: Boolean) {
+        if (pageFile !== page) return
+        pageFile = null
+        // An empty file was never written.
+        val exists = complete && runCatching { page.file.createNewFile() }.isSuccess
+        if (!exists || disposed || pendingDownload != null) {
+            page.file.delete()
+            if (!complete && !disposed) toast(R.string.download_unsupported)
+            return
+        }
+        pendingDownload = PendingDownload(
+            url = "blob:",
+            pageUrl = tabPageUrls[tabId],
+            fileName = if (name.isBlank()) fileNameOf("", null, mimeType) else sanitizeFileName(name),
+            mimeType = mimeType.ifBlank { null },
+            userAgent = null,
+            size = page.file.length(),
+            continues = null,
+            file = page.file,
+        )
+    }
+
     fun startDownload(pending: PendingDownload, name: String) {
         pendingDownload = null
         val fileName = sanitizeFileName(name)
-        downloads.add(profile.id, pending.url, pending.pageUrl, fileName, pending.mimeType, pending.userAgent)
+        if (pending.file != null) {
+            downloads.addFile(profile.id, pending.pageUrl, fileName, pending.mimeType, pending.file)
+        } else {
+            downloads.add(profile.id, pending.url, pending.pageUrl, fileName, pending.mimeType, pending.userAgent)
+        }
         toast(activity.getString(R.string.download_started, fileName))
     }
 
@@ -1117,11 +1216,12 @@ class BrowserController(private val activity: Activity, private val profile: Bro
     }
 
     fun dismissDownload() {
+        pendingDownload?.file?.delete()
         pendingDownload = null
     }
 
     fun onStorageDenied() {
-        pendingDownload = null
+        dismissDownload()
         toast(R.string.download_storage_denied)
     }
 
@@ -1353,6 +1453,10 @@ class BrowserController(private val activity: Activity, private val profile: Bro
         }
         baseUserAgents[tabId] = webView.settings.userAgentString
         webView.addJavascriptInterface(TranslationBridge(tabId), BRIDGE_NAME)
+        val pageFiles = PageFileBridge({ pageFile }) { page, name, mimeType, complete ->
+            activity.runOnUiThread { onPageFile(tabId, page, name, mimeType, complete) }
+        }
+        webView.addJavascriptInterface(pageFiles, PAGE_FILE_BRIDGE)
         cookies.setAcceptCookie(true)
         installContentScript(tabId, webView)
         // Rotating, or changing between buttons and gestures, changes what the bar covers.
@@ -1368,7 +1472,7 @@ class BrowserController(private val activity: Activity, private val profile: Bro
                 request: WebResourceRequest,
             ): WebResourceResponse? {
                 if (request.isForMainFrame) return null
-                val response = filterRequest(request, tabPageUrls[tabId])
+                val response = filterRequest(adblock, request, tabPageUrls[tabId])
                 if (response == null && acceptsHtml(request)) {
                     val frameUrl = request.url.toString()
                     view.post { registerScriptlets(tabId, view, frameUrl) }
@@ -1758,6 +1862,8 @@ class BrowserController(private val activity: Activity, private val profile: Bro
     }
 
     private fun detectTranslation(tabId: Long, view: WebView) {
+        // An app has no translation bar.
+        if (webApp != null) return
         val tab = tabs.firstOrNull { it.id == tabId } ?: return
         if (!isWebUrl(tab.url)) return
         val generation = detectionGenerations[tabId] ?: 0L
@@ -1921,60 +2027,6 @@ class BrowserController(private val activity: Activity, private val profile: Bro
         }
     }
 
-    // ---- Adblock request filtering (runs on WebView background threads) ----
-
-    private fun filterRequest(request: WebResourceRequest, pageUrl: String?): WebResourceResponse? {
-        val url = request.url?.toString() ?: return null
-        if (!isWebUrl(url)) return null
-        val headers = request.requestHeaders.orEmpty()
-        fun header(name: String) =
-            headers.entries.firstOrNull { it.key.equals(name, ignoreCase = true) }?.value
-        val referer = header("Referer") ?: header("Origin")
-        val policyUrl = pageUrl ?: referer ?: url
-        if (!adblock.isFilteringEnabledFor(policyUrl) || !adblock.awaitReady()) return null
-        val method = (request.method ?: "GET").uppercase(Locale.ROOT)
-        val decision = try {
-            PovCore.nativeCheckNetwork(
-                url,
-                AdblockRequestClassifier.chooseSourceUrl(pageUrl, referer, url),
-                AdblockRequestClassifier.classify(
-                    url,
-                    header("Accept"),
-                    header("Sec-Fetch-Dest"),
-                    method,
-                    isLinkPing = header("Ping-To") != null,
-                ),
-                method,
-            )
-        } catch (_: Throwable) {
-            null
-        } ?: return null
-        return redirectResponse(decision, header("Origin")) ?: WebResourceResponse(
-            "text/plain",
-            "utf-8",
-            403,
-            "Forbidden",
-            mapOf("Cache-Control" to "no-store"),
-            ByteArrayInputStream(ByteArray(0)),
-        )
-    }
-
-    /** Serves a `$redirect` replacement given as `data:<mime>;base64,<body>`. */
-    private fun redirectResponse(dataUrl: String, origin: String?): WebResourceResponse? {
-        if (!dataUrl.startsWith("data:")) return null
-        val body = runCatching {
-            Base64.decode(dataUrl.substringAfter(";base64,"), Base64.DEFAULT)
-        }.getOrNull() ?: return null
-        val headers = buildMap {
-            put("Cache-Control", "no-store")
-            put("Cross-Origin-Resource-Policy", "cross-origin")
-            put("Access-Control-Allow-Origin", origin ?: "*")
-            if (origin != null) put("Access-Control-Allow-Credentials", "true")
-        }
-        val mime = dataUrl.removePrefix("data:").substringBefore(';')
-        return WebResourceResponse(mime, "utf-8", 200, "OK", headers, ByteArrayInputStream(body))
-    }
-
     private fun acceptsHtml(request: WebResourceRequest): Boolean =
         request.requestHeaders.orEmpty().any { (name, value) ->
             name.equals("Accept", ignoreCase = true) && value.contains("text/html")
@@ -2013,12 +2065,14 @@ class BrowserController(private val activity: Activity, private val profile: Bro
                 AdblockContentScript.source(activity),
                 setOf("*"),
             )
+            WebViewCompat.addDocumentStartJavaScript(webView, PAGE_FILE_JS, setOf("*"))
         }
     }
 
     private fun injectContentScriptFallback(webView: WebView) {
         if (documentStartSupported) return
         webView.evaluateJavascript(AdblockContentScript.source(activity), null)
+        webView.evaluateJavascript(PAGE_FILE_JS, null)
     }
 
     private fun registerScriptlets(
@@ -2106,7 +2160,7 @@ class BrowserController(private val activity: Activity, private val profile: Bro
     }
 
     private fun recordVisit(url: String, title: String) {
-        if (incognito || !isWebUrl(url)) return
+        if (keepsNothing || !isWebUrl(url)) return
         val existing = history.indexOfFirst { it.url == url }
         val previous = if (existing >= 0) history.removeAt(existing) else null
         val entry = HistoryEntry(
@@ -2123,7 +2177,7 @@ class BrowserController(private val activity: Activity, private val profile: Bro
     }
 
     private fun updateHistoryTitle(url: String, title: String) {
-        if (incognito || !isWebUrl(url) || title.isBlank()) return
+        if (keepsNothing || !isWebUrl(url) || title.isBlank()) return
         val index = history.indexOfFirst { it.url == url }
         if (index < 0) return
         val entry = history[index]
@@ -2259,6 +2313,8 @@ class BrowserController(private val activity: Activity, private val profile: Bro
     }
 
     private fun captureThumbnail(tabId: Long, view: WebView) {
+        // An app has no tab deck.
+        if (webApp != null) return
         if (!view.isAttachedToWindow || view.width <= 0 || view.height <= 0) return
         val copy = pageCopy?.takeIf { it.tabId == tabId }
         pageCopy = null
@@ -2333,6 +2389,7 @@ class BrowserController(private val activity: Activity, private val profile: Bro
         if (fileRequest?.tabId == id) fileRequest = null
         val webView = webViews.remove(id) ?: return
         webView.removeJavascriptInterface(BRIDGE_NAME)
+        webView.removeJavascriptInterface(PAGE_FILE_BRIDGE)
         (webView.parent as? ViewGroup)?.removeView(webView)
         webView.stopLoading()
         if (delayMs == 0L) {
@@ -2365,6 +2422,7 @@ class BrowserController(private val activity: Activity, private val profile: Bro
     fun onVisible() {
         if (visible) return
         visible = true
+        reloadRevoked()
         savedPages.keys.removeAll(webViews.keys)
         showActiveTab()
     }
@@ -2391,12 +2449,16 @@ class BrowserController(private val activity: Activity, private val profile: Bro
         activity.window.decorView.post {
             if (disposed || activeTabId != id || webViews[id] != null) return@post
             // A page that crashes every time would otherwise reload forever.
-            if (again) navigate(HOME_PAGE) else showActiveTab()
+            when {
+                !again -> showActiveTab()
+                webApp != null -> onNoTabs?.invoke()
+                else -> navigate(HOME_PAGE)
+            }
         }
     }
 
     private fun persistTabs() {
-        if (incognito) return
+        if (keepsNothing) return
         val activeIndex = tabs.indexOfFirst { it.id == activeTabId }.coerceAtLeast(0)
         store.saveTabs(tabs, activeIndex)
     }
@@ -2409,9 +2471,6 @@ class BrowserController(private val activity: Activity, private val profile: Bro
         return cleaned.ifEmpty { "download.bin" }.take(120)
     }
 
-    private fun isWebUrl(url: String): Boolean =
-        url.startsWith("http://") || url.startsWith("https://")
-
     private fun stripFragment(url: String): String = url.substringBefore('#')
 
     private fun toast(message: String) {
@@ -2423,6 +2482,9 @@ class BrowserController(private val activity: Activity, private val profile: Bro
     }
 
     private companion object {
+        private var firstTabId = 1L
+        private val sharedPermissions = mutableMapOf<String, SitePermissions>()
+
         const val MAX_HISTORY = 1_000
         /** Enough for a card to be as sharp as the page. */
         const val PICTURE_PIXEL_BUDGET = 1_700_000
@@ -2507,3 +2569,59 @@ private fun escapeHtml(value: String): String = value
     .replace("<", "&lt;")
     .replace(">", "&gt;")
     .replace("\"", "&quot;")
+
+private fun isWebUrl(url: String): Boolean =
+    url.startsWith("http://") || url.startsWith("https://")
+
+/** Runs on background threads of the WebView. */
+private fun filterRequest(adblock: AdblockManager, request: WebResourceRequest, pageUrl: String?): WebResourceResponse? {
+    val url = request.url?.toString() ?: return null
+    if (!isWebUrl(url)) return null
+    val headers = request.requestHeaders.orEmpty()
+    fun header(name: String) =
+        headers.entries.firstOrNull { it.key.equals(name, ignoreCase = true) }?.value
+    val referer = header("Referer") ?: header("Origin")
+    val policyUrl = pageUrl ?: referer ?: url
+    if (!adblock.isFilteringEnabledFor(policyUrl) || !adblock.awaitReady()) return null
+    val method = (request.method ?: "GET").uppercase(Locale.ROOT)
+    val decision = try {
+        PovCore.nativeCheckNetwork(
+            url,
+            AdblockRequestClassifier.chooseSourceUrl(pageUrl, referer, url),
+            AdblockRequestClassifier.classify(
+                url,
+                header("Accept"),
+                header("Sec-Fetch-Dest"),
+                method,
+                isLinkPing = header("Ping-To") != null,
+            ),
+            method,
+        )
+    } catch (_: Throwable) {
+        null
+    } ?: return null
+    return redirectResponse(decision, header("Origin")) ?: WebResourceResponse(
+        "text/plain",
+        "utf-8",
+        403,
+        "Forbidden",
+        mapOf("Cache-Control" to "no-store"),
+        ByteArrayInputStream(ByteArray(0)),
+    )
+}
+
+/** Serves a `$redirect` replacement given as `data:<mime>;base64,<body>`. */
+private fun redirectResponse(dataUrl: String, origin: String?): WebResourceResponse? {
+    if (!dataUrl.startsWith("data:")) return null
+    val body = runCatching {
+        Base64.decode(dataUrl.substringAfter(";base64,"), Base64.DEFAULT)
+    }.getOrNull() ?: return null
+    val headers = buildMap {
+        put("Cache-Control", "no-store")
+        put("Cross-Origin-Resource-Policy", "cross-origin")
+        put("Access-Control-Allow-Origin", origin ?: "*")
+        if (origin != null) put("Access-Control-Allow-Credentials", "true")
+    }
+    val mime = dataUrl.removePrefix("data:").substringBefore(';')
+    return WebResourceResponse(mime, "utf-8", 200, "OK", headers, ByteArrayInputStream(body))
+}

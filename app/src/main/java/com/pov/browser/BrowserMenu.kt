@@ -46,6 +46,7 @@ import kotlinx.coroutines.launch
 @Composable
 fun BrowserMenu(
     controller: BrowserController,
+    canInstall: Boolean,
     profile: BrowserProfile?,
     onProfiles: () -> Unit,
     onIncognito: (() -> Unit)? = null,
@@ -85,6 +86,9 @@ fun BrowserMenu(
                 onExitIncognito = onExitIncognito,
                 incognitoActive = incognitoActive,
             )
+            if (canInstall && controller.activeTab?.url.orEmpty().startsWith("https://")) {
+                SettingGroup { MenuRow(R.drawable.ic_install, stringResource(R.string.install), run(controller::askInstall)) }
+            }
             Row(horizontalArrangement = Arrangement.spacedBy(8.dp)) {
                 if (!controller.incognito) {
                     ActionTile(R.drawable.ic_history, stringResource(R.string.history), run(onHistory), Modifier.weight(1f))

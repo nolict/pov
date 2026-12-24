@@ -503,7 +503,7 @@ fun DownloadSheet(controller: BrowserController, pending: PendingDownload) {
             Text(
                 text = listOfNotNull(
                     if (pending.size > 0) formatBytes(context, pending.size) else stringResource(R.string.download_size_unknown),
-                    SiteKey.hostFromUrl(pending.url),
+                    SiteKey.hostFromUrl(pending.url) ?: pending.pageUrl?.let(SiteKey::hostFromUrl),
                 ).joinToString(" · "),
                 style = MaterialTheme.typography.bodyMedium,
                 color = MaterialTheme.colorScheme.onSurfaceVariant,

@@ -408,4 +408,9 @@
         <item>Latin</item>
         <item>Esperanto</item>
     </string-array>
+    <string name="install">Pasang ke layar utama</string>
+    <string name="install_confirm">Pasang</string>
+    <string name="install_window">Terbuka di jendela sendiri</string>
+    <string name="install_tab">Situs ini bukan aplikasi. Terbuka di Pov.</string>
+    <string name="web_app_return">Kembali ke aplikasi</string>
 </resources>

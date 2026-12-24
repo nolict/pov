@@ -88,22 +88,30 @@ private fun <T> request(url: String, method: String, headers: (String) -> Map<St
     return null
 }
 
+/** Null when there is more than [limit]. */
+private fun HttpURLConnection.readLimited(limit: Int): ByteArray? {
+    val out = ByteArrayOutputStream()
+    inputStream.use { input ->
+        val buffer = ByteArray(16 shl 10)
+        while (true) {
+            val read = input.read(buffer)
+            if (read < 0) return out.toByteArray()
+            if (out.size() + read > limit) return null
+            out.write(buffer, 0, read)
+        }
+    }
+}
+
+internal fun loadBytes(url: String, limit: Int, headers: (String) -> Map<String, String>): ByteArray? =
+    request(url, "GET", headers) { it.readLimited(limit) }
+
 internal fun loadHeldImage(url: String, headers: (String) -> Map<String, String>): HeldImage? {
     val (type, bytes) = if (url.startsWith("data:", ignoreCase = true)) {
         decodeDataImage(url)
     } else {
         request(url, "GET", headers) { connection ->
-            val out = ByteArrayOutputStream()
-            connection.inputStream.use { input ->
-                val buffer = ByteArray(16 shl 10)
-                while (true) {
-                    val read = input.read(buffer)
-                    if (read < 0) break
-                    if (out.size() + read > MAX_IMAGE_BYTES) return@request null
-                    out.write(buffer, 0, read)
-                }
-            }
-            connection.contentType.orEmpty().substringBefore(';').trim().lowercase() to out.toByteArray()
+            val bytes = connection.readLimited(MAX_IMAGE_BYTES) ?: return@request null
+            connection.contentType.orEmpty().substringBefore(';').trim().lowercase() to bytes
         }
     } ?: return null
     val options = BitmapFactory.Options().apply { inJustDecodeBounds = true }

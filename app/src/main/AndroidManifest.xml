@@ -58,6 +58,14 @@
                 <data android:scheme="https" />
             </intent-filter>
         </activity>
+        <!-- An installed site: each has a window and a card in the recent apps of its own. -->
+        <activity
+            android:name=".WebAppActivity"
+            android:configChanges="orientation|screenSize|smallestScreenSize|screenLayout|keyboard|keyboardHidden|uiMode|locale|layoutDirection"
+            android:documentLaunchMode="intoExisting"
+            android:exported="false"
+            android:taskAffinity=""
+            android:windowSoftInputMode="adjustResize" />
         <!-- Profile icons on the home screen start here; not exported, so other apps cannot switch profiles. -->
         <activity-alias
             android:name=".ProfileEntry"
