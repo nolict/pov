@@ -13,8 +13,9 @@ Repository map:
 |`app/`|Modul Android (`BrowserScreen.kt`, `BrowserController.kt`, `BrowserStore.kt`, `Panels.kt`, `MainActivity.kt`, `core/PovCore.kt`)|
 | `core/` | Crate Rust `pov-core`: `omnibox.rs`, `jni_bridge.rs` |
 | `tools/sbx.sh` | Satu-satunya jalan build/test: salin repo + eksekusi di sandbox `vps/abib` |
-| `.github/workflows/release.yml` | Release manual (bump version -> tag, build APK, GitHub Release) |
-| `.agents/` | Semua dokumentasi: `plan.md`, `architecture.md`, `adr/`, `release.md` |
+|`.github/workflows/release.yml` | Release manual (bump version -> tag, build APK, GitHub Release) |
+| `README.md` | Gambaran publik: fitur, benchmark, prasyarat, cara build/test |
+| `.agents/` | Semua dokumentasi: `plan.md`, `architecture.md`, `adr/`, `release.md`; aset di `logo/`, `profiles/`, `benchmark.png` |
 
 ## Commands
 Semua perintah dijalankan dari root repo di mesin lokal, tetapi eksekusi nyata terjadi di sandbox `vps/abib`.

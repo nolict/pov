@@ -68,7 +68,7 @@ Browser Android milik sendiri: UI Jetpack Compose (Kotlin), engine Chromium dari
 - `app/`: manifest, resource minimal, `MainActivity.kt`, `Theme.kt` (Material 3 + warna dinamis Android), `BrowserScreen.kt` (Compose, pill bar gaya Ardia, panel overlay, host WebView), `BrowserController.kt` (state tab, WebView per tab, DownloadManager, riwayat/bookmark, terjemahan halaman, mode desktop), `BrowserStore.kt` (persistensi `SharedPreferences` + migrasi home lama), `Panels.kt` (panel Tab/Unduhan/Riwayat/Bookmark), `Translation.kt` (daftar bahasa, deteksi lokal, klien Google Translate, skrip JS translator), `TranslationUi.kt` (banner prompt, bar notifikasi atas dengan aksi asli/gear, pemilih bahasa dengan pencarian), `core/PovCore.kt` (wrapper JNI).
 - Root Gradle: `settings.gradle.kts`, `build.gradle.kts`, `gradle.properties`, wrapper Gradle 9.5.0.
 - `tools/sbx.sh`: `setup | test | build | pull` -> semua eksekusi di sandbox `vps/abib`, repo disalin ke `/home/agent/pov`.
-- Docs: root `AGENTS.md` (entry), detail di `.agents/` (`plan.md`, `architecture.md`, `adr/`). Belum ada `README.md`.
+- Docs: root `README.md` (gambaran publik: fitur, benchmark, cara build), `AGENTS.md` (entry agen), detail di `.agents/` (`plan.md`, `architecture.md`, `adr/`).
 
 ## Verifikasi
 Dijalankan di sandbox setelah edit terakhir:
