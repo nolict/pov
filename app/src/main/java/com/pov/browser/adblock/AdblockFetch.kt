@@ -1,5 +1,7 @@
 package com.pov.browser.adblock
 
+import android.content.Context
+import com.pov.browser.R
 import java.io.ByteArrayOutputStream
 import java.net.URI
 import java.net.URL
@@ -25,6 +27,7 @@ object AdblockFetch {
     private const val READ_TIMEOUT_MS = 20_000
 
     fun fetchHttps(
+        context: Context,
         url: String,
         etag: String?,
         lastModified: String?,
@@ -35,13 +38,13 @@ object AdblockFetch {
         var redirects = 0
         while (true) {
             if (!isHttpsUrl(current)) {
-                return FetchResult.Error("URL harus HTTPS")
+                return FetchResult.Error(context.getString(R.string.adblock_fetch_not_https))
             }
             val connection = try {
                 URL(current).openConnection() as? HttpsURLConnection
-                    ?: return FetchResult.Error("Bukan koneksi HTTPS")
+                    ?: return FetchResult.Error(context.getString(R.string.adblock_fetch_no_https))
             } catch (e: Exception) {
-                return FetchResult.Error(e.message ?: "URL tidak valid")
+                return FetchResult.Error(e.message ?: context.getString(R.string.adblock_fetch_invalid))
             }
             try {
                 connection.instanceFollowRedirects = false
@@ -59,29 +62,29 @@ object AdblockFetch {
                     code == HttpsURLConnection.HTTP_NOT_MODIFIED -> return FetchResult.NotModified
                     code in 300..399 -> {
                         val location = connection.getHeaderField("Location")
-                            ?: return FetchResult.Error("Redirect tanpa tujuan")
+                            ?: return FetchResult.Error(context.getString(R.string.adblock_fetch_redirect_empty))
                         if (redirects >= MAX_REDIRECTS) {
-                            return FetchResult.Error("Terlalu banyak redirect")
+                            return FetchResult.Error(context.getString(R.string.adblock_fetch_redirects))
                         }
                         current = try {
                             URI(current).resolve(location).toString()
                         } catch (_: Exception) {
-                            return FetchResult.Error("Redirect tidak valid")
+                            return FetchResult.Error(context.getString(R.string.adblock_fetch_redirect_invalid))
                         }
                         redirects++
                     }
                     code == HttpsURLConnection.HTTP_OK -> {
                         val contentLength = connection.contentLengthLong
                         if (contentLength > maxBytes) {
-                            return FetchResult.Error("Daftar terlalu besar")
+                            return FetchResult.Error(context.getString(R.string.adblock_fetch_too_large))
                         }
                         val bytes = try {
                             readLimited(connection, maxBytes)
                         } catch (e: Exception) {
-                            return FetchResult.Error(e.message ?: "Gagal membaca respons")
+                            return FetchResult.Error(e.message ?: context.getString(R.string.adblock_fetch_unreadable))
                         }
-                        if (bytes == null) return FetchResult.Error("Daftar terlalu besar")
-                        if (bytes.isEmpty()) return FetchResult.Error("Daftar kosong")
+                        if (bytes == null) return FetchResult.Error(context.getString(R.string.adblock_fetch_too_large))
+                        if (bytes.isEmpty()) return FetchResult.Error(context.getString(R.string.adblock_fetch_empty))
                         val text = String(bytes, Charsets.UTF_8)
                         return FetchResult.Ok(
                             text = text,
@@ -92,7 +95,7 @@ object AdblockFetch {
                     else -> return FetchResult.Error("HTTP $code")
                 }
             } catch (e: Exception) {
-                return FetchResult.Error(e.message ?: "Koneksi gagal")
+                return FetchResult.Error(e.message ?: context.getString(R.string.adblock_fetch_failed))
             } finally {
                 connection.disconnect()
             }

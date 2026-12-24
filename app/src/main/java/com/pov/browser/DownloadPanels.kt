@@ -41,6 +41,7 @@ import androidx.compose.runtime.setValue
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.platform.LocalContext
+import androidx.compose.ui.res.pluralStringResource
 import androidx.compose.ui.res.stringResource
 import androidx.compose.ui.text.style.TextOverflow
 import androidx.compose.ui.unit.dp
@@ -233,10 +234,11 @@ private fun DownloadCard(
     }
 }
 
+@Composable
 private fun statusText(context: Context, record: DownloadRecord): String {
     val size = when {
         record.state == DownloadState.COMPLETED -> formatBytes(context, record.downloaded)
-        record.total > 0 -> context.getString(
+        record.total > 0 -> stringResource(
             R.string.download_progress,
             formatBytes(context, record.downloaded),
             formatBytes(context, record.total),
@@ -245,13 +247,13 @@ private fun statusText(context: Context, record: DownloadRecord): String {
         else -> null
     }
     val state = when (record.state) {
-        DownloadState.QUEUED -> context.getString(R.string.download_status_pending)
-        DownloadState.RUNNING -> context.getString(R.string.download_speed, formatBytes(context, record.bytesPerSecond))
-        DownloadState.WAITING_NETWORK -> context.getString(R.string.download_status_waiting_network)
-        DownloadState.SAVING -> context.getString(R.string.download_status_saving)
-        DownloadState.PAUSED -> context.getString(R.string.download_status_paused)
-        DownloadState.COMPLETED -> context.getString(R.string.download_status_successful)
-        DownloadState.FAILED -> context.getString(
+        DownloadState.QUEUED -> stringResource(R.string.download_status_pending)
+        DownloadState.RUNNING -> stringResource(R.string.download_speed, formatBytes(context, record.bytesPerSecond))
+        DownloadState.WAITING_NETWORK -> stringResource(R.string.download_status_waiting_network)
+        DownloadState.SAVING -> stringResource(R.string.download_status_saving)
+        DownloadState.PAUSED -> stringResource(R.string.download_status_paused)
+        DownloadState.COMPLETED -> stringResource(R.string.download_status_successful)
+        DownloadState.FAILED -> stringResource(
             when (record.error) {
                 DownloadError.LINK_REJECTED -> R.string.download_error_link
                 DownloadError.NO_SPACE -> R.string.download_error_space
@@ -262,7 +264,7 @@ private fun statusText(context: Context, record: DownloadRecord): String {
         )
     }
     val lines = if (record.state == DownloadState.RUNNING && record.activeConnections > 0) {
-        context.resources.getQuantityString(
+        pluralStringResource(
             R.plurals.download_connection_count,
             record.activeConnections,
             record.activeConnections,

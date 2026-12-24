@@ -188,11 +188,13 @@ fun AdblockPanel(controller: BrowserController, onClose: () -> Unit) {
     var customUrl by remember { mutableStateOf("") }
     var customError by remember { mutableStateOf<String?>(null) }
     val exceptions = remember(policy.siteExceptions) { policy.siteExceptions.sorted() }
-    val lastCheckedText = remember(manager.lastChecked) {
+    val locale = appLocale()
+    val emptyUrl = stringResource(R.string.adblock_url_empty)
+    val lastCheckedText = remember(manager.lastChecked, locale) {
         if (manager.lastChecked <= 0L) {
             null
         } else {
-            DateFormat.getDateTimeInstance(DateFormat.MEDIUM, DateFormat.SHORT)
+            DateFormat.getDateTimeInstance(DateFormat.MEDIUM, DateFormat.SHORT, locale)
                 .format(Date(manager.lastChecked))
         }
     }
@@ -337,7 +339,7 @@ fun AdblockPanel(controller: BrowserController, onClose: () -> Unit) {
                                 onClick = {
                                     val url = customUrl.trim()
                                     if (url.isEmpty()) {
-                                        customError = "URL daftar tidak boleh kosong"
+                                        customError = emptyUrl
                                     } else {
                                         manager.addCustomList(url) { error ->
                                             if (error == null) {

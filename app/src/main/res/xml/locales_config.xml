@@ -1,0 +1,6 @@
+<?xml version="1.0" encoding="utf-8"?>
+<!-- One entry for each values folder with a strings.xml; the language picker in the settings reads this list. -->
+<locale-config xmlns:android="http://schemas.android.com/apk/res/android">
+    <locale android:name="id" />
+    <locale android:name="en" />
+</locale-config>

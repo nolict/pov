@@ -1,0 +1,410 @@
+<resources>
+    <string name="app_name">Pov Browser</string>
+    <string name="welcome_title">Selamat datang di Pov</string>
+    <string name="welcome_body">Jadikan Pov browser default supaya link dari aplikasi lain langsung terbuka di sini.</string>
+    <string name="welcome_set_default">Jadikan browser default</string>
+    <string name="welcome_skip">Nanti saja</string>
+    <string name="back">Kembali</string>
+    <string name="forward">Maju</string>
+    <string name="reload">Muat ulang</string>
+    <string name="stop">Berhenti</string>
+    <string name="address_hint">Cari atau ketik URL</string>
+    <string name="menu">Menu</string>
+    <string name="incognito_mode">Mode incognito</string>
+    <string name="incognito">Incognito</string>
+    <string name="incognito_enter">Jelajah incognito</string>
+    <string name="incognito_return">Kembali ke mode incognito</string>
+    <string name="tab_switch_to_normal">Lihat tab biasa</string>
+    <string name="tab_switch_to_incognito">Kembali ke tab incognito</string>
+    <string name="incognito_title">Mode incognito</string>
+    <string name="incognito_desc">Riwayat, cookie, dan data situs dari sesi ini tidak disimpan setelah kamu keluar.</string>
+    <string name="incognito_exit">Keluar dari mode incognito</string>
+    <string name="incognito_exit_title">Keluar dari mode incognito?</string>
+    <string name="incognito_exit_text">Semua tab incognito akan ditutup dan riwayat, cookie, serta data situs dari sesi ini dihapus permanen.</string>
+    <string name="menu_protection">Perlindungan</string>
+    <string name="secure_connection">Koneksi aman</string>
+    <string name="clear_search">Hapus pencarian</string>
+    <string name="close_all_tabs">Tutup semua</string>
+    <string name="back_to_page">Kembali ke halaman</string>
+    <string name="clear_site_data">Hapus cache &amp; data situs</string>
+    <string name="clear_site_data_title">Hapus data %1$s?</string>
+    <string name="clear_site_data_text">Cookie, cache, penyimpanan, izin, dan mode desktop situs ini beserta subdomainnya akan dihapus. Kamu akan keluar dari akun di situs ini. Riwayat, bookmark, dan unduhan tidak ikut terhapus.</string>
+    <string name="site_data_cleared">Data %1$s dihapus</string>
+    <string name="profiles">Profil</string>
+    <string name="profile_first_name">Utama</string>
+    <string name="profile_current">Profil %1$s</string>
+    <string name="profile_switch">Ganti profil</string>
+    <string name="profile_add">Tambah profil</string>
+    <string name="profile_manage">Kelola</string>
+    <string name="profile_edit">Ubah profil</string>
+    <string name="profile_add_to_home">Tambah ke layar utama</string>
+    <string name="profile_added_to_home">Ditambahkan ke layar utama</string>
+    <string name="profile_not_added_to_home">Tidak ditambahkan ke layar utama. Kalau tidak kamu batalkan, cek izin pintasan Pov di setelan Android.</string>
+    <string name="profile_gone">Profil ini sudah dihapus</string>
+    <string name="profile_create">Buat</string>
+    <string name="profile_name">Nama</string>
+    <string name="profile_name_taken">Nama ini sudah dipakai</string>
+    <string name="profile_delete">Hapus profil</string>
+    <string name="profile_delete_title">Hapus profil %1$s?</string>
+    <string name="profile_delete_text">Akun login, cookie, tab, riwayat, dan bookmark profil ini akan dihapus permanen. File unduhan tidak ikut terhapus.</string>
+    <string name="menu_with_profile">Menu, profil %1$s</string>
+    <string-array name="profile_mascots">
+        <item>Obsidian biru</item>
+        <item>Obsidian hijau</item>
+        <item>Obsidian ungu</item>
+        <item>Obsidian merah</item>
+        <item>Obsidian oranye</item>
+        <item>Obsidian merah muda</item>
+        <item>Obsidian toska</item>
+        <item>Obsidian abu-abu</item>
+    </string-array>
+    <string name="hold_open_tab">Buka di tab baru</string>
+    <string name="hold_open_incognito">Buka di tab incognito</string>
+    <string name="hold_copy_text">Salin teks link</string>
+    <string name="hold_share_link">Bagikan link</string>
+    <string name="hold_download_link">Unduh link</string>
+    <string name="hold_image">Gambar</string>
+    <string name="hold_open_image">Buka gambar di tab baru</string>
+    <string name="hold_download_image">Unduh gambar</string>
+    <string name="hold_copy_image">Salin gambar</string>
+    <string name="hold_share_image">Bagikan gambar</string>
+    <string name="hold_search_image">Cari dengan Google Lens</string>
+    <string name="hold_show_address">Tampilkan alamat lengkap</string>
+    <string name="tab_opened">Tab dibuka</string>
+    <string name="show_tab">Lihat</string>
+    <string name="text_copied">Teks disalin</string>
+    <string name="image_copied">Gambar disalin</string>
+    <string name="image_failed">Gambar tidak bisa dimuat</string>
+    <string name="organize_tabs">Atur tab</string>
+    <string name="organize_hint">Tahan dan seret untuk mengatur</string>
+    <string name="move_tab_forward">Pindah ke depan</string>
+    <string name="move_tab_backward">Pindah ke belakang</string>
+    <string name="done">Selesai</string>
+    <string name="save">Simpan</string>
+    <string name="switch_to_tab">Pindah ke tab</string>
+    <string name="remove_from_history">Hapus %1$s dari riwayat</string>
+    <string name="fill_suggestion">Lanjutkan mengetik %1$s</string>
+    <string name="inactive">Mati</string>
+    <string name="copy_link">Salin link</string>
+    <string name="link_copied">Link disalin</string>
+    <string name="share">Bagikan</string>
+    <string name="clipboard_open">Buka link dari clipboard</string>
+    <string name="clipboard_paste">Tempel link ke address bar</string>
+    <string name="reader_mode">Mode baca</string>
+    <string name="reader_unavailable">Mode baca tidak tersedia untuk halaman ini</string>
+    <string name="reader_minutes">%1$d menit baca</string>
+    <string name="reader_smaller">Perkecil teks</string>
+    <string name="reader_larger">Perbesar teks</string>
+    <string name="reader_colors">Warna latar</string>
+    <string name="reader_colors_auto">Ikut tema</string>
+    <string name="reader_colors_light">Terang</string>
+    <string name="reader_colors_sepia">Sepia</string>
+    <string name="reader_colors_dark">Gelap</string>
+    <string name="settings">Pengaturan</string>
+    <string name="settings_general">Umum</string>
+    <string name="settings_privacy">Privasi &amp; keamanan</string>
+    <string name="settings_about">Tentang</string>
+    <string name="default_browser">Browser default</string>
+    <string name="default_browser_none">Belum dipilih</string>
+    <string name="search_engine">Mesin pencari</string>
+    <string name="search_suggestions">Saran pencarian</string>
+    <string name="search_suggestions_desc">Teks yang kamu ketik dikirim ke %1$s. Alamat web lengkap tidak dikirim.</string>
+    <string name="search_suggestions_unavailable">%1$s tidak menyediakan saran. Saran dari riwayat tetap tampil.</string>
+    <string name="dns">DNS</string>
+    <string name="dns_network">Bawaan jaringan, tidak terenkripsi</string>
+    <string name="dns_automatic">DNS Pribadi otomatis</string>
+    <string name="clear_data">Hapus data penjelajahan</string>
+    <string name="clear_data_desc">Riwayat, cookie, cache, tab, dan lainnya</string>
+    <string name="clear_data_button">Hapus data</string>
+    <string name="clear_data_title">Hapus data penjelajahan?</string>
+    <string name="clear_data_text">Profil: %1$s</string>
+    <string name="clear_data_final">Data yang dihapus tidak bisa dikembalikan.</string>
+    <string name="clear_data_done">Data dihapus</string>
+    <string name="clear_history">Riwayat dan pencarian</string>
+    <string name="clear_web_data">Cookie, login, cache, data, dan izin situs</string>
+    <string name="clear_web_data_desc">Kamu akan keluar dari semua akun</string>
+    <string name="clear_tabs">Tab yang terbuka</string>
+    <string name="clear_bookmarks">Bookmark</string>
+    <string name="clear_downloads">Daftar unduhan (semua profil)</string>
+    <string name="clear_downloads_desc">File dan unduhan yang belum selesai tetap ada</string>
+    <string name="clear_all_profiles">Semua profil</string>
+    <string name="clear_one_profile">Hanya profil %1$s</string>
+    <string name="version">Versi</string>
+    <string name="licenses">Lisensi</string>
+    <string name="licenses_desc">Komponen pihak ketiga di dalam Pov</string>
+    <string name="undo">Batalkan</string>
+    <plurals name="tabs_closed">
+        <item quantity="other">%1$d tab ditutup</item>
+    </plurals>
+    <string name="pinned_tab">Tab disematkan</string>
+    <string name="new_tab">Tab baru</string>
+    <string name="downloads">Unduhan</string>
+    <string name="history">Riwayat</string>
+    <string name="bookmarks">Bookmark</string>
+    <string name="add_bookmark">Tambah bookmark</string>
+    <string name="remove_bookmark">Hapus bookmark</string>
+    <string name="close">Tutup</string>
+    <string name="open">Buka</string>
+    <string name="delete">Hapus</string>
+    <string name="clear_all">Hapus semua</string>
+    <string name="downloads_empty">Belum ada unduhan</string>
+    <string name="today">Hari ini</string>
+    <string name="yesterday">Kemarin</string>
+    <plurals name="visit_count">
+        <item quantity="other">%1$d kunjungan</item>
+    </plurals>
+    <string name="bookmark_added">Disimpan %1$s, %2$s</string>
+    <string name="remove_from_bookmarks">Hapus %1$s dari bookmark</string>
+    <string name="history_empty">Belum ada riwayat</string>
+    <string name="bookmarks_empty">Belum ada bookmark</string>
+    <string name="download_started">Mengunduh: %1$s</string>
+    <string name="download_unsupported">Unduhan tidak didukung untuk tautan ini</string>
+    <string name="download_file_missing">File unduhan tidak ditemukan</string>
+    <string name="download_open_failed">Tidak ada aplikasi untuk membuka file ini</string>
+    <string name="untitled_tab">Tab tanpa judul</string>
+    <string name="home_title">Beranda</string>
+    <string name="search">Cari</string>
+    <string name="recent_history">Riwayat terbaru</string>
+    <string name="see_all">Lihat semua</string>
+    <string name="profile_switch_to">Pindah ke profil %1$s</string>
+    <string name="download_status_pending">Menunggu</string>
+    <string name="download_status_running">Mengunduh</string>
+    <string name="download_status_paused">Dijeda</string>
+    <string name="download_status_successful">Selesai</string>
+    <string name="download_status_failed">Gagal</string>
+    <string name="translate">Terjemahkan</string>
+    <string name="show_original">Tampilkan asli</string>
+    <string name="translating">Menerjemahkan...</string>
+    <string name="translate_prompt_title">Terjemahkan halaman ini?</string>
+    <string name="translate_target">Ke %1$s</string>
+    <string name="translate_translating">Menerjemahkan ke %1$s...</string>
+    <string name="translate_done">Halaman diterjemahkan ke %1$s</string>
+    <string name="translate_failed">Gagal menerjemahkan halaman</string>
+    <string name="translate_no_text">Tidak ada teks yang bisa diterjemahkan</string>
+    <string name="translate_retry">Coba lagi</string>
+    <string name="translate_language_title">Pilih bahasa</string>
+    <string name="translate_language_search">Cari bahasa</string>
+    <string name="translate_language_empty">Bahasa tidak ditemukan</string>
+    <string name="translate_language_selected">Bahasa dipilih</string>
+    <string name="desktop_mode">Mode desktop</string>
+    <string name="active">Aktif</string>
+    <string name="translated_to">Diterjemahkan ke %1$s</string>
+    <string name="view_original">Lihat asli</string>
+    <string name="change_language">Ganti bahasa</string>
+    <string name="download_status_waiting_network">Menunggu jaringan</string>
+    <string name="download_status_saving">Menyimpan ke folder Download</string>
+    <string name="download_error_network">Gagal terhubung</string>
+    <string name="download_error_link">Tautan ditolak atau kedaluwarsa</string>
+    <string name="download_error_space">Ruang penyimpanan tidak cukup</string>
+    <string name="download_error_storage">Gagal menulis file</string>
+    <string name="download_error_insecure">Ditolak: tautan tidak memakai HTTPS</string>
+    <string name="download_speed">%1$s/dtk</string>
+    <string name="download_progress">%1$s dari %2$s</string>
+    <string name="download_pause">Jeda</string>
+    <string name="download_resume">Lanjutkan</string>
+    <string name="download_renew_link">Perbarui tautan</string>
+    <string name="download_renew_hint">Mulai lagi unduhannya di halaman ini</string>
+    <string name="download_settings">Pengaturan</string>
+    <string name="download_max_files">File bersamaan</string>
+    <string name="download_wifi_only">Hanya Wi-Fi</string>
+    <string name="download_wifi_only_desc">Unduhan menunggu sampai Wi-Fi tersambung</string>
+    <string name="download_confirm_title">Unduh file</string>
+    <string name="download_file_name">Nama file</string>
+    <string name="download_size_unknown">Ukuran tidak diketahui</string>
+    <string name="download_continue_old">Lanjutkan %1$s</string>
+    <string name="download_start">Unduh</string>
+    <string name="download_storage_denied">Izin penyimpanan dibutuhkan untuk mengunduh</string>
+    <string name="download_delete_title">Hapus unduhan?</string>
+    <string name="download_delete_file">Hapus file</string>
+    <string name="download_delete_entry">Hapus dari daftar</string>
+    <string name="cancel">Batal</string>
+    <plurals name="download_connection_count">
+        <item quantity="other">%1$d koneksi</item>
+    </plurals>
+    <plurals name="downloads_active">
+        <item quantity="other">%1$d unduhan</item>
+    </plurals>
+    <string name="adblock_title">Adblock &amp; filter</string>
+    <string name="site_settings">Pengaturan situs</string>
+    <string name="site_permissions">Izin situs</string>
+    <string name="site_permissions_desc">Kamera, mikrofon, lokasi, dan DRM untuk tiap situs</string>
+    <string name="site_permissions_empty">Belum ada situs yang kamu izinkan atau blokir.</string>
+    <string name="site_permissions_delete">Hapus izin %1$s</string>
+    <string name="permission_camera">Kamera</string>
+    <string name="permission_microphone">Mikrofon</string>
+    <string name="permission_location">Lokasi</string>
+    <string name="permission_protected_media">Pemutar DRM</string>
+    <string name="permission_protected_media_note">Dibutuhkan untuk memutar film dan musik yang dilindungi. Situs ini bisa mengenali perangkatmu lewat pengenal DRM.</string>
+    <string name="file_picker_missing">Tidak ada aplikasi untuk memilih file</string>
+    <string name="permission_ask">Izinkan %1$s memakai %2$s?</string>
+    <string name="permission_allow">Izinkan</string>
+    <string name="permission_once">Hanya kali ini</string>
+    <string name="permission_block">Blokir</string>
+    <string name="permission_ask_first">Tanya dulu</string>
+    <string name="permission_allowed">Diizinkan</string>
+    <string name="permission_blocked">Diblokir</string>
+    <string name="permission_refused">%1$s dimatikan di Android</string>
+    <string name="site_protection_off">Filter nonaktif untuk situs ini</string>
+    <string name="site_protection_on">Filter aktif untuk situs ini</string>
+    <string name="site_filter_switch">Filter untuk situs ini</string>
+    <string name="site_global_off_note">Adblock global sedang nonaktif. Aktifkan dulu di menu Adblock &amp; filter.</string>
+    <string name="site_protection_desc">Pengaturan ini mematikan filter jaringan dan kosmetik sekaligus untuk domain ini.</string>
+    <string name="site_unknown">Situs ini tidak dapat dikenali</string>
+    <string name="adblock_global">Aktifkan adblock</string>
+    <string name="adblock_global_desc">Filter jaringan dan kosmetik aktif secara global</string>
+    <string name="popup_blocked">Popup diblokir: %1$s</string>
+    <string name="app_link_blocked">Dicegah membuka %1$s</string>
+    <string name="app_link_blocked_unknown">Dicegah membuka aplikasi lain</string>
+    <string name="app_link_failed">Aplikasi tidak bisa dibuka</string>
+    <string name="external_apps">Aplikasi yang boleh dibuka</string>
+    <string name="external_apps_desc">Situs tidak bisa membuka aplikasi lain, kecuali yang ada di daftar ini.</string>
+    <string name="external_apps_add">Tambah aplikasi</string>
+    <string name="external_apps_search">Cari aplikasi</string>
+    <string name="skip_countdown">Skip countdown</string>
+    <string name="skip_countdown_desc">Percepat hitung mundur \"tunggu N detik\" di halaman unduhan dan tautan</string>
+    <string name="adblock_update">Perbarui filter</string>
+    <string name="adblock_updating">Memperbarui…</string>
+    <string name="adblock_last_checked">Terakhir diperiksa: %1$s</string>
+    <string name="adblock_never_checked">Belum pernah diperbarui</string>
+    <string name="adblock_custom_lists">Daftar kustom</string>
+    <string name="adblock_custom_hint">https://contoh.com/filter.txt</string>
+    <string name="adblock_add">Tambah</string>
+    <string name="adblock_custom_empty">Belum ada daftar kustom</string>
+    <string name="adblock_exceptions">Pengecualian situs</string>
+    <string name="adblock_exceptions_empty">Belum ada pengecualian situs</string>
+    <string name="adblock_remove_list">Hapus daftar</string>
+    <string name="adblock_fetch_not_https">URL harus HTTPS</string>
+    <string name="adblock_fetch_no_https">Bukan koneksi HTTPS</string>
+    <string name="adblock_fetch_redirect_empty">Redirect tanpa tujuan</string>
+    <string name="adblock_fetch_redirects">Terlalu banyak redirect</string>
+    <string name="adblock_fetch_redirect_invalid">Redirect tidak valid</string>
+    <string name="adblock_fetch_too_large">Daftar terlalu besar</string>
+    <string name="adblock_fetch_empty">Daftar kosong</string>
+    <string name="adblock_fetch_invalid">URL tidak valid</string>
+    <string name="adblock_fetch_unreadable">Gagal membaca respons</string>
+    <string name="adblock_fetch_failed">Koneksi gagal</string>
+    <string name="adblock_load_failed">Gagal memuat adblock: %1$s</string>
+    <string name="adblock_save_failed">Gagal menyimpan konfigurasi: %1$s</string>
+    <string name="adblock_update_failed">Pembaruan filter gagal: %1$s</string>
+    <string name="adblock_unknown_error">kesalahan tidak diketahui</string>
+    <string name="adblock_resources_failed">Gagal memuat sumber daya filter</string>
+    <string name="adblock_builtin_failed">Gagal mengompilasi filter bawaan</string>
+    <string name="adblock_compile_failed_config">Gagal mengompilasi filter; konfigurasi lama dipertahankan</string>
+    <string name="adblock_compile_failed_filters">Gagal mengompilasi filter; filter lama dipertahankan</string>
+    <string name="adblock_error">Terjadi kesalahan</string>
+    <string name="adblock_custom_missing">Daftar kustom tidak ditemukan</string>
+    <string name="adblock_custom_not_modified">Gagal mengunduh daftar kustom: respons tidak termodifikasi</string>
+    <string name="adblock_custom_failed">Gagal mengunduh daftar kustom: %1$s</string>
+    <string name="adblock_applied">Filter diterapkan</string>
+    <string name="adblock_custom_added">Daftar kustom ditambahkan</string>
+    <string name="adblock_custom_removed">Daftar kustom dihapus</string>
+    <string name="adblock_url_empty">URL daftar tidak boleh kosong</string>
+    <string name="adblock_url_not_https">URL daftar harus menggunakan HTTPS</string>
+    <string name="adblock_url_invalid">URL daftar tidak valid</string>
+    <string name="adblock_url_duplicate">URL daftar sudah ditambahkan</string>
+    <string name="adblock_updated">Filter diperbarui (%1$d daftar)</string>
+    <string name="adblock_updated_partly">Filter diperbarui (%1$d daftar), %2$d daftar gagal</string>
+    <string name="adblock_no_lists">Tidak ada daftar filter aktif</string>
+    <string name="adblock_all_failed">Gagal memperbarui %1$d daftar; filter lama dipertahankan</string>
+    <string name="adblock_some_failed">Sebagian daftar gagal diperbarui (%1$d)</string>
+    <string name="adblock_up_to_date">Semua filter sudah terbaru (%1$d daftar diperiksa)</string>
+    <string name="language_tag">id</string>
+    <string name="language">Bahasa</string>
+    <string name="language_system">Ikuti sistem</string>
+    <!-- In the order of TRANSLATION_LANGUAGES. -->
+    <string-array name="translation_languages">
+        <item>Indonesia</item>
+        <item>Inggris</item>
+        <item>Melayu</item>
+        <item>Jawa</item>
+        <item>Sunda</item>
+        <item>Mandarin (Sederhana)</item>
+        <item>Mandarin (Tradisional)</item>
+        <item>Jepang</item>
+        <item>Korea</item>
+        <item>Arab</item>
+        <item>Ibrani</item>
+        <item>Hindi</item>
+        <item>Bengali</item>
+        <item>Urdu</item>
+        <item>Persia</item>
+        <item>Turki</item>
+        <item>Thai</item>
+        <item>Vietnam</item>
+        <item>Filipino</item>
+        <item>Prancis</item>
+        <item>Jerman</item>
+        <item>Spanyol</item>
+        <item>Portugis</item>
+        <item>Italia</item>
+        <item>Belanda</item>
+        <item>Rusia</item>
+        <item>Ukraina</item>
+        <item>Polandia</item>
+        <item>Ceko</item>
+        <item>Slovakia</item>
+        <item>Hongaria</item>
+        <item>Rumania</item>
+        <item>Bulgaria</item>
+        <item>Yunani</item>
+        <item>Kroasia</item>
+        <item>Serbia</item>
+        <item>Slovenia</item>
+        <item>Bosnia</item>
+        <item>Makedonia</item>
+        <item>Albania</item>
+        <item>Lituania</item>
+        <item>Latvia</item>
+        <item>Estonia</item>
+        <item>Finlandia</item>
+        <item>Swedia</item>
+        <item>Norwegia</item>
+        <item>Denmark</item>
+        <item>Islandia</item>
+        <item>Irlandia</item>
+        <item>Welsh</item>
+        <item>Katalan</item>
+        <item>Basque</item>
+        <item>Galicia</item>
+        <item>Afrikaans</item>
+        <item>Swahili</item>
+        <item>Hausa</item>
+        <item>Yoruba</item>
+        <item>Igbo</item>
+        <item>Zulu</item>
+        <item>Amharik</item>
+        <item>Somali</item>
+        <item>Malagasi</item>
+        <item>Tamil</item>
+        <item>Telugu</item>
+        <item>Kannada</item>
+        <item>Malayalam</item>
+        <item>Marathi</item>
+        <item>Gujarati</item>
+        <item>Punjabi</item>
+        <item>Nepal</item>
+        <item>Sinhala</item>
+        <item>Khmer</item>
+        <item>Lao</item>
+        <item>Myanmar</item>
+        <item>Mongolia</item>
+        <item>Kazakh</item>
+        <item>Uzbek</item>
+        <item>Kirgiz</item>
+        <item>Tajik</item>
+        <item>Turkmen</item>
+        <item>Azerbaijan</item>
+        <item>Georgia</item>
+        <item>Armenia</item>
+        <item>Belarusia</item>
+        <item>Pashto</item>
+        <item>Sindhi</item>
+        <item>Xhosa</item>
+        <item>Shona</item>
+        <item>Sesotho</item>
+        <item>Maori</item>
+        <item>Samoa</item>
+        <item>Latin</item>
+        <item>Esperanto</item>
+    </string-array>
+</resources>

@@ -84,10 +84,11 @@ fun BrowserApp(
     val context = LocalContext.current
     val activity = remember { checkNotNull(context.findActivity()) { "Activity context required" } }
     val profiles = remember { Profiles.get(context) }
-    val incognitoProfile = remember {
+    val incognitoName = stringResource(R.string.incognito_mode)
+    val incognitoProfile = remember(incognitoName) {
         BrowserProfile(
             id = Profiles.INCOGNITO_ID,
-            name = context.getString(R.string.incognito_mode),
+            name = incognitoName,
             color = 0,
             webName = Profiles.INCOGNITO_ID,
             incognito = true,

@@ -1,5 +1,7 @@
 package com.pov.browser
 
+import android.app.LocaleConfig
+import android.app.LocaleManager
 import android.app.role.RoleManager
 import android.content.ActivityNotFoundException
 import android.content.Context
@@ -8,10 +10,12 @@ import android.content.pm.PackageManager
 import android.net.ConnectivityManager
 import android.net.Uri
 import android.os.Build
+import android.os.LocaleList
 import android.os.SystemClock
 import android.provider.Settings
 import androidx.activity.compose.rememberLauncherForActivityResult
 import androidx.activity.result.contract.ActivityResultContracts
+import androidx.annotation.RequiresApi
 import androidx.compose.foundation.clickable
 import androidx.compose.foundation.layout.Arrangement
 import androidx.compose.foundation.layout.Column
@@ -56,6 +60,7 @@ import androidx.compose.ui.semantics.Role
 import androidx.compose.ui.text.style.TextOverflow
 import androidx.compose.ui.unit.dp
 import androidx.lifecycle.compose.LifecycleResumeEffect
+import java.util.Locale
 
 @Composable
 fun SettingsPanel(
@@ -91,6 +96,7 @@ fun SettingsPanel(
             SettingGroup {
                 SettingRow(stringResource(R.string.default_browser), defaultBrowser ?: stringResource(R.string.default_browser_none), askDefault)
                 SettingRow(stringResource(R.string.search_engine), search.engine.label, { pickingEngine = true })
+                if (Build.VERSION.SDK_INT >= Build.VERSION_CODES.TIRAMISU) LanguageRow(visits)
             }
             SectionTitle(stringResource(R.string.settings_privacy))
             SettingGroup {
@@ -130,7 +136,48 @@ fun SettingsPanel(
         }
     }
     if (pickingEngine) {
-        EnginePicker(search.engine, onPick = { search.pick(it); pickingEngine = false }, onDismiss = { pickingEngine = false })
+        ChoicePicker(
+            title = stringResource(R.string.search_engine),
+            choices = SearchEngine.entries.map { it to it.label },
+            current = search.engine,
+            onPick = { search.pick(it); pickingEngine = false },
+            onDismiss = { pickingEngine = false },
+        )
+    }
+}
+
+/** Android keeps the choice and offers the same one in its own settings; [visits] changes when the user comes back from there. */
+@RequiresApi(Build.VERSION_CODES.TIRAMISU)
+@Composable
+private fun LanguageRow(visits: Int) {
+    val context = LocalContext.current
+    val manager = remember { context.getSystemService(LocaleManager::class.java) }
+    var picking by remember { mutableStateOf(false) }
+    val chosen = remember(visits, picking) { manager.applicationLocales.takeUnless { it.isEmpty }?.get(0)?.language }
+    val languages = remember {
+        val supported = LocaleConfig(context).supportedLocales ?: LocaleList.getEmptyLocaleList()
+        List(supported.size()) { supported[it] }
+    }
+    // Every language under its own name, so that it can be found from any other.
+    val choices = listOf(null to stringResource(R.string.language_system)) +
+        languages.map { it.language to it.getDisplayLanguage(it).replaceFirstChar { first -> first.titlecase(it) } }
+    SettingRow(
+        stringResource(R.string.language),
+        choices.firstOrNull { it.first == chosen }?.second ?: Locale.forLanguageTag(chosen.orEmpty()).displayLanguage,
+        { picking = true },
+    )
+    if (picking) {
+        ChoicePicker(
+            title = stringResource(R.string.language),
+            choices = choices,
+            current = chosen,
+            onPick = { language ->
+                manager.applicationLocales =
+                    languages.firstOrNull { it.language == language }?.let { LocaleList(it) } ?: LocaleList.getEmptyLocaleList()
+                picking = false
+            },
+            onDismiss = { picking = false },
+        )
     }
 }
 
@@ -247,23 +294,29 @@ private fun SettingText(title: String, value: String, modifier: Modifier) {
 }
 
 @Composable
-private fun EnginePicker(current: SearchEngine, onPick: (SearchEngine) -> Unit, onDismiss: () -> Unit) {
+private fun <T> ChoicePicker(
+    title: String,
+    choices: List<Pair<T, String>>,
+    current: T,
+    onPick: (T) -> Unit,
+    onDismiss: () -> Unit,
+) {
     AlertDialog(
         onDismissRequest = onDismiss,
-        title = { Text(stringResource(R.string.search_engine)) },
+        title = { Text(title) },
         text = {
             Column(Modifier.verticalScroll(rememberScrollState())) {
-                for (engine in SearchEngine.entries) {
+                for ((choice, label) in choices) {
                     Row(
                         modifier = Modifier
                             .fillMaxWidth()
                             .heightIn(min = 48.dp)
-                            .selectable(engine == current, role = Role.RadioButton) { onPick(engine) },
+                            .selectable(choice == current, role = Role.RadioButton) { onPick(choice) },
                         verticalAlignment = Alignment.CenterVertically,
                     ) {
-                        RadioButton(selected = engine == current, onClick = null)
+                        RadioButton(selected = choice == current, onClick = null)
                         Spacer(Modifier.width(14.dp))
-                        Text(engine.label, style = MaterialTheme.typography.bodyLarge)
+                        Text(label, style = MaterialTheme.typography.bodyLarge)
                     }
                 }
             }

@@ -10,102 +10,16 @@ import java.net.URLEncoder
 import java.util.Locale
 import java.util.concurrent.atomic.AtomicBoolean
 
-data class TranslationLanguage(val code: String, val label: String)
-
-val TRANSLATION_LANGUAGES: List<TranslationLanguage> = listOf(
-    TranslationLanguage("id", "Indonesia"),
-    TranslationLanguage("en", "Inggris"),
-    TranslationLanguage("ms", "Melayu"),
-    TranslationLanguage("jw", "Jawa"),
-    TranslationLanguage("su", "Sunda"),
-    TranslationLanguage("zh-CN", "Mandarin (Sederhana)"),
-    TranslationLanguage("zh-TW", "Mandarin (Tradisional)"),
-    TranslationLanguage("ja", "Jepang"),
-    TranslationLanguage("ko", "Korea"),
-    TranslationLanguage("ar", "Arab"),
-    TranslationLanguage("he", "Ibrani"),
-    TranslationLanguage("hi", "Hindi"),
-    TranslationLanguage("bn", "Bengali"),
-    TranslationLanguage("ur", "Urdu"),
-    TranslationLanguage("fa", "Persia"),
-    TranslationLanguage("tr", "Turki"),
-    TranslationLanguage("th", "Thai"),
-    TranslationLanguage("vi", "Vietnam"),
-    TranslationLanguage("tl", "Filipino"),
-    TranslationLanguage("fr", "Prancis"),
-    TranslationLanguage("de", "Jerman"),
-    TranslationLanguage("es", "Spanyol"),
-    TranslationLanguage("pt", "Portugis"),
-    TranslationLanguage("it", "Italia"),
-    TranslationLanguage("nl", "Belanda"),
-    TranslationLanguage("ru", "Rusia"),
-    TranslationLanguage("uk", "Ukraina"),
-    TranslationLanguage("pl", "Polandia"),
-    TranslationLanguage("cs", "Ceko"),
-    TranslationLanguage("sk", "Slovakia"),
-    TranslationLanguage("hu", "Hongaria"),
-    TranslationLanguage("ro", "Rumania"),
-    TranslationLanguage("bg", "Bulgaria"),
-    TranslationLanguage("el", "Yunani"),
-    TranslationLanguage("hr", "Kroasia"),
-    TranslationLanguage("sr", "Serbia"),
-    TranslationLanguage("sl", "Slovenia"),
-    TranslationLanguage("bs", "Bosnia"),
-    TranslationLanguage("mk", "Makedonia"),
-    TranslationLanguage("sq", "Albania"),
-    TranslationLanguage("lt", "Lituania"),
-    TranslationLanguage("lv", "Latvia"),
-    TranslationLanguage("et", "Estonia"),
-    TranslationLanguage("fi", "Finlandia"),
-    TranslationLanguage("sv", "Swedia"),
-    TranslationLanguage("no", "Norwegia"),
-    TranslationLanguage("da", "Denmark"),
-    TranslationLanguage("is", "Islandia"),
-    TranslationLanguage("ga", "Irlandia"),
-    TranslationLanguage("cy", "Welsh"),
-    TranslationLanguage("ca", "Katalan"),
-    TranslationLanguage("eu", "Basque"),
-    TranslationLanguage("gl", "Galicia"),
-    TranslationLanguage("af", "Afrikaans"),
-    TranslationLanguage("sw", "Swahili"),
-    TranslationLanguage("ha", "Hausa"),
-    TranslationLanguage("yo", "Yoruba"),
-    TranslationLanguage("ig", "Igbo"),
-    TranslationLanguage("zu", "Zulu"),
-    TranslationLanguage("am", "Amharik"),
-    TranslationLanguage("so", "Somali"),
-    TranslationLanguage("mg", "Malagasi"),
-    TranslationLanguage("ta", "Tamil"),
-    TranslationLanguage("te", "Telugu"),
-    TranslationLanguage("kn", "Kannada"),
-    TranslationLanguage("ml", "Malayalam"),
-    TranslationLanguage("mr", "Marathi"),
-    TranslationLanguage("gu", "Gujarati"),
-    TranslationLanguage("pa", "Punjabi"),
-    TranslationLanguage("ne", "Nepal"),
-    TranslationLanguage("si", "Sinhala"),
-    TranslationLanguage("km", "Khmer"),
-    TranslationLanguage("lo", "Lao"),
-    TranslationLanguage("my", "Myanmar"),
-    TranslationLanguage("mn", "Mongolia"),
-    TranslationLanguage("kk", "Kazakh"),
-    TranslationLanguage("uz", "Uzbek"),
-    TranslationLanguage("ky", "Kirgiz"),
-    TranslationLanguage("tg", "Tajik"),
-    TranslationLanguage("tk", "Turkmen"),
-    TranslationLanguage("az", "Azerbaijan"),
-    TranslationLanguage("ka", "Georgia"),
-    TranslationLanguage("hy", "Armenia"),
-    TranslationLanguage("be", "Belarusia"),
-    TranslationLanguage("ps", "Pashto"),
-    TranslationLanguage("sd", "Sindhi"),
-    TranslationLanguage("xh", "Xhosa"),
-    TranslationLanguage("sn", "Shona"),
-    TranslationLanguage("st", "Sesotho"),
-    TranslationLanguage("mi", "Maori"),
-    TranslationLanguage("sm", "Samoa"),
-    TranslationLanguage("la", "Latin"),
-    TranslationLanguage("eo", "Esperanto"),
+/** In the order of `R.array.translation_languages`, which holds the names. */
+val TRANSLATION_LANGUAGES: List<String> = listOf(
+    "id", "en", "ms", "jw", "su", "zh-CN", "zh-TW", "ja", "ko", "ar", "he", "hi",
+    "bn", "ur", "fa", "tr", "th", "vi", "tl", "fr", "de", "es", "pt", "it",
+    "nl", "ru", "uk", "pl", "cs", "sk", "hu", "ro", "bg", "el", "hr", "sr",
+    "sl", "bs", "mk", "sq", "lt", "lv", "et", "fi", "sv", "no", "da", "is",
+    "ga", "cy", "ca", "eu", "gl", "af", "sw", "ha", "yo", "ig", "zu", "am",
+    "so", "mg", "ta", "te", "kn", "ml", "mr", "gu", "pa", "ne", "si", "km",
+    "lo", "my", "mn", "kk", "uz", "ky", "tg", "tk", "az", "ka", "hy", "be",
+    "ps", "sd", "xh", "sn", "st", "mi", "sm", "la", "eo",
 )
 
 enum class TranslationPhase { IDLE, OFFERED, TRANSLATING, TRANSLATED, ERROR }
@@ -145,7 +59,7 @@ fun defaultTranslateTarget(): String {
 }
 
 fun isSupportedLanguage(code: String): Boolean =
-    TRANSLATION_LANGUAGES.any { it.code.equals(code, ignoreCase = true) }
+    TRANSLATION_LANGUAGES.any { it.equals(code, ignoreCase = true) }
 
 fun normalizeLanguageCode(raw: String?): String? {
     val value = raw?.trim()?.replace('_', '-')?.lowercase().orEmpty()
@@ -175,18 +89,6 @@ private fun primaryLanguage(code: String?): String? {
         "zh-CN", "zh-TW", "zh" -> "zh"
         else -> normalized.substringBefore('-')
     }
-}
-
-fun languageLabel(code: String): String {
-    if (code.isBlank()) return ""
-    val normalized = normalizeLanguageCode(code) ?: code
-    TRANSLATION_LANGUAGES.firstOrNull { it.code.equals(normalized, ignoreCase = true) }?.let { return it.label }
-    if (normalized == "zh") return "Tionghoa"
-    return runCatching {
-        Locale.forLanguageTag(normalized).getDisplayLanguage(Locale.forLanguageTag("id"))
-    }.getOrNull()?.replaceFirstChar { it.uppercase() }?.takeIf {
-        it.isNotBlank() && !it.equals(normalized, ignoreCase = true)
-    } ?: code.uppercase()
 }
 
 fun detectLanguageFromSample(lang: String?, sample: String): String? {

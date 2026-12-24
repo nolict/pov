@@ -6,6 +6,7 @@ import android.os.Looper
 import androidx.compose.runtime.getValue
 import androidx.compose.runtime.mutableStateOf
 import androidx.compose.runtime.setValue
+import com.pov.browser.R
 import com.pov.browser.core.PovCore
 import java.util.Locale
 import java.util.UUID
@@ -75,7 +76,7 @@ class AdblockManager private constructor(context: Context) {
                 ensureInitialized()
                 bootstrapEngine()
             } catch (e: Exception) {
-                val message = "Gagal memuat adblock: ${e.message ?: "kesalahan tidak diketahui"}"
+                val message = text(R.string.adblock_load_failed, e.message ?: text(R.string.adblock_unknown_error))
                 store.saveUpdateState(store.loadLastChecked(), message, true)
                 post {
                     statusMessage = message
@@ -100,7 +101,7 @@ class AdblockManager private constructor(context: Context) {
         activeCatalogVersion = version
         initialized = true
         if (!resourcesOk) {
-            val message = "Gagal memuat sumber daya filter"
+            val message = text(R.string.adblock_resources_failed)
             store.saveUpdateState(store.loadLastChecked(), message, true)
             post {
                 statusMessage = message
@@ -137,7 +138,7 @@ class AdblockManager private constructor(context: Context) {
             markReady()
             post { ready = true }
         } else {
-            val message = "Gagal mengompilasi filter bawaan"
+            val message = text(R.string.adblock_builtin_failed)
             store.saveUpdateState(store.loadLastChecked(), message, true)
             post {
                 ready = false
@@ -181,7 +182,7 @@ class AdblockManager private constructor(context: Context) {
 
     private fun applyCandidate(candidate: AdblockListConfig, successMessage: String): String? {
         val bytes = compileTexts(candidate)
-            ?: return "Gagal mengompilasi filter; konfigurasi lama dipertahankan"
+            ?: return text(R.string.adblock_compile_failed_config)
         return try {
             store.writeEngineCache(bytes)
             store.saveCacheKey(cacheKey(candidate))
@@ -195,7 +196,7 @@ class AdblockManager private constructor(context: Context) {
             }
             null
         } catch (e: Exception) {
-            "Gagal menyimpan konfigurasi: ${e.message ?: "kesalahan tidak diketahui"}"
+            text(R.string.adblock_save_failed, e.message ?: text(R.string.adblock_unknown_error))
         }
     }
 
@@ -206,7 +207,7 @@ class AdblockManager private constructor(context: Context) {
             val error = try {
                 work()
             } catch (e: Exception) {
-                e.message ?: "Terjadi kesalahan"
+                e.message ?: text(R.string.adblock_error)
             }
             post {
                 mutating = false
@@ -250,9 +251,10 @@ class AdblockManager private constructor(context: Context) {
     fun setCustomEnabled(id: String, enabled: Boolean) {
         startMutation {
             val list = activeConfig.customLists.firstOrNull { it.id == id }
-                ?: return@startMutation "Daftar kustom tidak ditemukan"
+                ?: return@startMutation text(R.string.adblock_custom_missing)
             if (enabled && store.readLastGoodText(id) == null) {
                 val result = AdblockFetch.fetchHttps(
+                    context = appContext,
                     url = list.url,
                     etag = null,
                     lastModified = null,
@@ -270,13 +272,13 @@ class AdblockManager private constructor(context: Context) {
                         store.saveHttpMeta(meta)
                     }
                     FetchResult.NotModified ->
-                        return@startMutation "Gagal mengunduh daftar kustom: respons tidak termodifikasi"
+                        return@startMutation text(R.string.adblock_custom_not_modified)
                     is FetchResult.Error ->
-                        return@startMutation "Gagal mengunduh daftar kustom: ${result.message}"
+                        return@startMutation text(R.string.adblock_custom_failed, result.message)
                 }
             }
             val candidate = activeConfig.withCustomEnabled(id, enabled)
-            applyCandidate(candidate, "Filter diterapkan")
+            applyCandidate(candidate, text(R.string.adblock_applied))
         }
     }
 
@@ -288,7 +290,7 @@ class AdblockManager private constructor(context: Context) {
             try {
                 error = addCustomListOnExecutor(rawUrl)
             } catch (e: Exception) {
-                error = e.message ?: "Terjadi kesalahan"
+                error = e.message ?: text(R.string.adblock_error)
             }
             post {
                 mutating = false
@@ -306,6 +308,7 @@ class AdblockManager private constructor(context: Context) {
         }
         val fetched = when (
             val result = AdblockFetch.fetchHttps(
+                context = appContext,
                 url = validated.url,
                 etag = null,
                 lastModified = null,
@@ -314,8 +317,8 @@ class AdblockManager private constructor(context: Context) {
             )
         ) {
             is FetchResult.Ok -> result
-            FetchResult.NotModified -> return "Gagal mengunduh daftar kustom: respons tidak termodifikasi"
-            is FetchResult.Error -> return "Gagal mengunduh daftar kustom: ${result.message}"
+            FetchResult.NotModified -> return text(R.string.adblock_custom_not_modified)
+            is FetchResult.Error -> return text(R.string.adblock_custom_failed, result.message)
         }
         val id = "custom-${UUID.randomUUID()}"
         store.writeLastGoodText(id, fetched.text)
@@ -335,7 +338,7 @@ class AdblockManager private constructor(context: Context) {
                 enabled = true,
             ),
         )
-        val error = applyCandidate(candidate, "Daftar kustom ditambahkan")
+        val error = applyCandidate(candidate, text(R.string.adblock_custom_added))
         if (error != null) {
             store.deleteLastGoodText(id)
             revs.remove(id)
@@ -347,16 +350,16 @@ class AdblockManager private constructor(context: Context) {
     }
 
     private fun customListError(reason: CustomListUrlError): String = when (reason) {
-        CustomListUrlError.EMPTY -> "URL daftar tidak boleh kosong"
-        CustomListUrlError.NOT_HTTPS -> "URL daftar harus menggunakan HTTPS"
-        CustomListUrlError.MALFORMED -> "URL daftar tidak valid"
-        CustomListUrlError.DUPLICATE -> "URL daftar sudah ditambahkan"
+        CustomListUrlError.EMPTY -> text(R.string.adblock_url_empty)
+        CustomListUrlError.NOT_HTTPS -> text(R.string.adblock_url_not_https)
+        CustomListUrlError.MALFORMED -> text(R.string.adblock_url_invalid)
+        CustomListUrlError.DUPLICATE -> text(R.string.adblock_url_duplicate)
     }
 
     fun removeCustomList(id: String) {
         startMutation {
             val candidate = activeConfig.withCustomRemoved(id)
-            val error = applyCandidate(candidate, "Daftar kustom dihapus")
+            val error = applyCandidate(candidate, text(R.string.adblock_custom_removed))
             if (error == null) {
                 store.deleteLastGoodText(id)
                 val revs = store.loadListRevs().toMutableMap()
@@ -380,7 +383,7 @@ class AdblockManager private constructor(context: Context) {
                 ensureInitialized()
                 performUpdate()
             } catch (e: Exception) {
-                val message = "Pembaruan filter gagal: ${e.message ?: "kesalahan tidak diketahui"}"
+                val message = text(R.string.adblock_update_failed, e.message ?: text(R.string.adblock_unknown_error))
                 store.saveUpdateState(System.currentTimeMillis(), message, true)
                 post {
                     lastChecked = System.currentTimeMillis()
@@ -403,7 +406,7 @@ class AdblockManager private constructor(context: Context) {
             task.get(180, TimeUnit.SECONDS)
             true
         } catch (e: Exception) {
-            val message = "Pembaruan filter gagal: ${e.message ?: "kesalahan tidak diketahui"}"
+            val message = text(R.string.adblock_update_failed, e.message ?: text(R.string.adblock_unknown_error))
             store.saveUpdateState(System.currentTimeMillis(), message, true)
             post {
                 lastChecked = System.currentTimeMillis()
@@ -443,6 +446,7 @@ class AdblockManager private constructor(context: Context) {
             val meta = if (current.isNullOrEmpty() && id.startsWith("custom-")) null else metaMap[id]
             outcomes[id] = when (
                 val result = AdblockFetch.fetchHttps(
+                    context = appContext,
                     url = url,
                     etag = meta?.etag,
                     lastModified = meta?.lastModified,
@@ -468,7 +472,7 @@ class AdblockManager private constructor(context: Context) {
         if (plan.hasRuleChanges) {
             val bytes = compile(plan.textsById)
             if (bytes == null) {
-                message = "Gagal mengompilasi filter; filter lama dipertahankan"
+                message = text(R.string.adblock_compile_failed_filters)
                 isError = true
             } else {
                 for ((id, outcome) in outcomes) {
@@ -489,9 +493,9 @@ class AdblockManager private constructor(context: Context) {
                 val updatedCount = plan.changedIds.size
                 val failedCount = plan.failedIds.size
                 message = if (failedCount == 0) {
-                    "Filter diperbarui ($updatedCount daftar)"
+                    text(R.string.adblock_updated, updatedCount)
                 } else {
-                    "Filter diperbarui ($updatedCount daftar), $failedCount daftar gagal"
+                    text(R.string.adblock_updated_partly, updatedCount, failedCount)
                 }
                 isError = failedCount > 0
             }
@@ -505,11 +509,11 @@ class AdblockManager private constructor(context: Context) {
             val failedCount = plan.failedIds.size
             val activeCount = currentTexts.size
             message = when {
-                activeCount == 0 -> "Tidak ada daftar filter aktif"
+                activeCount == 0 -> text(R.string.adblock_no_lists)
                 failedCount == activeCount ->
-                    "Gagal memperbarui $failedCount daftar; filter lama dipertahankan"
-                failedCount > 0 -> "Sebagian daftar gagal diperbarui ($failedCount)"
-                else -> "Semua filter sudah terbaru ($activeCount daftar diperiksa)"
+                    text(R.string.adblock_all_failed, failedCount)
+                failedCount > 0 -> text(R.string.adblock_some_failed, failedCount)
+                else -> text(R.string.adblock_up_to_date, activeCount)
             }
             isError = failedCount > 0
         }
@@ -560,6 +564,8 @@ class AdblockManager private constructor(context: Context) {
             post { callback(script) }
         }
     }
+
+    private fun text(id: Int, vararg args: Any): String = appContext.getString(id, *args)
 
     private fun applyStatus(message: String, error: Boolean) {
         statusMessage = message

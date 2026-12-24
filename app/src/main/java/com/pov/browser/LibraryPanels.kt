@@ -44,10 +44,9 @@ import java.time.format.DateTimeFormatter
 import java.util.Date
 import java.util.Locale
 
-// The app speaks Indonesian whatever the language of the phone is.
-private val Indonesian = Locale.forLanguageTag("id")
-private val DayFormat = DateTimeFormatter.ofPattern("EEEE, d MMMM yyyy", Indonesian)
-private val DateFormatShort = DateTimeFormatter.ofPattern("d MMM yyyy", Indonesian)
+/** The language of the texts, which is not the phone's when Pov does not speak that. */
+@Composable
+internal fun appLocale(): Locale = Locale.forLanguageTag(stringResource(R.string.language_tag))
 
 private fun dateOf(time: Long, zone: ZoneId): LocalDate = Instant.ofEpochMilli(time).atZone(zone).toLocalDate()
 
@@ -61,7 +60,7 @@ internal fun shortUrl(url: String): String = url.substringAfter("://").removePre
 @Composable
 fun HistoryPanel(controller: BrowserController, onClose: () -> Unit, onOpen: (String) -> Unit) {
     val context = LocalContext.current
-    val timeFormat = remember(context) { DateFormat.getTimeFormat(context) }
+    val timeFormat = remember(context, appLocale()) { DateFormat.getTimeFormat(context) }
     val days by remember(controller) { derivedStateOf { historyByDay(controller.history, ZoneId.systemDefault()) } }
     Column(Modifier.fillMaxSize()) {
         PanelHeader(
@@ -106,7 +105,7 @@ fun HistoryPanel(controller: BrowserController, onClose: () -> Unit, onOpen: (St
 @Composable
 fun BookmarksPanel(controller: BrowserController, onClose: () -> Unit, onOpen: (String) -> Unit) {
     val context = LocalContext.current
-    val timeFormat = remember(context) { DateFormat.getTimeFormat(context) }
+    val timeFormat = remember(context, appLocale()) { DateFormat.getTimeFormat(context) }
     val bookmarks = controller.bookmarks
     Column(Modifier.fillMaxSize()) {
         PanelHeader(title = stringResource(R.string.bookmarks), onClose = onClose)
@@ -119,7 +118,7 @@ fun BookmarksPanel(controller: BrowserController, onClose: () -> Unit, onOpen: (
                 val added = if (bookmark.added > 0) {
                     stringResource(
                         R.string.bookmark_added,
-                        dateOf(bookmark.added, ZoneId.systemDefault()).format(DateFormatShort),
+                        dateOf(bookmark.added, ZoneId.systemDefault()).format(DateTimeFormatter.ofPattern("d MMM yyyy", appLocale())),
                         timeFormat.format(Date(bookmark.added)),
                     )
                 } else {
@@ -160,7 +159,7 @@ private fun DayHeader(day: LocalDate) {
         text = when (day) {
             today -> stringResource(R.string.today)
             today.minusDays(1) -> stringResource(R.string.yesterday)
-            else -> day.format(DayFormat)
+            else -> day.format(DateTimeFormatter.ofPattern("EEEE, d MMMM yyyy", appLocale()))
         },
         modifier = Modifier
             .fillMaxWidth()

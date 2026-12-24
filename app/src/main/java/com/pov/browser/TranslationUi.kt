@@ -42,10 +42,12 @@ import androidx.compose.ui.Modifier
 import androidx.compose.ui.draw.clip
 import androidx.compose.ui.graphics.SolidColor
 import androidx.compose.ui.res.painterResource
+import androidx.compose.ui.res.stringArrayResource
 import androidx.compose.ui.res.stringResource
 import androidx.compose.ui.text.input.ImeAction
 import androidx.compose.ui.text.style.TextOverflow
 import androidx.compose.ui.unit.dp
+import java.util.Locale
 
 @Composable
 fun TranslationBanner(
@@ -214,6 +216,16 @@ fun TranslationNoticeBar(
 }
 
 @Composable
+private fun languageLabel(code: String): String {
+    if (code.isBlank()) return ""
+    val normalized = normalizeLanguageCode(code) ?: code
+    val index = TRANSLATION_LANGUAGES.indexOfFirst { it.equals(normalized, ignoreCase = true) }
+    if (index >= 0) return stringArrayResource(R.array.translation_languages)[index]
+    val name = Locale.forLanguageTag(normalized).getDisplayLanguage(appLocale())
+    return if (name.isBlank() || name.equals(normalized, ignoreCase = true)) code.uppercase() else name.replaceFirstChar { it.uppercase() }
+}
+
+@Composable
 fun LanguagePickerPanel(
     selectedCode: String,
     onClose: () -> Unit,
@@ -221,14 +233,9 @@ fun LanguagePickerPanel(
 ) {
     var query by remember { mutableStateOf("") }
     val keyword = query.trim()
-    val languages = remember(keyword) {
-        if (keyword.isEmpty()) {
-            TRANSLATION_LANGUAGES
-        } else {
-            TRANSLATION_LANGUAGES.filter {
-                it.label.contains(keyword, ignoreCase = true) || it.code.contains(keyword, ignoreCase = true)
-            }
-        }
+    val names = stringArrayResource(R.array.translation_languages)
+    val languages = TRANSLATION_LANGUAGES.zip(names).filter { (code, name) ->
+        name.contains(keyword, ignoreCase = true) || code.contains(keyword, ignoreCase = true)
     }
     val scheme = MaterialTheme.colorScheme
     Column(
@@ -314,13 +321,13 @@ fun LanguagePickerPanel(
                 contentPadding = PaddingValues(start = 16.dp, end = 16.dp, bottom = 24.dp),
                 verticalArrangement = Arrangement.spacedBy(8.dp),
             ) {
-                items(languages, key = { it.code }) { language ->
-                    val selected = language.code.equals(selectedCode, ignoreCase = true)
+                items(languages, key = { it.first }) { (code, name) ->
+                    val selected = code.equals(selectedCode, ignoreCase = true)
                     Surface(
                         modifier = Modifier
                             .fillMaxWidth()
                             .clip(RoundedCornerShape(16.dp))
-                            .clickable { onSelect(language.code) },
+                            .clickable { onSelect(code) },
                         shape = RoundedCornerShape(16.dp),
                         color = if (selected) scheme.surfaceContainerHigh else scheme.surfaceContainer,
                         tonalElevation = 1.dp,
@@ -333,14 +340,14 @@ fun LanguagePickerPanel(
                         ) {
                             Column(Modifier.weight(1f)) {
                                 Text(
-                                    text = language.label,
+                                    text = name,
                                     style = MaterialTheme.typography.titleMedium,
                                     maxLines = 1,
                                     overflow = TextOverflow.Ellipsis,
                                 )
                                 Spacer(Modifier.height(2.dp))
                                 Text(
-                                    text = language.code,
+                                    text = code,
                                     style = MaterialTheme.typography.bodySmall,
                                     color = scheme.onSurfaceVariant,
                                     maxLines = 1,

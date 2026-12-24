@@ -207,14 +207,10 @@ class BrowserController(private val activity: Activity, private val profile: Bro
     private var nextPromptId = 1L
     val adblock: AdblockManager = AdblockManager.getInstance(activity)
 
-    var translateTarget by mutableStateOf(
-        if (incognito) {
-            defaultTranslateTarget()
-        } else {
-            store.loadTranslateTarget()?.takeIf(::isSupportedLanguage) ?: defaultTranslateTarget()
-        },
+    private var chosenTranslateTarget by mutableStateOf(
+        if (incognito) null else store.loadTranslateTarget()?.takeIf(::isSupportedLanguage),
     )
-        private set
+    val translateTarget: String get() = chosenTranslateTarget ?: defaultTranslateTarget()
 
     val tabs = mutableStateListOf<BrowserTab>()
     var activeTabId by mutableLongStateOf(0L)
@@ -1668,7 +1664,7 @@ class BrowserController(private val activity: Activity, private val profile: Bro
     fun selectTranslateTarget(code: String) {
         val normalized = normalizeLanguageCode(code) ?: return
         if (!isSupportedLanguage(normalized)) return
-        translateTarget = normalized
+        chosenTranslateTarget = normalized
         if (!incognito) store.saveTranslateTarget(normalized)
         val tabId = activeTab?.id ?: return
         val state = translationStates[tabId] ?: return
