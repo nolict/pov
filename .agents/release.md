@@ -7,18 +7,13 @@ Workflow: `.github/workflows/release.yml` (`workflow_dispatch`).
 2. Pilih `bump` (`patch`, `minor`, `major`) dan `prerelease` bila perlu.
 3. Workflow menghitung versi: jika belum ada tag `v*` -> `0.1.0`; jika ada -> bump dari tag terakhir. `versionCode` = jumlah commit.
 4. Build core Rust (`aarch64-linux-android`) + `assembleRelease` (APK ditandatangani keystore release) + changelog dari commit Conventional Commits.
-5. Release GitHub dibuat di `RELEASES_REPO` berisi `app-release.apk`, lalu source repo di-tag `vX.Y.Z`.
+5. Release GitHub dibuat di repo ini sendiri berisi `app-release.apk`, lalu source repo di-tag `vX.Y.Z`. Release memakai `GITHUB_TOKEN` bawaan workflow (`permissions: contents: write`).
 
-## Secret dan variable yang wajib diset
-Secrets:
+## Secret yang wajib diset
 - `RELEASE_KEYSTORE` - isi file keystore di-encode base64 (`base64 -w0 release.keystore`).
 - `RELEASE_STORE_PASSWORD`
 - `RELEASE_KEY_ALIAS`
 - `RELEASE_KEY_PASSWORD`
-- `RELEASES_PAT` - token GitHub (repo) yang boleh membuat release di `RELEASES_REPO`.
-
-Variables:
-- `RELEASES_REPO` - `owner/repo` tujuan GitHub Release (boleh repo ini sendiri).
 
 ## Keystore (sekali)
 ```bash
