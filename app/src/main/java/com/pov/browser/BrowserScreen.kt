@@ -22,6 +22,7 @@ import androidx.compose.foundation.gestures.detectDragGestures
 import androidx.compose.foundation.gestures.detectTapGestures
 import androidx.compose.foundation.layout.Box
 import androidx.compose.foundation.layout.Column
+import androidx.compose.foundation.layout.ExperimentalLayoutApi
 import androidx.compose.foundation.layout.Row
 import androidx.compose.foundation.layout.Spacer
 import androidx.compose.foundation.layout.WindowInsets
@@ -33,6 +34,7 @@ import androidx.compose.foundation.layout.fillMaxSize
 import androidx.compose.foundation.layout.fillMaxWidth
 import androidx.compose.foundation.layout.height
 import androidx.compose.foundation.layout.ime
+import androidx.compose.foundation.layout.imeAnimationTarget
 import androidx.compose.foundation.layout.navigationBars
 import androidx.compose.foundation.layout.only
 import androidx.compose.foundation.layout.padding
@@ -66,6 +68,7 @@ import androidx.compose.runtime.mutableStateOf
 import androidx.compose.runtime.remember
 import androidx.compose.runtime.rememberCoroutineScope
 import androidx.compose.runtime.setValue
+import androidx.compose.runtime.snapshotFlow
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.draw.alpha
@@ -81,6 +84,7 @@ import androidx.compose.ui.graphics.graphicsLayer
 import androidx.compose.ui.input.pointer.pointerInput
 import androidx.compose.ui.input.pointer.util.VelocityTracker
 import androidx.compose.ui.platform.LocalContext
+import androidx.compose.ui.platform.LocalDensity
 import androidx.compose.ui.platform.LocalFocusManager
 import androidx.compose.ui.platform.LocalSoftwareKeyboardController
 import androidx.compose.ui.res.stringResource
@@ -96,6 +100,7 @@ import com.pov.browser.adblock.SiteKey
 import com.pov.browser.core.PovCore
 import kotlin.math.abs
 import kotlinx.coroutines.delay
+import kotlinx.coroutines.flow.first
 
 private enum class Panel { Downloads, History, Bookmarks, Site, Adblock }
 
@@ -483,7 +488,9 @@ private fun Modifier.deckShield(motion: TabMotion): Modifier {
 
 private val SLIDE_FLING = 350.dp
 private const val ACTION_BAR_VISIBLE_MS = 6_000L
+private const val KEYBOARD_HANDOVER_MS = 150L
 
+@OptIn(ExperimentalLayoutApi::class)
 @Composable
 private fun BrowserBar(
     tabCount: Int,
@@ -502,9 +509,23 @@ private fun BrowserBar(
 ) {
     val scheme = MaterialTheme.colorScheme
     val imeInsets = WindowInsets.ime
+    val imeTarget = WindowInsets.imeAnimationTarget
+    val density = LocalDensity.current
     val navInsets = WindowInsets.navigationBars
     var fieldValue by remember { mutableStateOf(TextFieldValue(address)) }
     var addressFocused by remember { mutableStateOf(false) }
+    // Follows the keyboard only when it types into the address bar; a form's keyboard covers the bar.
+    var ridesKeyboard by remember { mutableStateOf(false) }
+    LaunchedEffect(addressFocused) {
+        if (addressFocused) {
+            ridesKeyboard = true
+        } else if (ridesKeyboard) {
+            // Ride a closing keyboard down; let go once it is gone or stays open for a field in the page.
+            delay(KEYBOARD_HANDOVER_MS)
+            snapshotFlow { imeInsets.getBottom(density) == 0 || imeTarget.getBottom(density) > 0 }.first { it }
+            ridesKeyboard = false
+        }
+    }
     val focusRequester = remember { FocusRequester() }
     val keyboard = LocalSoftwareKeyboardController.current
     val site = if (addressFocused) null else SiteKey.hostFromUrl(fieldValue.text)?.removePrefix("www.")
@@ -525,7 +546,7 @@ private fun BrowserBar(
                     // Geser bar di layer GPU saja; layout (WebView) tidak ikut berubah tiap frame IME.
                     val ime = imeInsets.getBottom(this)
                     val nav = navInsets.getBottom(this)
-                    translationY = -(ime - nav).coerceAtLeast(0).toFloat()
+                    translationY = if (ridesKeyboard) -(ime - nav).coerceAtLeast(0).toFloat() else 0f
                     // On the bar only: fading a layer as large as the screen is slow.
                     alpha = (1f - motion.chrome / 0.45f).coerceIn(0f, 1f)
                 }
