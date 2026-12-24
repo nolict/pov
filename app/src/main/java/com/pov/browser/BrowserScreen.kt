@@ -10,6 +10,7 @@ import androidx.activity.compose.BackHandler
 import androidx.compose.foundation.background
 import androidx.compose.foundation.border
 import androidx.compose.foundation.clickable
+import androidx.compose.foundation.gestures.detectDragGestures
 import androidx.compose.foundation.gestures.detectTapGestures
 import androidx.compose.foundation.layout.Box
 import androidx.compose.foundation.layout.Column
@@ -55,6 +56,7 @@ import androidx.compose.runtime.derivedStateOf
 import androidx.compose.runtime.getValue
 import androidx.compose.runtime.mutableStateOf
 import androidx.compose.runtime.remember
+import androidx.compose.runtime.rememberUpdatedState
 import androidx.compose.runtime.setValue
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
@@ -64,6 +66,7 @@ import androidx.compose.ui.draw.drawBehind
 import androidx.compose.ui.focus.FocusRequester
 import androidx.compose.ui.focus.focusRequester
 import androidx.compose.ui.focus.onFocusChanged
+import androidx.compose.ui.geometry.Offset
 import androidx.compose.ui.geometry.Size
 import androidx.compose.ui.graphics.SolidColor
 import androidx.compose.ui.graphics.graphicsLayer
@@ -81,6 +84,7 @@ import androidx.compose.ui.unit.dp
 import androidx.compose.ui.viewinterop.AndroidView
 import com.pov.browser.adblock.SiteKey
 import com.pov.browser.core.PovCore
+import kotlin.math.abs
 import kotlinx.coroutines.delay
 
 private enum class Panel { Tabs, Downloads, History, Bookmarks, Site, Adblock }
@@ -138,6 +142,11 @@ fun BrowserScreen() {
         controller.selectTab(id)
         clearInput()
         panel = null
+    }
+
+    fun switchTab(delta: Int) {
+        controller.switchTab(delta)
+        clearInput()
     }
 
     fun newTab() {
@@ -256,6 +265,7 @@ fun BrowserScreen() {
                 clearInput()
                 panel = Panel.Tabs
             },
+            onSwitchTab = ::switchTab,
             onNewTab = { newTab() },
             onMenuOpen = {
                 clearInput()
@@ -333,10 +343,7 @@ fun BrowserScreen() {
             BrowserMenu(
                 controller = controller,
                 onNewTab = { newTab() },
-                onSwitchTab = { delta ->
-                    controller.switchTab(delta)
-                    clearInput()
-                },
+                onSwitchTab = ::switchTab,
                 onSite = { panel = Panel.Site },
                 onDownloads = { panel = Panel.Downloads },
                 onHistory = { panel = Panel.History },
@@ -417,6 +424,8 @@ fun ActionBar(
     }
 }
 
+private val SWIPE_TO_TABS = 28.dp
+private val SWIPE_TO_SWITCH = 48.dp
 private const val ACTION_BAR_VISIBLE_MS = 6_000L
 
 @Composable
@@ -430,11 +439,14 @@ private fun BrowserBar(
     progress: Int,
     loading: Boolean,
     onTabs: () -> Unit,
+    onSwitchTab: (Int) -> Unit,
     onNewTab: () -> Unit,
     onMenuOpen: () -> Unit,
     modifier: Modifier = Modifier,
 ) {
     val scheme = MaterialTheme.colorScheme
+    val currentOnTabs by rememberUpdatedState(onTabs)
+    val currentOnSwitchTab by rememberUpdatedState(onSwitchTab)
     val imeInsets = WindowInsets.ime
     val navInsets = WindowInsets.navigationBars
     var fieldValue by remember { mutableStateOf(TextFieldValue(address)) }
@@ -466,7 +478,30 @@ private fun BrowserBar(
             Surface(
                 modifier = Modifier
                     .fillMaxWidth()
-                    .height(56.dp),
+                    .height(56.dp)
+                    .pointerInput(addressFocused) {
+                        if (addressFocused) return@pointerInput
+                        var dragged = Offset.Zero
+                        var handled = false
+                        detectDragGestures(
+                            onDragStart = {
+                                dragged = Offset.Zero
+                                handled = false
+                            },
+                        ) { change, amount ->
+                            change.consume()
+                            dragged += amount
+                            if (handled) return@detectDragGestures
+                            val sideways = abs(dragged.x) > abs(dragged.y)
+                            if (sideways && abs(dragged.x) >= SWIPE_TO_SWITCH.toPx()) {
+                                handled = true
+                                currentOnSwitchTab(if (dragged.x < 0f) 1 else -1)
+                            } else if (!sideways && dragged.y <= -SWIPE_TO_TABS.toPx()) {
+                                handled = true
+                                currentOnTabs()
+                            }
+                        }
+                    },
                 shape = CircleShape,
                 color = scheme.surfaceContainer,
                 tonalElevation = 2.dp,
