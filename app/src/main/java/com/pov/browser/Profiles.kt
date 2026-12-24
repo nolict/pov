@@ -30,6 +30,8 @@ class Profiles private constructor(private val context: Context) {
     /** Old WebViews know only one profile; then there is one here too. */
     val supported = WebViewFeature.isFeatureSupported(WebViewFeature.MULTI_PROFILE)
 
+    val shortcuts = ProfileShortcuts(context)
+
     var list by mutableStateOf(load())
         private set
 
@@ -39,6 +41,7 @@ class Profiles private constructor(private val context: Context) {
         for (gone in pendingDeletes()) purge(gone, startup = true)
         // An incognito session never survives the process; drop whatever it left behind.
         if (supported) purge(INCOGNITO_ID, startup = true)
+        if (supported) shortcuts.sync(list.profiles)
     }
 
     fun add(name: String, color: Int): BrowserProfile {
@@ -88,7 +91,9 @@ class Profiles private constructor(private val context: Context) {
     }
 
     private fun update(next: ProfileList) {
+        val changed = next.profiles != list.profiles
         list = next
+        if (changed && supported) shortcuts.sync(next.profiles)
         val array = JSONArray()
         for (profile in next.profiles) {
             array.put(

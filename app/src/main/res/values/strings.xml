@@ -33,6 +33,10 @@
     <string name="profile_add">Tambah profil</string>
     <string name="profile_manage">Kelola</string>
     <string name="profile_edit">Ubah profil</string>
+    <string name="profile_add_to_home">Tambah ke layar utama</string>
+    <string name="profile_added_to_home">Ditambahkan ke layar utama</string>
+    <string name="profile_not_added_to_home">Tidak ditambahkan ke layar utama. Kalau tidak kamu batalkan, cek izin pintasan Pov di setelan Android.</string>
+    <string name="profile_gone">Profil ini sudah dihapus</string>
     <string name="profile_create">Buat</string>
     <string name="profile_name">Nama</string>
     <string name="profile_name_taken">Nama ini sudah dipakai</string>

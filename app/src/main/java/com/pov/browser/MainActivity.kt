@@ -11,15 +11,21 @@ import androidx.compose.runtime.setValue
 
 class MainActivity : ComponentActivity() {
     private var link by mutableStateOf<String?>(null)
+    private var profileId by mutableStateOf<String?>(null)
 
     override fun onCreate(savedInstanceState: Bundle?) {
         super.onCreate(savedInstanceState)
-        // Neither a restart nor the list of recent apps may open the same link again.
-        if (savedInstanceState == null && intent.flags and Intent.FLAG_ACTIVITY_LAUNCHED_FROM_HISTORY == 0) link = linkOf(intent)
+        // Neither a restart nor the list of recent apps may open the same link or profile again.
+        if (savedInstanceState == null && intent.flags and Intent.FLAG_ACTIVITY_LAUNCHED_FROM_HISTORY == 0) {
+            link = linkOf(intent)
+            profileId = ProfileShortcuts.profileOf(intent)
+            // Before the first frame, or the browser of the last profile would be built for nothing.
+            profileId?.let { Profiles.get(this).activate(it) }
+        }
         enableEdgeToEdge()
         setContent {
             PovTheme {
-                BrowserApp(link, onLinkOpened = { link = null })
+                BrowserApp(link, onLinkOpened = { link = null }, profileId = profileId, onProfileOpened = { profileId = null })
             }
         }
     }
@@ -27,6 +33,7 @@ class MainActivity : ComponentActivity() {
     override fun onNewIntent(intent: Intent) {
         super.onNewIntent(intent)
         linkOf(intent)?.let { link = it }
+        ProfileShortcuts.profileOf(intent)?.let { profileId = it }
     }
 
     /** Any app can send an intent, so only web addresses pass. */

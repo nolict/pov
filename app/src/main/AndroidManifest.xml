@@ -45,6 +45,11 @@
                 <data android:scheme="https" />
             </intent-filter>
         </activity>
+        <!-- Profile icons on the home screen start here; not exported, so other apps cannot switch profiles. -->
+        <activity-alias
+            android:name=".ProfileEntry"
+            android:exported="false"
+            android:targetActivity=".MainActivity" />
 
         <service
             android:name=".download.DownloadJobService"

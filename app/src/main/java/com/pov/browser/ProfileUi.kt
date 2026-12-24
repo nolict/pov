@@ -1,5 +1,7 @@
 package com.pov.browser
 
+import android.widget.Toast
+import androidx.annotation.DrawableRes
 import androidx.compose.animation.core.Animatable
 import androidx.compose.animation.core.tween
 import androidx.compose.foundation.Image
@@ -48,6 +50,7 @@ import androidx.compose.runtime.mutableStateOf
 import androidx.compose.runtime.remember
 import androidx.compose.runtime.rememberCoroutineScope
 import androidx.compose.runtime.setValue
+import androidx.compose.runtime.snapshotFlow
 import androidx.compose.runtime.withFrameNanos
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
@@ -56,6 +59,7 @@ import androidx.compose.ui.graphics.Color
 import androidx.compose.ui.graphics.graphicsLayer
 import androidx.compose.ui.input.pointer.pointerInput
 import androidx.compose.ui.platform.LocalContext
+import androidx.compose.ui.platform.LocalWindowInfo
 import androidx.compose.ui.res.painterResource
 import androidx.compose.ui.res.stringArrayResource
 import androidx.compose.ui.res.stringResource
@@ -66,11 +70,17 @@ import androidx.compose.ui.text.style.TextOverflow
 import androidx.compose.ui.unit.Dp
 import androidx.compose.ui.unit.dp
 import kotlinx.coroutines.delay
+import kotlinx.coroutines.flow.first
 import kotlinx.coroutines.launch
 
 /** Shows the browser of the active profile and covers the change from one profile to another. */
 @Composable
-fun BrowserApp(link: String? = null, onLinkOpened: () -> Unit = {}) {
+fun BrowserApp(
+    link: String? = null,
+    onLinkOpened: () -> Unit = {},
+    profileId: String? = null,
+    onProfileOpened: () -> Unit = {},
+) {
     val context = LocalContext.current
     val activity = remember { checkNotNull(context.findActivity()) { "Activity context required" } }
     val profiles = remember { Profiles.get(context) }
@@ -115,6 +125,28 @@ fun BrowserApp(link: String? = null, onLinkOpened: () -> Unit = {}) {
             incognitoHolder.value?.dispose()
             if (incognitoHolder.value != null) profiles.closeIncognito()
         }
+    }
+
+    // A profile icon on the home screen.
+    LaunchedEffect(profileId) {
+        if (profileId == null) return@LaunchedEffect
+        snapshotFlow { switchingTo }.first { it == null }
+        val target = profiles.list.profiles.firstOrNull { it.id == profileId }
+        if (target == null) {
+            Toast.makeText(context, R.string.profile_gone, Toast.LENGTH_SHORT).show()
+        } else {
+            if (showingIncognito) {
+                incognitoHolder.value?.exitFullscreen()
+                showingIncognito = false
+            }
+            if (target.id != profiles.list.activeId) {
+                mainController.exitFullscreen()
+                afterSwitch = {}
+                switchingTo = target
+            }
+        }
+        // Last: it ends this effect.
+        onProfileOpened()
     }
 
     Box(Modifier.fillMaxSize()) {
@@ -206,6 +238,9 @@ private val DarkThemeColors = listOf(
 fun profileColor(color: Int): Color =
     (if (isSystemInDarkTheme()) DarkThemeColors else LightThemeColors).let { it[color.mod(it.size)] }
 
+@DrawableRes
+internal fun mascotRes(color: Int): Int = Mascots[color.mod(Mascots.size)]
+
 /** One mascot per profile color, in the same order. */
 private val Mascots = listOf(
     R.drawable.mascot_whale,
@@ -225,7 +260,7 @@ fun ProfileAvatar(profile: BrowserProfile, size: Dp, modifier: Modifier = Modifi
 @Composable
 private fun Mascot(color: Int, modifier: Modifier = Modifier) {
     Image(
-        painterResource(Mascots[color.mod(Mascots.size)]),
+        painterResource(mascotRes(color)),
         contentDescription = null,
         modifier = modifier.clip(RoundedCornerShape(percent = 25)),
     )
@@ -331,6 +366,7 @@ fun ProfileDialog(
                 else -> profiles.delete(profile.id)
             }
         },
+        shortcuts = profiles.shortcuts.takeIf { profiles.supported && it.canPin },
         onDismiss = onDismiss,
     )
 }
@@ -380,6 +416,7 @@ private fun ProfileEditor(
     profile: BrowserProfile?,
     onSave: (String, Int) -> Unit,
     onDelete: () -> Unit,
+    shortcuts: ProfileShortcuts?,
     onDismiss: () -> Unit,
 ) {
     var name by remember { mutableStateOf(profile?.name.orEmpty()) }
@@ -423,6 +460,7 @@ private fun ProfileEditor(
                     shape = RoundedCornerShape(14.dp),
                 )
                 MascotPicker(color, onPick = { color = it })
+                if (profile != null && shortcuts != null) AddToHomeButton(shortcuts, profile)
                 if (profile != null && list.profiles.size > 1) {
                     TextButton(onClick = { confirming = true }) {
                         Text(stringResource(R.string.profile_delete), color = MaterialTheme.colorScheme.error)
@@ -437,6 +475,33 @@ private fun ProfileEditor(
         },
         dismissButton = { TextButton(onClick = onDismiss) { Text(stringResource(R.string.cancel)) } },
     )
+}
+
+@Composable
+private fun AddToHomeButton(shortcuts: ProfileShortcuts, profile: BrowserProfile) {
+    val context = LocalContext.current
+    val window = LocalWindowInfo.current
+    val scope = rememberCoroutineScope()
+    var waiting by remember { mutableStateOf(false) }
+    TextButton(
+        enabled = !waiting,
+        onClick = {
+            waiting = true
+            val before = shortcuts.pinned
+            scope.launch {
+                if (shortcuts.pin(profile)) {
+                    // Time for the launcher's question to appear, then until the user is back from it.
+                    delay(2_000)
+                    snapshotFlow { window.isWindowFocused }.first { it }
+                    delay(1_000)
+                }
+                if (shortcuts.pinned == before) {
+                    Toast.makeText(context, R.string.profile_not_added_to_home, Toast.LENGTH_LONG).show()
+                }
+                waiting = false
+            }
+        },
+    ) { Text(stringResource(R.string.profile_add_to_home)) }
 }
 
 @Composable

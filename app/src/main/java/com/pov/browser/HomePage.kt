@@ -36,6 +36,7 @@ import androidx.compose.material3.Text
 import androidx.compose.material3.TextButton
 import androidx.compose.runtime.Composable
 import androidx.compose.runtime.LaunchedEffect
+import androidx.compose.runtime.rememberCoroutineScope
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.draw.clip
@@ -49,7 +50,9 @@ import androidx.compose.ui.semantics.semantics
 import androidx.compose.ui.text.style.TextAlign
 import androidx.compose.ui.text.style.TextOverflow
 import androidx.compose.ui.unit.dp
+import androidx.lifecycle.compose.LifecycleResumeEffect
 import kotlin.math.abs
+import kotlinx.coroutines.launch
 
 private val MASCOT_SIZE = 120.dp
 private val MascotShape = RoundedCornerShape(percent = 25)
@@ -142,7 +145,14 @@ private fun ProfileCarousel(
     onAdd: () -> Unit,
 ) {
     // The last page adds a profile.
-    val pager = rememberPagerState(profiles.indexOfFirst { it.id == active.id }.coerceAtLeast(0)) { profiles.size + 1 }
+    val activePage = profiles.indexOfFirst { it.id == active.id }.coerceAtLeast(0)
+    val pager = rememberPagerState(activePage) { profiles.size + 1 }
+    val scope = rememberCoroutineScope()
+    // Whoever comes back, perhaps through a profile icon, must see the profile that is in use.
+    LifecycleResumeEffect(activePage) {
+        scope.launch { pager.scrollToPage(activePage) }
+        onPauseOrDispose { }
+    }
     Column(
         modifier = Modifier.fillMaxWidth().padding(vertical = 24.dp),
         horizontalAlignment = Alignment.CenterHorizontally,
