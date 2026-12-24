@@ -14,7 +14,6 @@ import androidx.compose.foundation.layout.padding
 import androidx.compose.foundation.layout.size
 import androidx.compose.foundation.layout.width
 import androidx.compose.foundation.rememberScrollState
-import androidx.compose.foundation.shape.RoundedCornerShape
 import androidx.compose.foundation.verticalScroll
 import androidx.compose.material.icons.Icons
 import androidx.compose.material.icons.filled.Close
@@ -102,7 +101,7 @@ fun SuggestionList(
             .heightIn(max = maxHeight)
             .verticalScroll(rememberScrollState(), reverseScrolling = true)
             .padding(start = 8.dp, end = 8.dp, top = 8.dp),
-        verticalArrangement = Arrangement.spacedBy(2.dp),
+        verticalArrangement = Arrangement.spacedBy(GROUP_GAP),
     ) {
         for (index in rows.indices.reversed()) {
             val row = rows[index]
@@ -136,7 +135,7 @@ private fun SuggestionRow(
         modifier = Modifier
             .fillMaxWidth()
             .height(48.dp)
-            .clip(RoundedCornerShape(14.dp))
+            .clip(SmallShape)
             .then(if (highlighted) Modifier.background(scheme.primaryContainer) else Modifier)
             .clickable(onClick = onOpen)
             .padding(start = 12.dp),

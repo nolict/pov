@@ -148,7 +148,7 @@ internal fun PageList(content: LazyListScope.() -> Unit) {
     LazyColumn(
         modifier = Modifier.fillMaxSize(),
         contentPadding = PaddingValues(start = 16.dp, end = 16.dp, bottom = 24.dp),
-        verticalArrangement = Arrangement.spacedBy(2.dp),
+        verticalArrangement = Arrangement.spacedBy(GROUP_GAP),
         content = content,
     )
 }
@@ -209,7 +209,7 @@ private fun PageRow(
         onClick = onClick,
         modifier = modifier.fillMaxWidth(),
         shape = rowShape(first, last),
-        color = scheme.surfaceContainer,
+        color = scheme.surfaceContainerHigh,
     ) {
         Row(
             modifier = Modifier

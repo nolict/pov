@@ -415,7 +415,7 @@ fun BrowserScreen(
             controller,
             Modifier
                 .align(Alignment.BottomCenter)
-                .padding(start = 16.dp, end = 16.dp, bottom = 80.dp)
+                .padding(start = 16.dp, end = 16.dp, bottom = 72.dp)
                 .navigationBarsPadding(),
         )
         SlidingPanel(panel) { currentPanel ->
@@ -667,9 +667,9 @@ fun ActionBar(
     }
     Surface(
         modifier = modifier.fillMaxWidth(),
-        shape = RoundedCornerShape(16.dp),
-        color = MaterialTheme.colorScheme.inverseSurface,
-        contentColor = MaterialTheme.colorScheme.inverseOnSurface,
+        shape = GroupShape,
+        color = MaterialTheme.colorScheme.surfaceContainerHighest,
+        contentColor = MaterialTheme.colorScheme.onSurface,
         shadowElevation = 4.dp,
     ) {
         Row(
@@ -684,7 +684,7 @@ fun ActionBar(
                 overflow = TextOverflow.Ellipsis,
             )
             TextButton(onClick = onAction) {
-                Text(action, color = MaterialTheme.colorScheme.inversePrimary)
+                Text(action)
             }
         }
     }

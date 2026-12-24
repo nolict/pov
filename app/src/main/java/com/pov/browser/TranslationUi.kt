@@ -16,9 +16,8 @@ import androidx.compose.foundation.layout.padding
 import androidx.compose.foundation.layout.size
 import androidx.compose.foundation.layout.width
 import androidx.compose.foundation.lazy.LazyColumn
-import androidx.compose.foundation.lazy.items
+import androidx.compose.foundation.lazy.itemsIndexed
 import androidx.compose.foundation.shape.CircleShape
-import androidx.compose.foundation.shape.RoundedCornerShape
 import androidx.compose.foundation.text.BasicTextField
 import androidx.compose.foundation.text.KeyboardActions
 import androidx.compose.foundation.text.KeyboardOptions
@@ -62,7 +61,7 @@ fun TranslationBanner(
     val scheme = MaterialTheme.colorScheme
     Surface(
         modifier = modifier,
-        shape = RoundedCornerShape(18.dp),
+        shape = GroupShape,
         color = scheme.surfaceContainerHigh,
         tonalElevation = 2.dp,
         shadowElevation = 6.dp,
@@ -168,7 +167,7 @@ fun TranslationNoticeBar(
     val scheme = MaterialTheme.colorScheme
     Surface(
         modifier = modifier,
-        shape = RoundedCornerShape(18.dp),
+        shape = GroupShape,
         color = scheme.surfaceContainerHigh,
         tonalElevation = 2.dp,
         shadowElevation = 6.dp,
@@ -319,18 +318,18 @@ fun LanguagePickerPanel(
             LazyColumn(
                 modifier = Modifier.fillMaxSize(),
                 contentPadding = PaddingValues(start = 16.dp, end = 16.dp, bottom = 24.dp),
-                verticalArrangement = Arrangement.spacedBy(8.dp),
+                verticalArrangement = Arrangement.spacedBy(GROUP_GAP),
             ) {
-                items(languages, key = { it.first }) { (code, name) ->
+                itemsIndexed(languages, key = { _, language -> language.first }) { index, (code, name) ->
+                    val shape = rowShape(index == 0, index == languages.lastIndex)
                     val selected = code.equals(selectedCode, ignoreCase = true)
                     Surface(
                         modifier = Modifier
                             .fillMaxWidth()
-                            .clip(RoundedCornerShape(16.dp))
+                            .clip(shape)
                             .clickable { onSelect(code) },
-                        shape = RoundedCornerShape(16.dp),
-                        color = if (selected) scheme.surfaceContainerHigh else scheme.surfaceContainer,
-                        tonalElevation = 1.dp,
+                        shape = shape,
+                        color = if (selected) scheme.primaryContainer else scheme.surfaceContainerHigh,
                     ) {
                         Row(
                             modifier = Modifier

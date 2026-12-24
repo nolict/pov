@@ -17,7 +17,6 @@ import androidx.compose.foundation.layout.navigationBarsPadding
 import androidx.compose.foundation.layout.padding
 import androidx.compose.foundation.layout.size
 import androidx.compose.foundation.rememberScrollState
-import androidx.compose.foundation.shape.RoundedCornerShape
 import androidx.compose.foundation.verticalScroll
 import androidx.compose.material3.ExperimentalMaterial3Api
 import androidx.compose.material3.Icon
@@ -111,10 +110,10 @@ private fun LinkHeader(controller: BrowserController, url: String, text: String)
     Row(
         modifier = Modifier
             .fillMaxWidth()
-            .clip(RoundedCornerShape(12.dp))
+            .clip(SmallShape)
             .clickable(onClickLabel = stringResource(R.string.hold_show_address)) { expanded = !expanded }
             .padding(horizontal = 4.dp, vertical = 4.dp),
-        horizontalArrangement = Arrangement.spacedBy(14.dp),
+        horizontalArrangement = Arrangement.spacedBy(12.dp),
         verticalAlignment = Alignment.CenterVertically,
     ) {
         TabFavicon(controller.siteIconFor(url), isHome = false, title = SiteKey.hostFromUrl(url) ?: url, size = 32.dp)
@@ -140,13 +139,13 @@ private fun ImageHeader(hold: PageHold, url: String) {
     val preview = image?.preview
     Row(
         modifier = Modifier.fillMaxWidth().padding(horizontal = 4.dp),
-        horizontalArrangement = Arrangement.spacedBy(14.dp),
+        horizontalArrangement = Arrangement.spacedBy(12.dp),
         verticalAlignment = Alignment.CenterVertically,
     ) {
         Box(
             modifier = Modifier
                 .size(56.dp)
-                .clip(RoundedCornerShape(12.dp))
+                .clip(SmallShape)
                 .background(scheme.surfaceContainerHighest),
             contentAlignment = Alignment.Center,
         ) {
@@ -173,7 +172,7 @@ private fun ImageHeader(hold: PageHold, url: String) {
 
 @Composable
 private fun Actions(content: @Composable ColumnScope.() -> Unit) {
-    Surface(shape = RoundedCornerShape(20.dp), color = MaterialTheme.colorScheme.surfaceContainerHigh) {
+    Surface(shape = GroupShape, color = MaterialTheme.colorScheme.surfaceContainerHigh) {
         Column(content = content)
     }
 }

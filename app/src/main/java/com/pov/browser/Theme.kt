@@ -3,6 +3,7 @@ package com.pov.browser
 import android.content.Context
 import android.os.Build
 import androidx.compose.foundation.isSystemInDarkTheme
+import androidx.compose.foundation.shape.RoundedCornerShape
 import androidx.compose.material3.ColorScheme
 import androidx.compose.material3.MaterialTheme
 import androidx.compose.material3.Typography
@@ -15,7 +16,18 @@ import androidx.compose.runtime.remember
 import androidx.compose.ui.platform.LocalContext
 import androidx.compose.ui.text.TextStyle
 import androidx.compose.ui.text.font.FontWeight
+import androidx.compose.ui.unit.dp
 import androidx.compose.ui.unit.sp
+
+/** Outside corners of cards and groups. */
+val GroupShape = RoundedCornerShape(20.dp)
+
+/** Corners where the parts of a group meet, [GROUP_GAP] apart. */
+val InnerShape = RoundedCornerShape(4.dp)
+
+/** Text fields, pictures and other small things inside a card. */
+val SmallShape = RoundedCornerShape(12.dp)
+val GROUP_GAP = 2.dp
 
 private val PovTypography = Typography(
     titleLarge = TextStyle(

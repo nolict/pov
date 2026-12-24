@@ -242,7 +242,7 @@ private fun HistoryCard(entry: HistoryEntry, icon: Bitmap?, onRequestIcon: (Stri
     LaunchedEffect(entry.url) {
         if (icon == null) onRequestIcon(entry.url)
     }
-    Surface(onClick = onClick, shape = RoundedCornerShape(16.dp), color = scheme.surfaceContainerHigh) {
+    Surface(onClick = onClick, shape = GroupShape, color = scheme.surfaceContainerHigh) {
         Column(Modifier.width(150.dp).padding(12.dp)) {
             Box(Modifier.size(24.dp).clip(RoundedCornerShape(6.dp)), contentAlignment = Alignment.Center) {
                 if (icon != null && !icon.isRecycled) {
@@ -278,7 +278,7 @@ private fun IncognitoNote() {
     Column(
         modifier = Modifier.padding(horizontal = 36.dp, vertical = 24.dp),
         horizontalAlignment = Alignment.CenterHorizontally,
-        verticalArrangement = Arrangement.spacedBy(10.dp),
+        verticalArrangement = Arrangement.spacedBy(12.dp),
     ) {
         Icon(
             painterResource(R.drawable.ic_incognito),

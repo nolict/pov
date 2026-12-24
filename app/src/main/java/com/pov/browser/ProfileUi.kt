@@ -319,8 +319,8 @@ fun ProfileSheet(
                 modifier = Modifier.padding(start = 8.dp, top = 4.dp),
             )
             Column(
-                modifier = Modifier.clip(RoundedCornerShape(20.dp)),
-                verticalArrangement = Arrangement.spacedBy(2.dp),
+                modifier = Modifier.clip(GroupShape),
+                verticalArrangement = Arrangement.spacedBy(GROUP_GAP),
             ) {
                 for (profile in list.profiles) {
                     ProfileRow(
@@ -332,8 +332,8 @@ fun ProfileSheet(
                 }
             }
             Column(
-                modifier = Modifier.clip(RoundedCornerShape(20.dp)),
-                verticalArrangement = Arrangement.spacedBy(2.dp),
+                modifier = Modifier.clip(GroupShape),
+                verticalArrangement = Arrangement.spacedBy(GROUP_GAP),
             ) {
                 if (onIncognito != null) {
                     val label = stringResource(if (incognitoActive) R.string.incognito_return else R.string.incognito_enter)
@@ -389,7 +389,7 @@ fun ProfileDialog(
 
 @Composable
 private fun ProfileRow(profile: BrowserProfile, active: Boolean, managing: Boolean, onClick: () -> Unit) {
-    Surface(shape = RoundedCornerShape(4.dp), color = MaterialTheme.colorScheme.surfaceContainerHigh) {
+    Surface(shape = InnerShape, color = MaterialTheme.colorScheme.surfaceContainerHigh) {
         Row(
             modifier = Modifier
                 .fillMaxWidth()
@@ -473,7 +473,7 @@ private fun ProfileEditor(
                     } else {
                         null
                     },
-                    shape = RoundedCornerShape(14.dp),
+                    shape = SmallShape,
                 )
                 MascotPicker(color, onPick = { color = it })
                 if (profile != null && shortcuts != null) AddToHomeButton(shortcuts, profile)
@@ -546,13 +546,13 @@ private fun MascotPicker(selected: Int, onPick: (Int) -> Unit) {
 /** The first row of the menu: which profile this is, and the way to the others. */
 @Composable
 fun ProfileMenuRow(profile: BrowserProfile, onClick: () -> Unit) {
-    Surface(shape = CircleShape, color = MaterialTheme.colorScheme.surfaceContainerHigh) {
+    Surface(shape = InnerShape, color = MaterialTheme.colorScheme.surfaceContainerHigh) {
         Row(
             modifier = Modifier
                 .fillMaxWidth()
-                .height(52.dp)
+                .height(56.dp)
                 .clickable(role = Role.Button, onClickLabel = stringResource(R.string.profile_switch), onClick = onClick)
-                .padding(start = 12.dp, end = 20.dp),
+                .padding(horizontal = 16.dp),
             verticalAlignment = Alignment.CenterVertically,
         ) {
             ProfileAvatar(profile, 30.dp)

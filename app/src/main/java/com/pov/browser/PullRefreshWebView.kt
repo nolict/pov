@@ -2,14 +2,15 @@ package com.pov.browser
 
 import android.animation.ValueAnimator
 import android.content.Context
+import android.content.res.Configuration
 import android.graphics.Canvas
-import android.graphics.Color
 import android.graphics.Paint
 import android.graphics.RectF
 import android.os.SystemClock
 import android.view.MotionEvent
 import android.view.ViewConfiguration
 import android.webkit.WebView
+import androidx.compose.ui.graphics.toArgb
 import kotlin.math.abs
 
 /**
@@ -33,9 +34,8 @@ class PullRefreshWebView(context: Context, private val onRefresh: () -> Unit) : 
     private var settle: ValueAnimator? = null
     private var refreshTimeout: Runnable? = null
 
-    private val circlePaint = Paint(Paint.ANTI_ALIAS_FLAG).apply { color = 0xE6202124.toInt() }
+    private val circlePaint = Paint(Paint.ANTI_ALIAS_FLAG)
     private val arcPaint = Paint(Paint.ANTI_ALIAS_FLAG).apply {
-        color = Color.WHITE
         style = Paint.Style.STROKE
         strokeWidth = 2.5f * density
         strokeCap = Paint.Cap.ROUND
@@ -60,6 +60,7 @@ class PullRefreshWebView(context: Context, private val onRefresh: () -> Unit) : 
                 val dx = event.x - startX
                 if (!pulling && startedAtTop && unused && event.pointerCount == 1 && dy > touchSlop && dy > abs(dx) && !canScrollVertically(-1)) {
                     pulling = true
+                    useThemeColors()
                     // The page already saw the down event; cancel its own drag before taking over.
                     val cancel = MotionEvent.obtain(event)
                     cancel.action = MotionEvent.ACTION_CANCEL
@@ -88,6 +89,12 @@ class PullRefreshWebView(context: Context, private val onRefresh: () -> Unit) : 
     override fun onOverScrolled(scrollX: Int, scrollY: Int, clampedX: Boolean, clampedY: Boolean) {
         super.onOverScrolled(scrollX, scrollY, clampedX, clampedY)
         if (clampedY) unused = true
+    }
+
+    private fun useThemeColors() {
+        val scheme = systemColors(context, dark = resources.configuration.isNight())
+        circlePaint.color = scheme.surfaceContainerHighest.toArgb()
+        arcPaint.color = scheme.primary.toArgb()
     }
 
     private fun settleBack() {
@@ -149,3 +156,5 @@ class PullRefreshWebView(context: Context, private val onRefresh: () -> Unit) : 
         super.onDetachedFromWindow()
     }
 }
+
+private fun Configuration.isNight() = uiMode and Configuration.UI_MODE_NIGHT_MASK == Configuration.UI_MODE_NIGHT_YES

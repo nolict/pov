@@ -16,6 +16,7 @@ import androidx.compose.foundation.layout.size
 import androidx.compose.foundation.layout.width
 import androidx.compose.foundation.lazy.LazyColumn
 import androidx.compose.foundation.lazy.items
+import androidx.compose.foundation.lazy.itemsIndexed
 import androidx.compose.foundation.rememberScrollState
 import androidx.compose.foundation.shape.RoundedCornerShape
 import androidx.compose.foundation.text.KeyboardOptions
@@ -30,7 +31,6 @@ import androidx.compose.material3.LinearProgressIndicator
 import androidx.compose.material3.MaterialTheme
 import androidx.compose.material3.OutlinedTextField
 import androidx.compose.material3.Surface
-import androidx.compose.material3.Switch
 import androidx.compose.material3.Text
 import androidx.compose.material3.TextButton
 import androidx.compose.runtime.Composable
@@ -42,6 +42,7 @@ import androidx.compose.runtime.setValue
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.draw.clip
+import androidx.compose.ui.graphics.Shape
 import androidx.compose.ui.res.stringResource
 import androidx.compose.ui.text.input.KeyboardType
 import androidx.compose.ui.text.style.TextOverflow
@@ -90,9 +91,8 @@ fun SiteSettingsPanel(controller: BrowserController, onClearData: (String) -> Un
             ) {
                 Surface(
                     modifier = Modifier.fillMaxWidth(),
-                    shape = RoundedCornerShape(20.dp),
-                    color = MaterialTheme.colorScheme.surfaceContainer,
-                    tonalElevation = 1.dp,
+                    shape = GroupShape,
+                    color = MaterialTheme.colorScheme.surfaceContainerHigh,
                 ) {
                     Column(Modifier.padding(16.dp)) {
                         Text(
@@ -113,9 +113,8 @@ fun SiteSettingsPanel(controller: BrowserController, onClearData: (String) -> Un
                 }
                 Surface(
                     modifier = Modifier.fillMaxWidth(),
-                    shape = RoundedCornerShape(20.dp),
-                    color = MaterialTheme.colorScheme.surfaceContainer,
-                    tonalElevation = 1.dp,
+                    shape = GroupShape,
+                    color = MaterialTheme.colorScheme.surfaceContainerHigh,
                 ) {
                     Column(Modifier.padding(16.dp)) {
                         Row(
@@ -139,7 +138,7 @@ fun SiteSettingsPanel(controller: BrowserController, onClearData: (String) -> Un
                                     color = MaterialTheme.colorScheme.onSurfaceVariant,
                                 )
                             }
-                            Switch(
+                            PovSwitch(
                                 checked = !policy.isSiteExcepted(site),
                                 onCheckedChange = { enabled ->
                                     controller.setSiteAdblockEnabled(site, enabled)
@@ -165,7 +164,7 @@ fun SiteSettingsPanel(controller: BrowserController, onClearData: (String) -> Un
                 }
                 SiteKey.originRule(currentUrl)?.let { SitePermissionRows(controller, it) }
                 controller.clearableSite()?.let { clearable ->
-                    Box(Modifier.clip(RoundedCornerShape(20.dp))) {
+                    Box(Modifier.clip(GroupShape)) {
                         MenuRow(R.drawable.ic_delete, stringResource(R.string.clear_site_data), { onClearData(clearable) })
                     }
                 }
@@ -207,7 +206,7 @@ fun AdblockPanel(controller: BrowserController, onClose: () -> Unit) {
         LazyColumn(
             modifier = Modifier.fillMaxSize(),
             contentPadding = PaddingValues(start = 16.dp, end = 16.dp, top = 4.dp, bottom = 24.dp),
-            verticalArrangement = Arrangement.spacedBy(10.dp),
+            verticalArrangement = Arrangement.spacedBy(GROUP_GAP),
         ) {
             item(key = "global") {
                 SwitchCard(
@@ -215,6 +214,7 @@ fun AdblockPanel(controller: BrowserController, onClose: () -> Unit) {
                     description = stringResource(R.string.adblock_global_desc),
                     checked = policy.globalEnabled,
                     onCheckedChange = { controller.setGlobalAdblockEnabled(it) },
+                    shape = rowShape(first = true, last = false),
                 )
             }
             item(key = "countdown") {
@@ -224,14 +224,14 @@ fun AdblockPanel(controller: BrowserController, onClose: () -> Unit) {
                     checked = manager.skipCountdown,
                     enabled = policy.globalEnabled,
                     onCheckedChange = { controller.setSkipCountdownEnabled(it) },
+                    shape = InnerShape,
                 )
             }
             item(key = "update") {
                 Surface(
                     modifier = Modifier.fillMaxWidth(),
-                    shape = RoundedCornerShape(20.dp),
-                    color = MaterialTheme.colorScheme.surfaceContainer,
-                    tonalElevation = 1.dp,
+                    shape = rowShape(first = false, last = true),
+                    color = MaterialTheme.colorScheme.surfaceContainerHigh,
                 ) {
                     Column(Modifier.padding(16.dp)) {
                         Row(
@@ -296,14 +296,13 @@ fun AdblockPanel(controller: BrowserController, onClose: () -> Unit) {
                 }
             }
             item(key = "custom_header") {
-                SectionTitle(stringResource(R.string.adblock_custom_lists))
+                SectionTitle(stringResource(R.string.adblock_custom_lists), Modifier.padding(vertical = 8.dp))
             }
             item(key = "custom_add") {
                 Surface(
                     modifier = Modifier.fillMaxWidth(),
-                    shape = RoundedCornerShape(20.dp),
-                    color = MaterialTheme.colorScheme.surfaceContainer,
-                    tonalElevation = 1.dp,
+                    shape = rowShape(first = true, last = config.customLists.isEmpty()),
+                    color = MaterialTheme.colorScheme.surfaceContainerHigh,
                 ) {
                     Column(Modifier.padding(16.dp)) {
                         OutlinedTextField(
@@ -317,7 +316,7 @@ fun AdblockPanel(controller: BrowserController, onClose: () -> Unit) {
                             enabled = !mutating,
                             placeholder = { Text(stringResource(R.string.adblock_custom_hint)) },
                             keyboardOptions = KeyboardOptions(keyboardType = KeyboardType.Uri),
-                            shape = RoundedCornerShape(14.dp),
+                            shape = SmallShape,
                         )
                         Spacer(Modifier.height(8.dp))
                         Row(
@@ -364,7 +363,7 @@ fun AdblockPanel(controller: BrowserController, onClose: () -> Unit) {
                     HintRow(stringResource(R.string.adblock_custom_empty))
                 }
             } else {
-                items(config.customLists, key = { it.id }) { list ->
+                itemsIndexed(config.customLists, key = { _, list -> list.id }) { index, list ->
                     FilterListRow(
                         title = list.title,
                         subtitle = list.url,
@@ -372,21 +371,21 @@ fun AdblockPanel(controller: BrowserController, onClose: () -> Unit) {
                         enabled = !mutating,
                         onCheckedChange = { enabled -> manager.setCustomEnabled(list.id, enabled) },
                         onDelete = { manager.removeCustomList(list.id) },
+                        shape = rowShape(first = false, last = index == config.customLists.lastIndex),
                     )
                 }
             }
             item(key = "apps_header") {
-                SectionTitle(stringResource(R.string.external_apps))
+                SectionTitle(stringResource(R.string.external_apps), Modifier.padding(vertical = 8.dp))
             }
             item(key = "apps_hint") {
                 HintRow(stringResource(R.string.external_apps_desc))
             }
-            items(allowedApps, key = { "app_${it.packageName}" }) { app ->
+            itemsIndexed(allowedApps, key = { _, app -> "app_${app.packageName}" }) { index, app ->
                 Surface(
                     modifier = Modifier.fillMaxWidth(),
-                    shape = RoundedCornerShape(20.dp),
-                    color = MaterialTheme.colorScheme.surfaceContainer,
-                    tonalElevation = 1.dp,
+                    shape = rowShape(index == 0, index == allowedApps.lastIndex),
+                    color = MaterialTheme.colorScheme.surfaceContainerHigh,
                 ) {
                     Row(
                         modifier = Modifier
@@ -406,22 +405,21 @@ fun AdblockPanel(controller: BrowserController, onClose: () -> Unit) {
                 }
             }
             item(key = "apps_add") {
-                Button(onClick = { pickingApp = true }) { Text(stringResource(R.string.external_apps_add)) }
+                Button(onClick = { pickingApp = true }, modifier = Modifier.padding(top = 8.dp)) { Text(stringResource(R.string.external_apps_add)) }
             }
             item(key = "exceptions_header") {
-                SectionTitle(stringResource(R.string.adblock_exceptions))
+                SectionTitle(stringResource(R.string.adblock_exceptions), Modifier.padding(vertical = 8.dp))
             }
             if (exceptions.isEmpty()) {
                 item(key = "exceptions_empty") {
                     HintRow(stringResource(R.string.adblock_exceptions_empty))
                 }
             } else {
-                items(exceptions, key = { "exception_$it" }) { site ->
+                itemsIndexed(exceptions, key = { _, site -> "exception_$site" }) { index, site ->
                     Surface(
                         modifier = Modifier.fillMaxWidth(),
-                        shape = RoundedCornerShape(20.dp),
-                        color = MaterialTheme.colorScheme.surfaceContainer,
-                        tonalElevation = 1.dp,
+                        shape = rowShape(index == 0, index == exceptions.lastIndex),
+                        color = MaterialTheme.colorScheme.surfaceContainerHigh,
                     ) {
                         Row(
                             modifier = Modifier
@@ -490,7 +488,7 @@ private fun AppPicker(apps: ExternalApps, onDismiss: () -> Unit) {
                     modifier = Modifier.fillMaxWidth(),
                     singleLine = true,
                     placeholder = { Text(stringResource(R.string.external_apps_search)) },
-                    shape = RoundedCornerShape(14.dp),
+                    shape = SmallShape,
                 )
                 Spacer(Modifier.height(8.dp))
                 val list = installed
@@ -528,13 +526,13 @@ fun SwitchCard(
     description: String,
     checked: Boolean,
     onCheckedChange: (Boolean) -> Unit,
+    shape: Shape,
     enabled: Boolean = true,
 ) {
     Surface(
         modifier = Modifier.fillMaxWidth(),
-        shape = RoundedCornerShape(20.dp),
-        color = MaterialTheme.colorScheme.surfaceContainer,
-        tonalElevation = 1.dp,
+        shape = shape,
+        color = MaterialTheme.colorScheme.surfaceContainerHigh,
     ) {
         Row(
             modifier = Modifier
@@ -551,18 +549,18 @@ fun SwitchCard(
                 )
             }
             Spacer(Modifier.width(8.dp))
-            Switch(checked = checked, onCheckedChange = onCheckedChange, enabled = enabled)
+            PovSwitch(checked = checked, onCheckedChange = onCheckedChange, enabled = enabled)
         }
     }
 }
 
 @Composable
-internal fun SectionTitle(text: String) {
+internal fun SectionTitle(text: String, modifier: Modifier = Modifier) {
     Text(
         text = text,
         style = MaterialTheme.typography.labelLarge,
         color = MaterialTheme.colorScheme.primary,
-        modifier = Modifier.padding(top = 8.dp, start = 4.dp),
+        modifier = modifier.padding(top = 8.dp, start = 4.dp),
     )
 }
 
@@ -583,13 +581,13 @@ private fun FilterListRow(
     checked: Boolean,
     enabled: Boolean,
     onCheckedChange: (Boolean) -> Unit,
+    shape: Shape,
     onDelete: (() -> Unit)? = null,
 ) {
     Surface(
         modifier = Modifier.fillMaxWidth(),
-        shape = RoundedCornerShape(20.dp),
-        color = MaterialTheme.colorScheme.surfaceContainer,
-        tonalElevation = 1.dp,
+        shape = shape,
+        color = MaterialTheme.colorScheme.surfaceContainerHigh,
     ) {
         Row(
             modifier = Modifier
@@ -612,7 +610,7 @@ private fun FilterListRow(
                     overflow = TextOverflow.Ellipsis,
                 )
             }
-            Switch(
+            PovSwitch(
                 checked = checked,
                 onCheckedChange = onCheckedChange,
                 enabled = enabled,

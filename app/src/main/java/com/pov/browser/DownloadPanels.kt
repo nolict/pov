@@ -28,7 +28,6 @@ import androidx.compose.foundation.layout.navigationBarsPadding
 import androidx.compose.foundation.layout.padding
 import androidx.compose.foundation.layout.size
 import androidx.compose.foundation.lazy.itemsIndexed
-import androidx.compose.foundation.shape.RoundedCornerShape
 import androidx.compose.foundation.text.KeyboardOptions
 import androidx.compose.foundation.text.input.TextFieldState
 import androidx.compose.material.icons.Icons
@@ -305,7 +304,7 @@ private fun FileRow(
     details: @Composable () -> Unit = {},
 ) {
     val scheme = MaterialTheme.colorScheme
-    Surface(modifier = modifier.fillMaxWidth(), shape = rowShape(first, last), color = scheme.surfaceContainer) {
+    Surface(modifier = modifier.fillMaxWidth(), shape = rowShape(first, last), color = scheme.surfaceContainerHigh) {
         Row(
             modifier = Modifier
                 .then(if (onOpen == null) Modifier else Modifier.clickable(role = Role.Button, onClick = onOpen))
@@ -372,7 +371,7 @@ private fun FilePreview(previews: DownloadPreviews, name: String, mimeType: Stri
     Box(
         modifier = Modifier
             .size(size)
-            .clip(RoundedCornerShape(12.dp))
+            .clip(SmallShape)
             .background(MaterialTheme.colorScheme.surfaceContainerHighest),
         contentAlignment = Alignment.Center,
     ) {
