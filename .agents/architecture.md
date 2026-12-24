@@ -18,7 +18,7 @@ flowchart LR
 ## Modul
 | Path | Tanggung jawab |
 |---|---|
-| `app/src/main/java/com/pov/browser/MainActivity.kt` | Activity, edge-to-edge, pasang Compose |
+| `app/src/main/java/com/pov/browser/MainActivity.kt` | Activity, edge-to-edge, status bar hitam dengan ikon terang, pasang Compose |
 | `app/src/main/java/com/pov/browser/Theme.kt` | Tema Material 3: palet Oceanic (dark) + Lighter (light) dari material-theme.com, typography kustom |
 | `app/src/main/java/com/pov/browser/BrowserScreen.kt` | Chrome UI: bottom bar overlay gaya Ardia (address pill mentok kiri + load wash, tombol tab baru, tab counter di kanan, digeser via `graphicsLayer` mengikuti IME tanpa me-resize WebView), tombol tiga titik membuka menu overlay in-window ikon+label+divider (Tab baru/Unduhan/Riwayat/Bookmark/Terjemahkan/Mode desktop) plus baris shortcut ikon tanpa teks di bawah menu (tab sebelumnya, tab berikutnya, refresh/stop, bookmark), auto-select semua teks saat address field fokus, host WebView, overlay beranda, banner prompt terjemahan di atas bottom bar, bar notifikasi terjemahan di atas halaman (Lihat asli + gear), panel overlay, pemilih bahasa, back handler. |
 | `app/src/main/java/com/pov/browser/HomePage.kt` | Beranda internal (`pov://home`): kolom pencarian/URL + grid "Sering dikunjungi" dari riwayat (urut jumlah kunjungan) |
