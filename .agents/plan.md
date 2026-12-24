@@ -14,7 +14,7 @@ Browser Android milik sendiri: UI Jetpack Compose (Kotlin), engine Chromium dari
 - State navigasi sinkron: URL, bisa back/forward, loading.
 - Tombol back Android -> riwayat WebView, lalu keluar aplikasi.
 - Halaman error sederhana untuk kegagalan muat main frame.
-- Default aman: JS + DOM storage aktif; akses file/content mati; mixed content diblokir; Safe Browsing aktif; izin hanya `INTERNET`.
+- Default aman: JS + DOM storage aktif; akses file/content mati; mixed content diblokir; Safe Browsing aktif; kamera, mikrofon, dan lokasi hanya setelah diizinkan per situs.
 
 ## Lingkup M2 (fitur browser penuh)
 - Multi-tab: buat, tutup, pilih tab; satu WebView per tab dipertahankan; judul tab, progress, dan back Android mengikuti tab aktif.
@@ -37,7 +37,7 @@ Browser Android milik sendiri: UI Jetpack Compose (Kotlin), engine Chromium dari
 ## Non-goals M2
 - Mode privat, pengaturan, sync, ekstensi, tab restore WebView state penuh (hanya URL/judul).
 - Fork/build Chromium sendiri, CEF, desktop/iOS.
-- Izin runtime (kamera, mikrofon, lokasi), file chooser, upload, autofill.
+- Notifikasi situs, panggilan di background, file chooser, upload, autofill.
 - Publikasi rilis GitHub dari mesin lokal (dilakukan via GitHub Actions; build lokal sandbox memakai keystore sementara).
 - Terjemahan konten dinamis/SPA berkelanjutan, aturan "selalu/jangan terjemahkan" per situs atau bahasa, spoof client hints/header untuk mode desktop.
 

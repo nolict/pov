@@ -61,6 +61,7 @@ import androidx.lifecycle.compose.LifecycleResumeEffect
 fun SettingsPanel(
     controller: BrowserController,
     onAdblock: () -> Unit,
+    onSitePermissions: () -> Unit,
     onClearData: () -> Unit,
     onLicenses: () -> Unit,
     onClose: () -> Unit,
@@ -98,6 +99,7 @@ fun SettingsPanel(
                     stringResource(if (controller.adblock.policy.globalEnabled) R.string.active else R.string.inactive),
                     onAdblock,
                 )
+                SettingRow(stringResource(R.string.site_permissions), stringResource(R.string.site_permissions_desc), onSitePermissions)
                 SettingRow(
                     title = stringResource(R.string.search_suggestions),
                     value = if (search.available) {
@@ -193,7 +195,7 @@ private fun appVersion(context: Context): String =
     context.packageManager.getPackageInfo(context.packageName, 0).versionName.orEmpty()
 
 @Composable
-private fun SettingGroup(content: @Composable () -> Unit) {
+internal fun SettingGroup(content: @Composable () -> Unit) {
     Column(
         modifier = Modifier.clip(RoundedCornerShape(20.dp)),
         verticalArrangement = Arrangement.spacedBy(2.dp),
@@ -201,7 +203,7 @@ private fun SettingGroup(content: @Composable () -> Unit) {
 }
 
 @Composable
-private fun SettingRow(title: String, value: String, onClick: (() -> Unit)?) {
+internal fun SettingRow(title: String, value: String, onClick: (() -> Unit)?) {
     SettingRowFrame(if (onClick == null) Modifier else Modifier.clickable(role = Role.Button, onClick = onClick)) {
         SettingText(title, value, Modifier.weight(1f))
     }

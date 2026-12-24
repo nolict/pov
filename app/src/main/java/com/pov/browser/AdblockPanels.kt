@@ -16,8 +16,10 @@ import androidx.compose.foundation.layout.size
 import androidx.compose.foundation.layout.width
 import androidx.compose.foundation.lazy.LazyColumn
 import androidx.compose.foundation.lazy.items
+import androidx.compose.foundation.rememberScrollState
 import androidx.compose.foundation.shape.RoundedCornerShape
 import androidx.compose.foundation.text.KeyboardOptions
+import androidx.compose.foundation.verticalScroll
 import androidx.compose.material.icons.Icons
 import androidx.compose.material.icons.filled.Delete
 import androidx.compose.material3.AlertDialog
@@ -53,7 +55,7 @@ import kotlinx.coroutines.Dispatchers
 import kotlinx.coroutines.withContext
 
 @Composable
-fun SiteProtectionPanel(controller: BrowserController, onClearData: (String) -> Unit, onClose: () -> Unit) {
+fun SiteSettingsPanel(controller: BrowserController, onClearData: (String) -> Unit, onClose: () -> Unit) {
     val manager = controller.adblock
     val policy = manager.policy
     val currentUrl = controller.activeTab?.url
@@ -61,7 +63,7 @@ fun SiteProtectionPanel(controller: BrowserController, onClearData: (String) -> 
 
     Column(Modifier.fillMaxSize()) {
         PanelHeader(
-            title = stringResource(R.string.site_protection),
+            title = stringResource(R.string.site_settings),
             onClose = onClose,
         )
         if (site == null) {
@@ -82,6 +84,7 @@ fun SiteProtectionPanel(controller: BrowserController, onClearData: (String) -> 
             Column(
                 modifier = Modifier
                     .fillMaxSize()
+                    .verticalScroll(rememberScrollState())
                     .padding(horizontal = 16.dp, vertical = 8.dp),
                 verticalArrangement = Arrangement.spacedBy(12.dp),
             ) {
@@ -160,6 +163,7 @@ fun SiteProtectionPanel(controller: BrowserController, onClearData: (String) -> 
                         )
                     }
                 }
+                SiteKey.originRule(currentUrl)?.let { SitePermissionRows(controller, it) }
                 controller.clearableSite()?.let { clearable ->
                     Box(Modifier.clip(RoundedCornerShape(20.dp))) {
                         MenuRow(R.drawable.ic_delete, stringResource(R.string.clear_site_data), { onClearData(clearable) })

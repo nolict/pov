@@ -142,6 +142,7 @@ class BrowserStore(context: Context, profileId: String) {
                 if (choice.history) remove(KEY_HISTORY)
                 if (choice.tabs) remove(KEY_TABS).remove(KEY_ACTIVE_TAB)
                 if (choice.bookmarks) remove(KEY_BOOKMARKS)
+                if (choice.webData) remove(KEY_SITE_PERMISSIONS)
             }.apply()
         }
     }
@@ -157,6 +158,21 @@ class BrowserStore(context: Context, profileId: String) {
             array.put(JSONObject().put("url", entry.url).put("title", entry.title).put("added", entry.added))
         }
         prefs.edit().putString(KEY_BOOKMARKS, array.toString()).apply()
+    }
+
+    fun loadSitePermissions(): SiteChoices = parseArray(KEY_SITE_PERMISSIONS) { obj ->
+        val choices = SitePermission.entries.filter { obj.has(it.key) }.associateWith { obj.getBoolean(it.key) }
+        obj.getString("origin") to choices
+    }.toMap()
+
+    fun saveSitePermissions(sites: SiteChoices) {
+        val array = JSONArray()
+        for ((origin, choices) in sites) {
+            val obj = JSONObject().put("origin", origin)
+            for ((permission, allow) in choices) obj.put(permission.key, allow)
+            array.put(obj)
+        }
+        prefs.edit().putString(KEY_SITE_PERMISSIONS, array.toString()).apply()
     }
 
     fun loadTranslateTarget(): String? = prefs.getString(KEY_TRANSLATE_TARGET, null)
@@ -184,6 +200,7 @@ class BrowserStore(context: Context, profileId: String) {
         const val KEY_ACTIVE_TAB = "active_tab"
         const val KEY_HISTORY = "history"
         const val KEY_BOOKMARKS = "bookmarks"
+        const val KEY_SITE_PERMISSIONS = "site_permissions"
         const val KEY_LEGACY_HOME_MIGRATED = "legacy_home_migrated"
         const val KEY_TRANSLATE_TARGET = "translate_target"
     }

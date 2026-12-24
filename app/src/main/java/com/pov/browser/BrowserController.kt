@@ -25,7 +25,9 @@ import android.view.PixelCopy
 import android.view.View
 import android.view.ViewGroup
 import android.webkit.CookieManager
+import android.webkit.GeolocationPermissions
 import android.webkit.JavascriptInterface
+import android.webkit.PermissionRequest
 import android.webkit.RenderProcessGoneDetail
 import android.webkit.ServiceWorkerClient
 import android.webkit.ServiceWorkerController
@@ -200,6 +202,7 @@ class BrowserController(private val activity: Activity, private val profile: Bro
         override fun onLowMemory() = Unit
     }
     private var nextId = 1L
+    private var nextPromptId = 1L
     val adblock: AdblockManager = AdblockManager.getInstance(activity)
 
     var translateTarget by mutableStateOf(
@@ -248,6 +251,20 @@ class BrowserController(private val activity: Activity, private val profile: Bro
     private var fullscreen by mutableStateOf<Fullscreen?>(null)
     val isFullscreen: Boolean get() = fullscreen != null
     var blockedPopup by mutableStateOf<BlockedPopup?>(null)
+        private set
+
+    val sitePermissions = if (incognito) {
+        SitePermissions(emptyMap()) {}
+    } else {
+        SitePermissions(store.loadSitePermissions(), store::saveSitePermissions)
+    }
+    private val permissionPrompts = mutableStateListOf<PermissionPrompt>()
+
+    /** Pages in other tabs wait until the user looks at them. */
+    val permissionPrompt: PermissionPrompt? get() = permissionPrompts.firstOrNull { it.tabId == activeTabId }
+
+    /** What Android no longer lets Pov ask for. */
+    var refusedPermission by mutableStateOf<SitePermission?>(null)
         private set
 
     /** Leaves an incognito session when its last tab is gone instead of opening another home tab. */
@@ -648,9 +665,98 @@ class BrowserController(private val activity: Activity, private val profile: Bro
     fun clearSiteData(site: String, onDone: () -> Unit) {
         WebStorageCompat.deleteBrowsingDataForSite(webProfile?.webStorage ?: WebStorage.getInstance(), site) {
             if (disposed) return@deleteBrowsingDataForSite
+            sitePermissions.forget { SiteKey.fromUrl(it) == site }
             if (SiteKey.fromUrl(activeTab?.url) == site) reload()
+            reloadRevoked()
             onDone()
         }
+    }
+
+    private fun requestPermission(
+        tabId: Long,
+        view: WebView,
+        requester: String,
+        wanted: Set<SitePermission>,
+        source: Any,
+        answer: (Boolean) -> Unit,
+    ) {
+        val origin = SiteKey.originRule(requester)
+        // Only the page itself may ask: the user cannot see which frame is asking.
+        if (wanted.isEmpty() || origin == null || origin != SiteKey.originRule(view.url)) return answer(false)
+        submitPermission(PermissionPrompt(nextPromptId++, tabId, origin, wanted, source, answer))
+    }
+
+    private fun submitPermission(prompt: PermissionPrompt) {
+        val decisions = prompt.wanted.associateWith { sitePermissions.decision(prompt.tabId, prompt.origin, it) }
+        prompt.undecided = decisions.filterValues { it == null }.keys
+        when {
+            false in decisions.values -> prompt.answer(false)
+            prompt.undecided.isEmpty() && prompt.wanted.all { hasAndroidPermission(activity, it) } -> grantPermission(prompt)
+            else -> permissionPrompts += prompt
+        }
+    }
+
+    private fun grantPermission(prompt: PermissionPrompt) {
+        sitePermissions.markUsed(prompt.tabId, prompt.origin, prompt.wanted)
+        webViews[prompt.tabId]?.let { applyAutoplay(prompt.tabId, it, prompt.origin) }
+        prompt.answer(true)
+    }
+
+    /** In a call the pictures and voices of others must start by themselves. */
+    private fun applyAutoplay(tabId: Long, webView: WebView, origin: String?) {
+        val inCall = origin != null && listOf(SitePermission.CAMERA, SitePermission.MICROPHONE)
+            .any { sitePermissions.decision(tabId, origin, it) == true }
+        webView.settings.mediaPlaybackRequiresUserGesture = !inCall
+    }
+
+    /** Returns true when Android has to be asked next, before [finishPermission]. */
+    fun answerPermission(prompt: PermissionPrompt, answer: PermissionAnswer): Boolean {
+        if (prompt !in permissionPrompts) return false
+        sitePermissions.answer(prompt.tabId, prompt.origin, prompt.undecided, answer)
+        if (answer == PermissionAnswer.ALLOW || answer == PermissionAnswer.ONCE) return true
+        permissionPrompts -= prompt
+        prompt.answer(false)
+        resubmitPermissions(prompt.tabId)
+        return false
+    }
+
+    fun finishPermission(prompt: PermissionPrompt) {
+        if (!permissionPrompts.remove(prompt)) return
+        val missing = prompt.wanted.filterNot { hasAndroidPermission(activity, it) }
+        if (missing.isEmpty()) {
+            grantPermission(prompt)
+        } else {
+            prompt.answer(false)
+            // Android asks at most twice; after that only its settings can change the answer.
+            refusedPermission = missing.firstOrNull { it.android.none(activity::shouldShowRequestPermissionRationale) }
+        }
+        resubmitPermissions(prompt.tabId)
+    }
+
+    /** The answer just given may also settle what the same page asked next. */
+    private fun resubmitPermissions(tabId: Long) {
+        val waiting = permissionPrompts.filter { it.tabId == tabId }
+        permissionPrompts.removeAll(waiting)
+        waiting.forEach(::submitPermission)
+    }
+
+    fun dismissRefusedPermission() {
+        refusedPermission = null
+    }
+
+    fun setSitePermission(origin: String, permission: SitePermission, allow: Boolean?) {
+        sitePermissions.set(origin, permission, allow)
+        reloadRevoked()
+    }
+
+    fun forgetSitePermissions(origin: String) {
+        sitePermissions.forget { it == origin }
+        reloadRevoked()
+    }
+
+    /** A page keeps a camera it was given until it is loaded again. */
+    private fun reloadRevoked() {
+        for (id in sitePermissions.takeRevoked()) webViews[id]?.reload()
     }
 
     fun openReader() {
@@ -878,6 +984,7 @@ class BrowserController(private val activity: Activity, private val profile: Bro
             bookmarks.clear()
             store.saveBookmarks(bookmarks)
         }
+        if (choice.webData) sitePermissions.forget { true }
         if (choice.downloads) {
             val ended = setOf(DownloadState.COMPLETED, DownloadState.FAILED)
             for (item in downloads.items.filter { it.state in ended }) downloads.remove(item.id, deleteFile = false)
@@ -898,6 +1005,7 @@ class BrowserController(private val activity: Activity, private val profile: Bro
                 if (--left > 0 || disposed) return@clearWebData
                 // Pages that stay open must not go on with the deleted login.
                 reload()
+                reloadRevoked()
                 onDone()
             }
         }
@@ -1211,7 +1319,7 @@ class BrowserController(private val activity: Activity, private val profile: Bro
             javaScriptCanOpenWindowsAutomatically = false
             // Windows are handled in onCreateWindow; otherwise popups replace the page.
             setSupportMultipleWindows(true)
-            setGeolocationEnabled(false)
+            setGeolocationEnabled(true)
             setSupportZoom(true)
             builtInZoomControls = true
             displayZoomControls = false
@@ -1365,6 +1473,9 @@ class BrowserController(private val activity: Activity, private val profile: Bro
                 val previousUrl = tabs.firstOrNull { it.id == tabId }?.url
                 val isLoading = tabs.firstOrNull { it.id == tabId }?.loading == true
                 if (isWebUrl(url)) tabPageUrls[tabId] = url
+                val origin = SiteKey.originRule(url)
+                sitePermissions.onVisit(tabId, origin)
+                applyAutoplay(tabId, view, origin)
                 updateTab(tabId) {
                     it.copy(
                         url = url,
@@ -1438,6 +1549,34 @@ class BrowserController(private val activity: Activity, private val profile: Bro
             override fun onCloseWindow(window: WebView) {
                 if (webViews[tabId] !== window) return
                 window.post { if (tabId in pendingPopups) discardPopup(tabId) else closeTab(tabId) }
+            }
+
+            override fun onPermissionRequest(request: PermissionRequest) {
+                val wanted = request.resources.map {
+                    when (it) {
+                        PermissionRequest.RESOURCE_VIDEO_CAPTURE -> SitePermission.CAMERA
+                        PermissionRequest.RESOURCE_AUDIO_CAPTURE -> SitePermission.MICROPHONE
+                        // Protected media and MIDI stay off.
+                        else -> return request.deny()
+                    }
+                }.toSet()
+                requestPermission(tabId, webView, request.origin.toString(), wanted, request) { allowed ->
+                    if (allowed) request.grant(request.resources) else request.deny()
+                }
+            }
+
+            override fun onPermissionRequestCanceled(request: PermissionRequest) {
+                permissionPrompts.removeAll { it.source === request }
+            }
+
+            override fun onGeolocationPermissionsShowPrompt(origin: String, callback: GeolocationPermissions.Callback) =
+                requestPermission(tabId, webView, origin, setOf(SitePermission.LOCATION), webView) { allowed ->
+                    // Pov remembers the choice itself, so the WebView must not.
+                    callback.invoke(origin, allowed, false)
+                }
+
+            override fun onGeolocationPermissionsHidePrompt() {
+                permissionPrompts.removeAll { it.source === webView }
             }
 
             override fun onProgressChanged(view: WebView, newProgress: Int) {
@@ -2124,6 +2263,7 @@ class BrowserController(private val activity: Activity, private val profile: Bro
         linkOpeners.remove(id)
         savedPages.remove(id)
         lastCrash.remove(id)
+        sitePermissions.onVisit(id, null)
         releaseWebView(id, delayMs)
     }
 
@@ -2136,6 +2276,7 @@ class BrowserController(private val activity: Activity, private val profile: Bro
         tabLoadGenerations[id] = loadCounter.incrementAndGet()
         tabScriptlets.remove(id)
         tabPageUrls.remove(id)
+        permissionPrompts.removeAll { it.tabId == id }
         val webView = webViews.remove(id) ?: return
         webView.removeJavascriptInterface(BRIDGE_NAME)
         (webView.parent as? ViewGroup)?.removeView(webView)

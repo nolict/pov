@@ -28,7 +28,7 @@
     <string name="back_to_page">Kembali ke halaman</string>
     <string name="clear_site_data">Hapus cache &amp; data situs</string>
     <string name="clear_site_data_title">Hapus data %1$s?</string>
-    <string name="clear_site_data_text">Cookie, cache, dan penyimpanan situs ini beserta subdomainnya akan dihapus. Kamu akan keluar dari akun di situs ini. Riwayat, bookmark, dan unduhan tidak ikut terhapus.</string>
+    <string name="clear_site_data_text">Cookie, cache, penyimpanan, dan izin situs ini beserta subdomainnya akan dihapus. Kamu akan keluar dari akun di situs ini. Riwayat, bookmark, dan unduhan tidak ikut terhapus.</string>
     <string name="site_data_cleared">Data %1$s dihapus</string>
     <string name="profiles">Profil</string>
     <string name="profile_first_name">Utama</string>
@@ -121,7 +121,7 @@
     <string name="clear_data_final">Data yang dihapus tidak bisa dikembalikan.</string>
     <string name="clear_data_done">Data dihapus</string>
     <string name="clear_history">Riwayat dan pencarian</string>
-    <string name="clear_web_data">Cookie, login, cache, dan data situs</string>
+    <string name="clear_web_data">Cookie, login, cache, data, dan izin situs</string>
     <string name="clear_web_data_desc">Kamu akan keluar dari semua akun</string>
     <string name="clear_tabs">Tab yang terbuka</string>
     <string name="clear_bookmarks">Bookmark</string>
@@ -226,7 +226,22 @@
         <item quantity="other">%1$d unduhan</item>
     </plurals>
     <string name="adblock_title">Adblock &amp; filter</string>
-    <string name="site_protection">Perlindungan situs</string>
+    <string name="site_settings">Pengaturan situs</string>
+    <string name="site_permissions">Izin situs</string>
+    <string name="site_permissions_desc">Kamera, mikrofon, dan lokasi untuk tiap situs</string>
+    <string name="site_permissions_empty">Belum ada situs yang kamu izinkan atau blokir.</string>
+    <string name="site_permissions_delete">Hapus izin %1$s</string>
+    <string name="permission_camera">Kamera</string>
+    <string name="permission_microphone">Mikrofon</string>
+    <string name="permission_location">Lokasi</string>
+    <string name="permission_ask">Izinkan %1$s memakai %2$s?</string>
+    <string name="permission_allow">Izinkan</string>
+    <string name="permission_once">Hanya kali ini</string>
+    <string name="permission_block">Blokir</string>
+    <string name="permission_ask_first">Tanya dulu</string>
+    <string name="permission_allowed">Diizinkan</string>
+    <string name="permission_blocked">Diblokir</string>
+    <string name="permission_refused">%1$s dimatikan di Android</string>
     <string name="site_protection_off">Filter nonaktif untuk situs ini</string>
     <string name="site_protection_on">Filter aktif untuk situs ini</string>
     <string name="site_filter_switch">Filter untuk situs ini</string>

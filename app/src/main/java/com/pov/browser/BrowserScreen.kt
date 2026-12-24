@@ -124,6 +124,7 @@ private enum class Panel(val parent: Panel? = null) {
     Site,
     Settings,
     Adblock(Settings),
+    SitePermissions(Settings),
     ClearData(Settings),
     Licenses(Settings),
 }
@@ -415,7 +416,20 @@ fun BrowserScreen(
         val appLink = controller.blockedAppLink
         val popup = controller.blockedPopup
         val openedTab = controller.openedTab
-        if (appLink != null) {
+        val refused = controller.refusedPermission
+        if (refused != null) {
+            ActionBar(
+                id = refused.ordinal.toLong(),
+                text = stringResource(R.string.permission_refused, stringResource(refused.label)),
+                action = stringResource(R.string.settings),
+                onAction = {
+                    controller.dismissRefusedPermission()
+                    context.startActivity(appPermissionSettings(context))
+                },
+                onTimeout = controller::dismissRefusedPermission,
+                modifier = blockedBar,
+            )
+        } else if (appLink != null) {
             ActionBar(
                 id = appLink.id,
                 text = appLink.label?.let { stringResource(R.string.app_link_blocked, it) }
@@ -466,7 +480,7 @@ fun BrowserScreen(
                             onClose = { panel = null },
                             onOpen = { url -> openUrl(url) },
                         )
-                        Panel.Site -> SiteProtectionPanel(
+                        Panel.Site -> SiteSettingsPanel(
                             controller = controller,
                             onClearData = { siteToClear = it },
                             onClose = { panel = null },
@@ -474,6 +488,7 @@ fun BrowserScreen(
                         Panel.Settings -> SettingsPanel(
                             controller = controller,
                             onAdblock = { panel = Panel.Adblock },
+                            onSitePermissions = { panel = Panel.SitePermissions },
                             onClearData = { panel = Panel.ClearData },
                             onLicenses = { panel = Panel.Licenses },
                             onClose = { panel = null },
@@ -482,6 +497,7 @@ fun BrowserScreen(
                             controller = controller,
                             onClose = { panel = Panel.Settings },
                         )
+                        Panel.SitePermissions -> SitePermissionsPanel(controller, onClose = { panel = Panel.Settings })
                         Panel.ClearData -> {
                             val done = stringResource(R.string.clear_data_done)
                             ClearDataPanel(
@@ -515,6 +531,7 @@ fun BrowserScreen(
         }
         BackHandler(enabled = controller.reader != null, onBack = controller::closeReader)
         controller.pageHold?.let { key(it) { PageHoldSheet(controller, it, onOpenInIncognito) } }
+        controller.permissionPrompt?.let { key(it) { PermissionPromptDialog(controller, it) } }
         controller.pendingDownload?.let { DownloadSheet(controller, it) }
         if (menuOpen) {
             BrowserMenu(
