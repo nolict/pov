@@ -588,8 +588,8 @@ private fun DeckHeader(
     val touch = with(density) { DeckBar.touchTarget.toPx() }
     val closeFrom = with(density) { (DeckBar.touchTarget + 24.dp).toPx() }
     val titleReach = with(density) { 60.dp.toPx() }
-    val closeShown by remember(closeFrom, visible, tab.pinned) {
-        derivedStateOf { !tab.pinned && visible() >= closeFrom }
+    val actionShown by remember(closeFrom, visible) {
+        derivedStateOf { visible() >= closeFrom }
     }
     val isHome = tab.url == HOME_PAGE
     val icon = tabIcon(controller, tab)
@@ -623,31 +623,23 @@ private fun DeckHeader(
                 maxLines = 1,
                 overflow = TextOverflow.Ellipsis,
             )
-            if (tab.pinned) {
-                Icon(
-                    PinIcon,
-                    contentDescription = stringResource(R.string.pinned_tab),
-                    modifier = Modifier.size(14.dp),
-                    tint = scheme.primary,
-                )
-            }
             Spacer(Modifier.width(DeckBar.touchTarget - 14.dp))
         }
-        if (closeShown) {
+        if (actionShown) {
             Box(
                 modifier = Modifier
                     .align(Alignment.CenterStart)
                     .offset { IntOffset((visible() - touch).roundToInt(), 0) }
                     .requiredSize(DeckBar.touchTarget)
                     .clip(CircleShape)
-                    .clickable(onClick = onClose),
+                    .clickable(enabled = !tab.pinned, onClick = onClose),
                 contentAlignment = Alignment.Center,
             ) {
                 Icon(
-                    Icons.Filled.Close,
-                    contentDescription = stringResource(R.string.close),
+                    if (tab.pinned) PinIcon else Icons.Filled.Close,
+                    contentDescription = stringResource(if (tab.pinned) R.string.pinned_tab else R.string.close),
                     modifier = Modifier.size(18.dp),
-                    tint = scheme.onSurfaceVariant,
+                    tint = if (tab.pinned) scheme.primary else scheme.onSurfaceVariant,
                 )
             }
         }
