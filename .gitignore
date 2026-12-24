@@ -23,3 +23,7 @@ dist/
 AGENTS.local.md
 /tools/sbx.sh
 /tools/remote.sh
+
+# Release signing
+release.keystore
+keystore-secrets.txt
