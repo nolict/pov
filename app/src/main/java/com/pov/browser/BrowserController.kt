@@ -1329,7 +1329,7 @@ class BrowserController(private val activity: Activity, private val profile: Bro
 
     private fun createWebView(tabId: Long): WebView {
         startWeb()
-        val webView = WebView(activity)
+        val webView = PullRefreshWebView(activity) { reload() }
         // Must come first: a WebView that was used cannot change its profile.
         webProfile?.let { WebViewCompat.setProfile(webView, it.name) }
         webView.layoutParams = ViewGroup.LayoutParams(
@@ -1479,6 +1479,7 @@ class BrowserController(private val activity: Activity, private val profile: Bro
             }
 
             override fun onPageFinished(view: WebView, url: String?) {
+                (view as? PullRefreshWebView)?.finishRefresh()
                 val current = url?.takeIf { it.isNotEmpty() && it != "about:blank" }
                 if (current != null && isWebUrl(current)) {
                     tabPageUrls[tabId] = current
@@ -1539,6 +1540,7 @@ class BrowserController(private val activity: Activity, private val profile: Bro
                 error: WebResourceError,
             ) {
                 if (!request.isForMainFrame) return
+                (view as? PullRefreshWebView)?.finishRefresh()
                 val failedUrl = request.url?.toString().orEmpty()
                 mainFrameErrors.add(tabId)
                 resetTranslation(tabId)
