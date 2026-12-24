@@ -287,27 +287,29 @@ fun DeckLayer(
 fun DeckChrome(controller: BrowserController, motion: TabMotion, onNewTab: () -> Unit, modifier: Modifier = Modifier) {
     val allTabs = controller.tabs
     LaunchedEffect(motion.open) {
-        if (!motion.open) controller.forgetClosedTabs()
+        // After the last tab the home page is there instead, still with the way back.
+        if (!motion.open && controller.closedTabs?.placeholderId == null) controller.forgetClosedTabs()
     }
     // On each control, not the whole screen: fading a layer that large is slow.
     val fade = Modifier.graphicsLayer { alpha = ((motion.chrome - 0.45f) / 0.55f).coerceIn(0f, 1f) }
     Box(modifier) {
-        if (motion.deckVisible) {
-            val closed = controller.closedTabs
+        val closed = controller.closedTabs
+        val onHome = closed?.placeholderId != null
+        if (motion.deckVisible || onHome) {
             if (closed != null) {
                 ActionBar(
                     // Every closed tab starts the time again.
                     id = closed.tabs.size.toLong(),
                     text = pluralStringResource(R.plurals.tabs_closed, closed.tabs.size, closed.tabs.size),
                     action = stringResource(R.string.undo),
-                    onAction = { motion.undoClose = true },
+                    onAction = { if (motion.open) motion.undoClose = true else controller.undoCloseTabs() },
                     onTimeout = controller::forgetClosedTabs,
                     modifier = Modifier
                         .align(Alignment.BottomCenter)
                         .navigationBarsPadding()
                         .padding(bottom = DeckBar.inset + DeckBar.height + DeckBar.actionGap)
                         .padding(horizontal = DeckBar.edge)
-                        .then(fade),
+                        .then(if (onHome) Modifier else fade),
                 )
             }
         }
@@ -363,7 +365,7 @@ private fun DeckCards(
         if (!motion.closeAll) return@LaunchedEffect
         flying = tabs.filter { !it.pinned }.map { it.id }.toSet()
         fly.animateTo(away, tween(260, easing = FastOutLinearInEasing))
-        controller.closeAllTabs()
+        motion.closeAllTabs()
         withFrameNanos { }
         fly.snapTo(0f)
         motion.closeAll = false
@@ -403,7 +405,7 @@ private fun DeckCards(
                     fly = { if (tab.id in flying) fly.value else 0f },
                     onSelect = { onSelect(tab.id) },
                     home = home,
-                    onClose = { controller.closeTab(tab.id, undoable = true) },
+                    onClose = { motion.closeTab(tab.id) },
                 )
             }
         }

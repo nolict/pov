@@ -80,6 +80,7 @@ class TabMotion(private val controller: BrowserController, private val scope: Co
         private set
     private var pendingId by mutableStateOf<Long?>(null)
     private var entering by mutableStateOf(false)
+    private var emptied by mutableStateOf(false)
     private var revealing by mutableStateOf(false)
     private var rawSlide = 0f
     private var rawOverview = 0f
@@ -199,6 +200,32 @@ class TabMotion(private val controller: BrowserController, private val scope: Co
         controller.deckOpen = false
         clearCover()
         controller.newTab(openerId = controller.activeTabId)
+        enterPage(fromDeck)
+    }
+
+    fun closeTab(id: Long) = close { controller.closeTab(id, undoable = true) }
+
+    fun closeAllTabs() = close(controller::closeAllTabs)
+
+    /** When nothing is left the deck gives way to the home page: a new card in it looks like a tab that will not close. */
+    private fun close(block: () -> Unit) {
+        val before = tabs.map { it.id }
+        block()
+        // An incognito session ends with its last tab and has no home page to show.
+        val home = tabs.singleOrNull()?.takeIf { it.id !in before } ?: return
+        settlePending()
+        emptied = true
+        open = false
+        organizing = false
+        scope.launch { grid.snapTo(0f) }
+        entering = true
+        controller.deckOpen = false
+        clearCover()
+        controller.selectTab(home.id, capture = false)
+        enterPage(fromDeck = true)
+    }
+
+    private fun enterPage(fromDeck: Boolean) {
         move {
             enter.snapTo(0f)
             pageAlpha.snapTo(1f)
@@ -206,6 +233,7 @@ class TabMotion(private val controller: BrowserController, private val scope: Co
             enter.animateTo(1f, tween(ENTER_MS, easing = LinearOutSlowInEasing))
             overview.snapTo(0f)
             entering = false
+            emptied = false
         }
     }
 
@@ -315,6 +343,7 @@ class TabMotion(private val controller: BrowserController, private val scope: Co
         settling?.cancel()
         if (entering) {
             entering = false
+            emptied = false
             scope.launch { overview.snapTo(0f) }
         }
         if (id != null) {
@@ -395,7 +424,7 @@ class TabMotion(private val controller: BrowserController, private val scope: Co
     fun deckLayer(layer: GraphicsLayerScope) = with(layer) {
         val g = geometry
         val p = overview.value
-        if (g == null || p <= 0f) {
+        if (g == null || p <= 0f || emptied) {
             alpha = 0f
             return@with
         }

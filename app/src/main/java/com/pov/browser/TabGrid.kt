@@ -330,7 +330,7 @@ private fun GridTile(
                 modifier = Modifier
                     .size(HEADER)
                     .clip(CircleShape)
-                    .clickable(enabled = enabled && !tab.pinned) { controller.closeTab(tab.id, undoable = true) },
+                    .clickable(enabled = enabled && !tab.pinned) { motion.closeTab(tab.id) },
                 contentAlignment = Alignment.Center,
             ) {
                 Icon(
