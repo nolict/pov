@@ -112,6 +112,7 @@ import androidx.compose.ui.unit.dp
 import androidx.compose.ui.viewinterop.AndroidView
 import androidx.compose.ui.zIndex
 import com.pov.browser.adblock.SiteKey
+import androidx.lifecycle.compose.LifecycleStartEffect
 import kotlin.math.abs
 import kotlinx.coroutines.delay
 import kotlinx.coroutines.flow.first
@@ -151,6 +152,10 @@ fun BrowserScreen(
             controller.deckOpen = false
             controller.onNoTabs = null
         }
+    }
+    LifecycleStartEffect(controller) {
+        controller.onVisible()
+        onStopOrDispose { controller.onHidden() }
     }
     var pageHost by remember { mutableStateOf<View?>(null) }
     var panel by remember { mutableStateOf<Panel?>(null) }

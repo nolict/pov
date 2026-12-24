@@ -4,8 +4,10 @@ import android.annotation.SuppressLint
 import android.app.Activity
 import android.app.DownloadManager
 import android.content.ActivityNotFoundException
+import android.content.ComponentCallbacks2
 import android.content.Intent
 import android.content.pm.ActivityInfo
+import android.content.res.Configuration
 import android.graphics.Bitmap
 import android.graphics.BitmapFactory
 import android.graphics.Canvas
@@ -13,15 +15,18 @@ import android.graphics.Color
 import android.graphics.Rect
 import android.net.Uri
 import android.os.Build
+import android.os.Bundle
 import android.os.Handler
 import android.os.Looper
 import android.os.Message
+import android.os.SystemClock
 import android.util.Base64
 import android.view.PixelCopy
 import android.view.View
 import android.view.ViewGroup
 import android.webkit.CookieManager
 import android.webkit.JavascriptInterface
+import android.webkit.RenderProcessGoneDetail
 import android.webkit.ServiceWorkerClient
 import android.webkit.ServiceWorkerController
 import android.webkit.URLUtil
@@ -173,6 +178,27 @@ class BrowserController(private val activity: Activity, private val profile: Bro
     private val pendingPopups = mutableMapOf<Long, PendingPopup>()
     private val loadCounter = AtomicLong(0L)
     private var host: FrameLayout? = null
+
+    /** The history and scroll position of pages whose WebView may be or is gone. */
+    private val savedPages = mutableMapOf<Long, Bundle>()
+    private val lastCrash = mutableMapOf<Long, Long>()
+
+    /** Whether the user can see this browser; a page that was lost meanwhile is loaded on return. */
+    private var visible = true
+    private val memoryCallbacks = object : ComponentCallbacks2 {
+        // Android 14 and later no longer send RUNNING_CRITICAL.
+        @Suppress("DEPRECATION")
+        override fun onTrimMemory(level: Int) {
+            if (level >= ComponentCallbacks2.TRIM_MEMORY_BACKGROUND || level == ComponentCallbacks2.TRIM_MEMORY_RUNNING_CRITICAL) {
+                releaseHiddenPages()
+            }
+        }
+
+        override fun onConfigurationChanged(newConfig: Configuration) = Unit
+
+        @Deprecated("Android calls onTrimMemory as well")
+        override fun onLowMemory() = Unit
+    }
     private var nextId = 1L
     val adblock: AdblockManager = AdblockManager.getInstance(activity)
 
@@ -236,6 +262,7 @@ class BrowserController(private val activity: Activity, private val profile: Bro
             bookmarks.addAll(store.loadBookmarks())
         }
         restoreTabs()
+        activity.registerComponentCallbacks(memoryCallbacks)
         AdblockUpdateWorker.schedule(activity.applicationContext)
         adblock.initialize()
         val serviceWorkers = webProfile?.serviceWorkerController ?: ServiceWorkerController.getInstance()
@@ -274,7 +301,8 @@ class BrowserController(private val activity: Activity, private val profile: Bro
             host?.removeAllViews()
             host = container
         }
-        showActiveTab()
+        // Making a WebView is slow: let the browser itself appear first.
+        container.post { if (host === container && !disposed) showActiveTab() }
     }
 
     /** The page runs behind the floating bar, so its end and its own bottom bars must clear it. */
@@ -351,6 +379,7 @@ class BrowserController(private val activity: Activity, private val profile: Bro
 
     fun dispose() {
         disposed = true
+        activity.unregisterComponentCallbacks(memoryCallbacks)
         exitFullscreen()
         detachHost()
         for (webView in webViews.values) {
@@ -389,7 +418,7 @@ class BrowserController(private val activity: Activity, private val profile: Bro
     }
 
     private fun showActiveTab() {
-        if (deckOpen) return
+        if (deckOpen || !visible) return
         if (fullscreen?.tabId != activeTabId) exitFullscreen()
         val container = host ?: return
         val tab = activeTab
@@ -416,7 +445,7 @@ class BrowserController(private val activity: Activity, private val profile: Bro
             if (container.getChildAt(index) !== webView) container.removeViewAt(index)
         }
         if (existing == null) {
-            loadWithAdblock(tab.id, webView, tab.url)
+            loadWithAdblock(tab.id, webView, tab.url, saved = savedPages.remove(tab.id))
         } else {
             // A page that loaded behind another one may not have had its space yet.
             webView.post { if (webViews[tab.id] === webView) keepPageAboveBar(webView) }
@@ -1290,6 +1319,12 @@ class BrowserController(private val activity: Activity, private val profile: Bro
                 persistTabs()
             }
 
+            // Without this Android closes the whole app when the renderer dies.
+            override fun onRenderProcessGone(view: WebView, detail: RenderProcessGoneDetail): Boolean {
+                onRendererGone(tabId, view, detail.didCrash())
+                return true
+            }
+
             override fun onPageCommitVisible(view: WebView, url: String?) {
                 keepPageAboveBar(view)
                 applyDesktopOverrides(tabId, view)
@@ -1670,6 +1705,7 @@ class BrowserController(private val activity: Activity, private val profile: Bro
         webView: WebView,
         url: String,
         referer: String? = null,
+        saved: Bundle? = null,
     ) {
         val generation = loadCounter.incrementAndGet()
         tabLoadGenerations[tabId] = generation
@@ -1684,6 +1720,7 @@ class BrowserController(private val activity: Activity, private val profile: Bro
             if (tabLoadGenerations[tabId] != generation || webViews[tabId] !== webView) {
                 return@registerScriptlets
             }
+            if (saved != null && webView.restoreState(saved) != null) return@registerScriptlets
             if (referer == null) {
                 webView.loadUrl(target)
             } else {
@@ -2081,14 +2118,21 @@ class BrowserController(private val activity: Activity, private val profile: Bro
 
     /** Delay only for tabs that are gone for good: late callbacks would otherwise update the tab with this [id]. */
     private fun destroyWebView(id: Long, delayMs: Long = 0) {
-        if (fullscreen?.tabId == id) exitFullscreen()
         thumbnails.remove(id)
         tabIcons.remove(id)
+        popupOpeners.remove(id)
+        linkOpeners.remove(id)
+        savedPages.remove(id)
+        lastCrash.remove(id)
+        releaseWebView(id, delayMs)
+    }
+
+    /** Frees the page of a tab that stays open. */
+    private fun releaseWebView(id: Long, delayMs: Long = 0) {
+        if (fullscreen?.tabId == id) exitFullscreen()
         baseUserAgents.remove(id)
         mainFrameErrors.remove(id)
         resetTranslation(id)
-        popupOpeners.remove(id)
-        linkOpeners.remove(id)
         tabLoadGenerations[id] = loadCounter.incrementAndGet()
         tabScriptlets.remove(id)
         tabPageUrls.remove(id)
@@ -2101,6 +2145,58 @@ class BrowserController(private val activity: Activity, private val profile: Bro
         } else {
             webView.onPause()
             Handler(Looper.getMainLooper()).postDelayed(webView::destroy, delayMs)
+        }
+    }
+
+    private fun savePage(id: Long) {
+        // An error page replaced the address in the WebView; the tab itself still knows it.
+        if (id in mainFrameErrors || tabs.none { it.id == id }) return
+        val state = Bundle()
+        if (webViews[id]?.saveState(state) != null) savedPages[id] = state
+    }
+
+    private fun releaseHiddenPages() {
+        for (id in webViews.keys - activeTabId - pendingPopups.keys) {
+            savePage(id)
+            releaseWebView(id)
+        }
+        // Up to 7 MB each; a small one still shows which tab it is.
+        for ((id, picture) in thumbnails.toMap()) {
+            if (id == activeTabId || picture.width <= SMALL_PICTURE_WIDTH) continue
+            thumbnails[id] = Bitmap.createScaledBitmap(picture, SMALL_PICTURE_WIDTH, picture.height * SMALL_PICTURE_WIDTH / picture.width, true)
+        }
+    }
+
+    fun onVisible() {
+        if (visible) return
+        visible = true
+        savedPages.keys.removeAll(webViews.keys)
+        showActiveTab()
+    }
+
+    fun onHidden() {
+        // Android may now end the process that renders the pages, and then it is too late to save them.
+        webViews.keys.forEach(::savePage)
+        visible = false
+    }
+
+    /** All pages share one renderer, so this runs for each of them. */
+    private fun onRendererGone(id: Long, view: WebView, crashed: Boolean) {
+        if (webViews[id] !== view) return
+        if (id in pendingPopups) return discardPopup(id)
+        // Only what onHidden saved can still be used.
+        if (visible) savedPages.remove(id)
+        releaseWebView(id)
+        val saved = id in savedPages
+        updateTab(id) { it.copy(loading = false, canGoBack = saved && it.canGoBack, canGoForward = saved && it.canGoForward) }
+        if (id != activeTabId || disposed) return
+        val now = SystemClock.elapsedRealtime()
+        val again = crashed && now - (lastCrash.put(id, now) ?: -CRASH_LOOP_MS) < CRASH_LOOP_MS
+        // Later, so that the new page does not start in the renderer that is going away.
+        activity.window.decorView.post {
+            if (disposed || activeTabId != id || webViews[id] != null) return@post
+            // A page that crashes every time would otherwise reload forever.
+            if (again) navigate(HOME_PAGE) else showActiveTab()
         }
     }
 
@@ -2132,6 +2228,8 @@ class BrowserController(private val activity: Activity, private val profile: Bro
         const val MAX_HISTORY = 1_000
         /** Enough for a card to be as sharp as the page. */
         const val PICTURE_PIXEL_BUDGET = 1_700_000
+        const val CRASH_LOOP_MS = 15_000L
+        const val SMALL_PICTURE_WIDTH = 360
         const val BRIDGE_NAME = "PovTranslate"
         const val MAX_SCRIPTLET_ORIGINS = 40
         const val PORTRAIT_VIDEO_JS = "(function(){var e=document.fullscreenElement;" +
@@ -2171,8 +2269,15 @@ private fun pageInsetJs(insetDp: Float, widthDp: Float): String = """
           }
         });
       }
-      tick();
-      setInterval(tick, 500);
+      var timer = 0;
+      function watch() {
+        clearInterval(timer);
+        if (document.hidden) return;
+        tick();
+        timer = setInterval(tick, 500);
+      }
+      document.addEventListener('visibilitychange', watch);
+      watch();
     })()
 """.trimIndent()
 

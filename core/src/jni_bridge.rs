@@ -1,11 +1,9 @@
 use jni::objects::{JBooleanArray, JByteArray, JObject, JObjectArray, JString};
 use jni::sys::{jboolean, jbyteArray, jstring, JNI_FALSE, JNI_TRUE};
 use jni::JNIEnv;
-use std::sync::atomic::{AtomicBool, Ordering};
 
-use crate::adblock::{global_slot, Decision, ListSource};
-use adblock::resources::Resource;
-use std::sync::{Arc, OnceLock, RwLock};
+use crate::adblock::{global_slot, Decision, ListSource, SharedResources};
+use std::sync::{OnceLock, RwLock};
 
 #[no_mangle]
 pub extern "system" fn Java_com_pov_browser_core_PovCore_resolveAddress<'local>(
@@ -23,23 +21,16 @@ pub extern "system" fn Java_com_pov_browser_core_PovCore_resolveAddress<'local>(
     }
 }
 
-fn resources_lock() -> &'static RwLock<Option<Arc<Vec<Resource>>>> {
-    static RESOURCES: OnceLock<RwLock<Option<Arc<Vec<Resource>>>>> = OnceLock::new();
-    RESOURCES.get_or_init(|| RwLock::new(None))
+fn resources_lock() -> &'static RwLock<SharedResources> {
+    static RESOURCES: OnceLock<RwLock<SharedResources>> = OnceLock::new();
+    RESOURCES.get_or_init(Default::default)
 }
 
-static RESOURCES_LOADED: AtomicBool = AtomicBool::new(false);
-
-fn cached_resources() -> Vec<Resource> {
-    if !RESOURCES_LOADED.load(Ordering::Acquire) {
-        return Vec::new();
-    }
+fn cached_resources() -> SharedResources {
     resources_lock()
         .read()
         .unwrap_or_else(|poisoned| poisoned.into_inner())
-        .as_deref()
-        .cloned()
-        .unwrap_or_default()
+        .clone()
 }
 
 fn read_jstring(env: &mut JNIEnv<'_>, input: &JString<'_>) -> Option<String> {
@@ -57,21 +48,15 @@ pub extern "system" fn Java_com_pov_browser_core_PovCore_nativeSetAdblockResourc
     let Some(json_text) = read_jstring(&mut env, &resources) else {
         return JNI_FALSE;
     };
-    match crate::adblock::parse_resources(&json_text) {
-        Ok(parsed) => {
-            *resources_lock()
-                .write()
-                .unwrap_or_else(|poisoned| poisoned.into_inner()) = Some(Arc::new(parsed));
-            RESOURCES_LOADED.store(true, Ordering::Release);
-            JNI_TRUE
-        }
-        Err(_) => {
-            *resources_lock()
-                .write()
-                .unwrap_or_else(|poisoned| poisoned.into_inner()) = None;
-            RESOURCES_LOADED.store(false, Ordering::Release);
-            JNI_FALSE
-        }
+    let parsed = crate::adblock::parse_resources(&json_text);
+    let loaded = parsed.is_ok();
+    *resources_lock()
+        .write()
+        .unwrap_or_else(|poisoned| poisoned.into_inner()) = parsed.unwrap_or_default();
+    if loaded {
+        JNI_TRUE
+    } else {
+        JNI_FALSE
     }
 }
 

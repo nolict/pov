@@ -6,7 +6,9 @@
 
 use adblock::lists::{FilterSet, ParseOptions};
 use adblock::request::Request;
-use adblock::resources::{PermissionMask, Resource};
+use adblock::resources::{
+    InMemoryResourceStorage, PermissionMask, Resource, ResourceImpl, ResourceStorageBackend,
+};
 use adblock::Engine;
 use serde_json::{json, Value};
 use std::collections::HashSet;
@@ -43,7 +45,17 @@ pub enum Decision {
     Redirect(String),
 }
 
-pub fn parse_resources(json_text: &str) -> Result<Vec<Resource>, String> {
+/// The bundled resources; engines share them instead of holding a copy each.
+#[derive(Clone, Default)]
+pub struct SharedResources(Arc<InMemoryResourceStorage>);
+
+impl ResourceStorageBackend for SharedResources {
+    fn get_resource(&self, resource_ident: &str) -> Option<ResourceImpl> {
+        self.0.get_resource(resource_ident)
+    }
+}
+
+pub fn parse_resources(json_text: &str) -> Result<SharedResources, String> {
     let mut resources: Vec<Resource> =
         serde_json::from_str(json_text).map_err(|err| format!("invalid resources: {err}"))?;
     for resource in &mut resources {
@@ -51,7 +63,9 @@ pub fn parse_resources(json_text: &str) -> Result<Vec<Resource>, String> {
             resource.permission = TRUSTED;
         }
     }
-    Ok(resources)
+    Ok(SharedResources(Arc::new(
+        InMemoryResourceStorage::from_resources(resources),
+    )))
 }
 
 /// Evaluates a uBlock Origin `!#if` expression for Chromium on Android.
@@ -97,7 +111,7 @@ pub fn preprocess_list(text: &str) -> String {
 
 fn compile_engine_with_resources(
     lists: impl IntoIterator<Item = ListSource>,
-    resources: &[Resource],
+    resources: &SharedResources,
 ) -> Engine {
     let mut filter_set = FilterSet::new(false);
     for list in lists {
@@ -112,16 +126,16 @@ fn compile_engine_with_resources(
         filter_set.add_filter_list(preprocess_list(&list.text), options);
     }
     let mut engine = Engine::new_with_filter_set(filter_set);
-    engine.use_resources(resources.to_vec());
+    engine.use_resource_storage(resources.clone());
     engine
 }
 
-fn load_engine_with_resources(cache: &[u8], resources: &[Resource]) -> Result<Engine, String> {
+fn load_engine_with_resources(cache: &[u8], resources: &SharedResources) -> Result<Engine, String> {
     let mut engine = Engine::default();
     engine
         .deserialize(cache)
         .map_err(|err| format!("invalid cache: {err}"))?;
-    engine.use_resources(resources.to_vec());
+    engine.use_resource_storage(resources.clone());
     Ok(engine)
 }
 
@@ -204,7 +218,7 @@ impl EngineSlot {
     pub fn compile_and_install(
         &self,
         lists: impl IntoIterator<Item = ListSource>,
-        resources: &[Resource],
+        resources: &SharedResources,
     ) -> Result<Vec<u8>, String> {
         let engine = compile_engine_with_resources(lists, resources);
         let serialized = engine.serialize();
@@ -214,7 +228,11 @@ impl EngineSlot {
 
     /// Deserializes an engine cache and swaps it in only when deserialization
     /// succeeds. On failure the previous snapshot stays active.
-    pub fn load_and_install(&self, cache: &[u8], resources: &[Resource]) -> Result<(), String> {
+    pub fn load_and_install(
+        &self,
+        cache: &[u8],
+        resources: &SharedResources,
+    ) -> Result<(), String> {
         let engine = load_engine_with_resources(cache, resources)?;
         self.replace(engine);
         Ok(())
@@ -395,7 +413,8 @@ mod tests {
 ||cdn.example/ads/*$script
 @@||ads.example/allowed.js$script
 ";
-        slot.compile_and_install([list(rules)], &[]).unwrap();
+        slot.compile_and_install([list(rules)], &SharedResources::default())
+            .unwrap();
 
         assert!(slot.blocks(
             "https://ads.example/banner.js",
@@ -475,7 +494,7 @@ other.test##.other-ad
         let slot = EngineSlot::new();
         slot.compile_and_install(
             [list("##.ad-banner\n###sponsor\nexample.com#@#.ad-banner\n")],
-            &[],
+            &SharedResources::default(),
         )
         .unwrap();
         let query = r#"{"classes":["ad-banner","content"],"ids":["sponsor"]}"#;
@@ -502,7 +521,7 @@ other.test##.other-ad
             [list(
                 "example.com##.post:has-text(Sponsored)\nexample.com##body:style(overflow: auto !important)\n",
             )],
-            &[],
+            &SharedResources::default(),
         )
         .unwrap();
         let page = document(&slot, "https://example.com/");
@@ -542,7 +561,7 @@ other.test##.other-ad
             [list(
                 "||a.example^$script\n||b.example^$script\n||b.example^$xhr\n@@||b.example^$xhr\n",
             )],
-            &[],
+            &SharedResources::default(),
         )
         .unwrap();
         let types = "script,xmlhttprequest";
@@ -553,8 +572,11 @@ other.test##.other-ad
     #[test]
     fn removeparam_rewrites_navigation() {
         let slot = EngineSlot::new();
-        slot.compile_and_install([list("*$removeparam=utm_source\n")], &[])
-            .unwrap();
+        slot.compile_and_install(
+            [list("*$removeparam=utm_source\n")],
+            &SharedResources::default(),
+        )
+        .unwrap();
         assert_eq!(
             slot.rewrite_navigation("https://site.test/a?utm_source=x&id=1", ""),
             Some("https://site.test/a?id=1".to_string())
@@ -593,12 +615,14 @@ other.test##.other-ad
     fn serialized_cache_reloads_rules_and_resources() {
         let slot = EngineSlot::new();
         let bytes = slot
-            .compile_and_install([list("||ads.example^\n")], &[])
+            .compile_and_install([list("||ads.example^\n")], &SharedResources::default())
             .unwrap();
         assert!(!bytes.is_empty());
 
         let reloaded = EngineSlot::new();
-        reloaded.load_and_install(&bytes, &[]).unwrap();
+        reloaded
+            .load_and_install(&bytes, &SharedResources::default())
+            .unwrap();
         assert!(reloaded.is_ready());
         assert!(reloaded.blocks("https://ads.example/x.js", "https://site.test/", "script"));
 
@@ -627,11 +651,13 @@ other.test##.other-ad
     #[test]
     fn failed_load_or_compile_keeps_previous_engine() {
         let slot = EngineSlot::new();
-        slot.compile_and_install([list("||ads.example^\n")], &[])
+        slot.compile_and_install([list("||ads.example^\n")], &SharedResources::default())
             .unwrap();
         assert!(slot.blocks("https://ads.example/a.js", "https://site.test/", "script"));
 
-        assert!(slot.load_and_install(b"not a cache", &[]).is_err());
+        assert!(slot
+            .load_and_install(b"not a cache", &SharedResources::default())
+            .is_err());
         assert!(slot.blocks("https://ads.example/a.js", "https://site.test/", "script"));
 
         assert!(parse_resources("{broken").is_err());
@@ -641,7 +667,7 @@ other.test##.other-ad
 
     #[test]
     fn concurrent_checks_during_atomic_swaps() {
-        let resources = Vec::new();
+        let resources = SharedResources::default();
         let slot_a = EngineSlot::new();
         let bytes_a = slot_a
             .compile_and_install([list("||ads-a.test^\n")], &resources)
@@ -697,7 +723,9 @@ other.test##.other-ad
         let resources_json = fs::read_to_string(asset_path("resources.json"))
             .expect("bundled resources.json must exist");
         let resources = parse_resources(&resources_json).expect("bundled resources must parse");
-        assert!(resources.len() > 100);
+        for name in ["noop.js", "set-constant.js", "1x1.gif"] {
+            assert!(resources.get_resource(name).is_some(), "{name}");
+        }
     }
 
     #[cfg(target_os = "linux")]

@@ -68,6 +68,8 @@ class AdblockManager private constructor(context: Context) {
     fun initialize() {
         if (initStarted) return
         initStarted = true
+        // On its own thread: the first page needs it on the main thread long before the filters are ready.
+        lookupExecutor.execute(SiteKey::preload)
         executor.execute {
             try {
                 ensureInitialized()
@@ -93,7 +95,6 @@ class AdblockManager private constructor(context: Context) {
         } catch (_: Throwable) {
             false
         }
-        SiteKey.preload()
         val (version, lists) = store.loadCatalog()
         activeCatalog = lists
         activeCatalogVersion = version

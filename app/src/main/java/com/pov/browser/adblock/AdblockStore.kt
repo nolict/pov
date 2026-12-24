@@ -14,7 +14,6 @@ class AdblockStore(context: Context) {
     private val assets = appContext.assets
     private val rootDir = File(appContext.filesDir, "adblock")
     private val listsDir = File(rootDir, "lists")
-    private var resourcesCache: String? = null
     private var catalogCache: Pair<Int, List<BuiltinListSpec>>? = null
 
     data class HttpMeta(val etag: String? = null, val lastModified: String? = null)
@@ -220,13 +219,8 @@ class AdblockStore(context: Context) {
         }.getOrNull()
     }
 
-    @Synchronized
-    fun readResourcesJson(): String {
-        resourcesCache?.let { return it }
-        val raw = assets.open(RESOURCES_ASSET).bufferedReader(Charsets.UTF_8).use { it.readText() }
-        resourcesCache = raw
-        return raw
-    }
+    fun readResourcesJson(): String =
+        assets.open(RESOURCES_ASSET).bufferedReader(Charsets.UTF_8).use { it.readText() }
 
     private fun writeAtomically(target: File, bytes: ByteArray) {
         target.parentFile?.mkdirs()
