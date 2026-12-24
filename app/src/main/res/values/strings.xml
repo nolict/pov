@@ -11,6 +11,10 @@
     <string name="clear_search">Hapus pencarian</string>
     <string name="close_all_tabs">Tutup semua</string>
     <string name="back_to_page">Kembali ke halaman</string>
+    <string name="clear_site_data">Hapus cache &amp; data situs</string>
+    <string name="clear_site_data_title">Hapus data %1$s?</string>
+    <string name="clear_site_data_text">Cookie, cache, dan penyimpanan situs ini beserta subdomainnya akan dihapus. Kamu akan keluar dari akun di situs ini. Riwayat, bookmark, dan unduhan tidak ikut terhapus.</string>
+    <string name="site_data_cleared">Data %1$s dihapus</string>
     <string name="undo">Batalkan</string>
     <plurals name="tabs_closed">
         <item quantity="other">%1$d tab ditutup</item>

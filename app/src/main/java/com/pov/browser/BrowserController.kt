@@ -27,6 +27,7 @@ import android.webkit.WebResourceError
 import android.webkit.WebResourceRequest
 import android.webkit.WebResourceResponse
 import android.webkit.WebSettings
+import android.webkit.WebStorage
 import android.webkit.WebView
 import android.webkit.WebViewClient
 import android.widget.FrameLayout
@@ -43,6 +44,7 @@ import androidx.core.view.WindowCompat
 import androidx.core.view.WindowInsetsCompat
 import androidx.core.view.WindowInsetsControllerCompat
 import androidx.webkit.ScriptHandler
+import androidx.webkit.WebStorageCompat
 import androidx.webkit.WebViewCompat
 import androidx.webkit.WebViewFeature
 import com.pov.browser.adblock.AdblockBridge
@@ -513,6 +515,22 @@ class BrowserController(private val activity: Activity) {
             if (isWebUrl(tab.url)) loadWithAdblock(tab.id, webView, tab.url) else webView.reload()
         } else if (tab?.url != HOME_PAGE) {
             showActiveTab()
+        }
+    }
+
+    /** The site whose data [clearSiteData] would delete for the current page, or null when that is not possible. */
+    fun clearableSite(): String? =
+        SiteKey.fromUrl(activeTab?.url)?.takeIf {
+            // The WebView throws for IPv6 addresses.
+            ':' !in it && WebViewFeature.isFeatureSupported(WebViewFeature.DELETE_BROWSING_DATA)
+        }
+
+    /** Deletes cookies, cache and storage of [site] and its subdomains, then reloads the page if it is still open. */
+    fun clearSiteData(site: String, onDone: () -> Unit) {
+        WebStorageCompat.deleteBrowsingDataForSite(WebStorage.getInstance(), site) {
+            if (disposed) return@deleteBrowsingDataForSite
+            if (SiteKey.fromUrl(activeTab?.url) == site) reload()
+            onDone()
         }
     }
 

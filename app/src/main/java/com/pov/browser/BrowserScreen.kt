@@ -6,6 +6,7 @@ import android.content.ContextWrapper
 import android.graphics.Bitmap
 import android.view.View
 import android.widget.FrameLayout
+import android.widget.Toast
 import androidx.activity.compose.BackHandler
 import androidx.compose.animation.AnimatedVisibility
 import androidx.compose.animation.core.FastOutLinearInEasing
@@ -55,6 +56,7 @@ import androidx.compose.material.icons.Icons
 import androidx.compose.material.icons.filled.Add
 import androidx.compose.material.icons.filled.MoreVert
 import androidx.compose.material.icons.filled.Search
+import androidx.compose.material3.AlertDialog
 import androidx.compose.material3.Icon
 import androidx.compose.material3.IconButton
 import androidx.compose.material3.MaterialTheme
@@ -115,6 +117,7 @@ fun BrowserScreen() {
     var pageHost by remember { mutableStateOf<View?>(null) }
     var panel by remember { mutableStateOf<Panel?>(null) }
     var menuOpen by remember { mutableStateOf(false) }
+    var siteToClear by remember { mutableStateOf<String?>(null) }
     var languagePickerOpen by remember { mutableStateOf(false) }
     var languagePickerOnSelect by remember { mutableStateOf<((String) -> Unit)?>(null) }
     var address by remember { mutableStateOf(controller.activeTab?.url.orEmpty()) }
@@ -390,7 +393,25 @@ fun BrowserScreen() {
                 onHistory = { panel = Panel.History },
                 onBookmarks = { panel = Panel.Bookmarks },
                 onAdblock = { panel = Panel.Adblock },
+                onClearData = { siteToClear = it },
                 onClose = { menuOpen = false },
+            )
+        }
+        siteToClear?.let { site ->
+            val done = stringResource(R.string.site_data_cleared, site)
+            AlertDialog(
+                onDismissRequest = { siteToClear = null },
+                title = { Text(stringResource(R.string.clear_site_data_title, site)) },
+                text = { Text(stringResource(R.string.clear_site_data_text)) },
+                confirmButton = {
+                    TextButton(onClick = {
+                        siteToClear = null
+                        controller.clearSiteData(site) { Toast.makeText(context, done, Toast.LENGTH_SHORT).show() }
+                    }) { Text(stringResource(R.string.delete), color = MaterialTheme.colorScheme.error) }
+                },
+                dismissButton = {
+                    TextButton(onClick = { siteToClear = null }) { Text(stringResource(R.string.cancel)) }
+                },
             )
         }
         SlidingPanel(Unit.takeIf { languagePickerOpen }) {

@@ -52,9 +52,10 @@ fun BrowserMenu(
     onHistory: () -> Unit,
     onBookmarks: () -> Unit,
     onAdblock: () -> Unit,
+    onClearData: (String) -> Unit,
     onClose: () -> Unit,
 ) {
-    val sheetState = rememberModalBottomSheetState()
+    val sheetState = rememberModalBottomSheetState(skipPartiallyExpanded = true)
     val scope = rememberCoroutineScope()
 
     fun run(action: () -> Unit): () -> Unit = {
@@ -80,6 +81,9 @@ fun BrowserMenu(
                 MenuRow(R.drawable.ic_history, stringResource(R.string.history), run(onHistory))
                 MenuRow(R.drawable.ic_bookmarks, stringResource(R.string.bookmarks), run(onBookmarks))
                 MenuRow(R.drawable.ic_shield, stringResource(R.string.adblock_title), run(onAdblock))
+                controller.clearableSite()?.let { site ->
+                    MenuRow(R.drawable.ic_delete, stringResource(R.string.clear_site_data), run { onClearData(site) })
+                }
             }
         }
     }
