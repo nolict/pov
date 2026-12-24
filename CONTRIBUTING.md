@@ -1,12 +1,12 @@
-# Kontribusi
+# Contributing
 
-Terima kasih sudah mau ikut mengembangkan Pov. Perubahan besar sebaiknya dibuka sebagai issue dulu supaya arahnya jelas sebelum menulis kode.
+Thanks for helping improve Pov. For larger changes, open an issue first so the direction is clear before writing code.
 
-## Alur
+## Workflow
 
-1. Fork repo, lalu buat branch dari `main`.
-2. Kerjakan perubahan dan tambahkan test bila menyentuh logika murni.
-3. Pastikan test Rust lulus:
+1. Fork the repo and create a branch from `main`.
+2. Make your change and add tests when touching pure logic.
+3. Make sure the Rust tests pass:
 
    ```bash
    cd core
@@ -15,21 +15,21 @@ Terima kasih sudah mau ikut mengembangkan Pov. Perubahan besar sebaiknya dibuka 
    cargo test
    ```
 
-4. Pastikan build APK release lulus (langkah lengkap di [README.md](README.md), bagian Build sendiri):
+4. Make sure the release APK builds (full steps in [README.md](README.md#build-it-yourself)):
 
    ```bash
    ./gradlew :app:assembleRelease
    ```
 
-5. Commit dengan Conventional Commits: bahasa Inggris, satu baris, tanpa scope, tanpa titik di akhir, maksimal 72 karakter, tanpa body. Contoh: `fix: keep video playing when the tab is pinned`.
-6. Push branch dan buka pull request ke `main`. Jelaskan apa yang berubah dan kenapa.
+5. Commit using Conventional Commits: English, one line, no scope, no trailing period, at most 72 characters, no body. Example: `fix: keep video playing when the tab is pinned`.
+6. Push the branch and open a pull request against `main`. Describe what changed and why.
 
-## Aturan
+## Rules
 
-- Jangan commit artefak build: `app/src/main/jniLibs/`, `app/build/`, `core/target/`, `dist/`, `local.properties`.
-- Jangan tambah dependency tanpa kebutuhan nyata.
-- Jaga default keamanan WebView: akses file/content mati, mixed content diblokir, hanya http/https.
-- Nama simbol JNI harus tetap cocok: `Java_com_pov_browser_core_PovCore_resolveAddress`.
-- Jangan menimpa commit orang lain atau force-push ke `main`.
+- Do not commit build artifacts: `app/src/main/jniLibs/`, `app/build/`, `core/target/`, `dist/`, `local.properties`.
+- Do not add dependencies without a real need.
+- Keep the WebView security defaults: file/content access off, mixed content blocked, http/https only.
+- Keep the JNI symbol name matching: `Java_com_pov_browser_core_PovCore_resolveAddress`.
+- Do not overwrite other people's commits or force-push to `main`.
 
-Dengan mengirim kontribusi, kamu setuju karyamu dirilis di bawah GPLv3 yang sama dengan repo ini.
+By submitting a contribution, you agree that your work is released under the same GPLv3 license as this repository.
