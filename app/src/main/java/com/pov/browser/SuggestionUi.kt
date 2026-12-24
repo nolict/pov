@@ -93,7 +93,7 @@ fun SuggestionList(
     maxHeight: Dp,
     onOpen: (Suggestion) -> Unit,
     onRemove: (Suggestion) -> Unit,
-    onFill: (String) -> Unit,
+    onFill: (Suggestion) -> Unit,
 ) {
     Column(
         modifier = Modifier
@@ -112,7 +112,7 @@ fun SuggestionList(
                     highlighted = highlightFirst && index == 0,
                     onOpen = { onOpen(row) },
                     onRemove = { onRemove(row) },
-                    onFill = { onFill(row.text) },
+                    onFill = { onFill(row) },
                 )
             }
         }
@@ -147,6 +147,8 @@ private fun SuggestionRow(
                     LaunchedEffect(row.url) { controller.requestSiteIcon(row.url, fetch = false) }
                     TabFavicon(controller.siteIconFor(row.url), isHome = false, title = row.detail.ifEmpty { row.text }, size = 20.dp)
                 }
+                row.kind == SuggestionKind.CLIPBOARD ->
+                    Icon(painterResource(R.drawable.ic_paste), contentDescription = null, tint = scheme.primary, modifier = Modifier.size(18.dp))
                 row.historyUrls.isNotEmpty() ->
                     Icon(painterResource(R.drawable.ic_history), contentDescription = null, tint = dim, modifier = Modifier.size(18.dp))
                 else -> Icon(Icons.Filled.Search, contentDescription = null, tint = dim, modifier = Modifier.size(18.dp))
@@ -184,10 +186,14 @@ private fun SuggestionRow(
                     modifier = Modifier.size(18.dp),
                 )
             }
-            row.kind == SuggestionKind.SEARCH && !highlighted -> IconButton(onClick = onFill) {
+            row.kind != SuggestionKind.PAGE && !highlighted -> IconButton(onClick = onFill) {
                 Icon(
                     painterResource(R.drawable.ic_arrow_back),
-                    contentDescription = stringResource(R.string.fill_suggestion, row.text),
+                    contentDescription = if (row.kind == SuggestionKind.CLIPBOARD) {
+                        stringResource(R.string.clipboard_paste)
+                    } else {
+                        stringResource(R.string.fill_suggestion, row.text)
+                    },
                     tint = dim,
                     // Points at the address bar below.
                     modifier = Modifier

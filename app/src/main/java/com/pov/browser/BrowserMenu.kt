@@ -8,6 +8,7 @@ import androidx.compose.foundation.layout.Row
 import androidx.compose.foundation.layout.Spacer
 import androidx.compose.foundation.layout.fillMaxWidth
 import androidx.compose.foundation.layout.height
+import androidx.compose.foundation.layout.heightIn
 import androidx.compose.foundation.layout.navigationBarsPadding
 import androidx.compose.foundation.layout.padding
 import androidx.compose.foundation.layout.size
@@ -31,7 +32,6 @@ import androidx.compose.runtime.rememberCoroutineScope
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.draw.alpha
-import androidx.compose.ui.draw.clip
 import androidx.compose.ui.res.painterResource
 import androidx.compose.ui.res.stringResource
 import androidx.compose.ui.semantics.Role
@@ -48,13 +48,11 @@ fun BrowserMenu(
     controller: BrowserController,
     profile: BrowserProfile?,
     onProfiles: () -> Unit,
-    onNewTab: () -> Unit,
     onSite: () -> Unit,
     onDownloads: () -> Unit,
     onHistory: () -> Unit,
     onBookmarks: () -> Unit,
     onAdblock: () -> Unit,
-    onClearData: (String) -> Unit,
     onClose: () -> Unit,
 ) {
     val sheetState = rememberModalBottomSheetState(skipPartiallyExpanded = true)
@@ -75,18 +73,13 @@ fun BrowserMenu(
         ) {
             if (profile != null) ProfileMenuRow(profile, run(onProfiles))
             PageRow(controller, ::run)
-            ActionTiles(controller, ::run, onSite, onDownloads)
-            Column(
-                modifier = Modifier.clip(RoundedCornerShape(20.dp)),
-                verticalArrangement = Arrangement.spacedBy(2.dp),
-            ) {
-                MenuRow(R.drawable.ic_add, stringResource(R.string.new_tab), run(onNewTab))
-                MenuRow(R.drawable.ic_history, stringResource(R.string.history), run(onHistory))
-                MenuRow(R.drawable.ic_bookmarks, stringResource(R.string.bookmarks), run(onBookmarks))
-                MenuRow(R.drawable.ic_shield, stringResource(R.string.adblock_title), run(onAdblock))
-                controller.clearableSite()?.let { site ->
-                    MenuRow(R.drawable.ic_delete, stringResource(R.string.clear_site_data), run { onClearData(site) })
-                }
+            PageActions(controller, ::run)
+            PageSwitches(controller, ::run, onSite)
+            Row(horizontalArrangement = Arrangement.spacedBy(8.dp)) {
+                ActionTile(R.drawable.ic_history, stringResource(R.string.history), run(onHistory), Modifier.weight(1f))
+                ActionTile(R.drawable.ic_bookmarks, stringResource(R.string.bookmarks), run(onBookmarks), Modifier.weight(1f))
+                ActionTile(R.drawable.ic_download, stringResource(R.string.downloads), run(onDownloads), Modifier.weight(1f))
+                ActionTile(R.drawable.ic_shield, stringResource(R.string.menu_adblock), run(onAdblock), Modifier.weight(1f))
             }
         }
     }
@@ -156,28 +149,20 @@ private fun PageRow(controller: BrowserController, run: (() -> Unit) -> () -> Un
     }
 }
 
+/** What can be done with the open page. */
 @Composable
-private fun ActionTiles(
-    controller: BrowserController,
-    run: (() -> Unit) -> () -> Unit,
-    onSite: () -> Unit,
-    onDownloads: () -> Unit,
-) {
+private fun PageActions(controller: BrowserController, run: (() -> Unit) -> () -> Unit) {
     val tab = controller.activeTab
-    val site = SiteKey.fromUrl(tab?.url)
-    val adblock = controller.adblock
-    val shielded = site != null && adblock.ready && adblock.policy.globalEnabled &&
-        !adblock.policy.isSiteExcepted(site)
+    val isPage = SiteKey.hostFromUrl(tab?.url) != null
     val phase = controller.translationFor(tab?.id).phase
     val translated = phase == TranslationPhase.TRANSLATED
     val translating = phase == TranslationPhase.TRANSLATING
     Row(horizontalArrangement = Arrangement.spacedBy(8.dp)) {
         ActionTile(
-            iconRes = if (shielded || site == null) R.drawable.ic_shield else R.drawable.ic_shield_off,
-            label = stringResource(R.string.menu_protection),
-            onClick = run(onSite),
-            enabled = site != null,
-            active = shielded,
+            iconRes = R.drawable.ic_article,
+            label = stringResource(R.string.reader_mode),
+            onClick = run(controller::openReader),
+            enabled = isPage,
             modifier = Modifier.weight(1f),
         )
         ActionTile(
@@ -192,23 +177,89 @@ private fun ActionTiles(
             onClick = run {
                 if (translated) controller.restoreActiveTranslation() else controller.translateActiveTab()
             },
-            enabled = site != null && !translating,
+            enabled = isPage && !translating,
             active = translated,
             modifier = Modifier.weight(1f),
         )
         ActionTile(
+            iconRes = R.drawable.ic_copy,
+            label = stringResource(R.string.copy_link),
+            onClick = run(controller::copyLink),
+            enabled = isPage,
+            modifier = Modifier.weight(1f),
+        )
+        ActionTile(
+            iconRes = R.drawable.ic_share,
+            label = stringResource(R.string.share),
+            onClick = run(controller::shareLink),
+            enabled = isPage,
+            modifier = Modifier.weight(1f),
+        )
+    }
+}
+
+/** What is on or off for the open page. */
+@Composable
+private fun PageSwitches(controller: BrowserController, run: (() -> Unit) -> () -> Unit, onSite: () -> Unit) {
+    val tab = controller.activeTab
+    val site = SiteKey.fromUrl(tab?.url)
+    val adblock = controller.adblock
+    val shielded = site != null && adblock.ready && adblock.policy.globalEnabled &&
+        !adblock.policy.isSiteExcepted(site)
+    Row(horizontalArrangement = Arrangement.spacedBy(8.dp)) {
+        SwitchTile(
+            iconRes = if (shielded || site == null) R.drawable.ic_shield else R.drawable.ic_shield_off,
+            label = stringResource(R.string.menu_protection),
+            onClick = run(onSite),
+            enabled = site != null,
+            active = shielded,
+            modifier = Modifier.weight(1f),
+        )
+        SwitchTile(
             iconRes = R.drawable.ic_desktop,
             label = stringResource(R.string.desktop_mode),
             onClick = run(controller::toggleDesktopMode),
             active = tab?.desktopMode == true,
             modifier = Modifier.weight(1f),
         )
-        ActionTile(
-            iconRes = R.drawable.ic_download,
-            label = stringResource(R.string.downloads),
-            onClick = run(onDownloads),
-            modifier = Modifier.weight(1f),
-        )
+    }
+}
+
+@Composable
+private fun SwitchTile(
+    @DrawableRes iconRes: Int,
+    label: String,
+    onClick: () -> Unit,
+    active: Boolean,
+    modifier: Modifier = Modifier,
+    enabled: Boolean = true,
+) {
+    val scheme = MaterialTheme.colorScheme
+    Surface(
+        onClick = onClick,
+        enabled = enabled,
+        modifier = modifier.alpha(if (enabled) 1f else DISABLED_ALPHA),
+        shape = RoundedCornerShape(20.dp),
+        color = if (active) scheme.primaryContainer else scheme.secondaryContainer,
+        contentColor = if (active) scheme.onPrimaryContainer else scheme.onSecondaryContainer,
+    ) {
+        Row(
+            modifier = Modifier
+                .heightIn(min = 56.dp)
+                .padding(horizontal = 14.dp, vertical = 8.dp),
+            verticalAlignment = Alignment.CenterVertically,
+        ) {
+            Icon(painterResource(iconRes), contentDescription = null, modifier = Modifier.size(22.dp))
+            Spacer(Modifier.width(12.dp))
+            Column {
+                Text(label, style = MaterialTheme.typography.labelLarge, maxLines = 1, overflow = TextOverflow.Ellipsis)
+                Text(
+                    text = stringResource(if (active) R.string.active else R.string.inactive),
+                    style = MaterialTheme.typography.labelSmall,
+                    maxLines = 1,
+                )
+            }
+        }
     }
 }
 
@@ -235,7 +286,8 @@ private fun ActionTile(
     ) {
         Column(
             modifier = Modifier
-                .height(72.dp)
+                .fillMaxWidth()
+                .heightIn(min = 68.dp)
                 .padding(horizontal = 4.dp),
             horizontalAlignment = Alignment.CenterHorizontally,
             verticalArrangement = Arrangement.spacedBy(6.dp, Alignment.CenterVertically),

@@ -303,7 +303,7 @@ fun BrowserScreen(
                 }
             }
         }
-        val pageShown = panel == null && !motion.deckVisible && !languagePickerOpen && !controller.isFullscreen && currentUrl != HOME_PAGE
+        val pageShown = panel == null && controller.reader == null && !motion.deckVisible && !languagePickerOpen && !controller.isFullscreen && currentUrl != HOME_PAGE
         StatusBarBackground(activity.window, pageHost.takeIf { pageShown })
         DeckChrome(
             controller = controller,
@@ -402,6 +402,7 @@ fun BrowserScreen(
                         )
                         Panel.Site -> SiteProtectionPanel(
                             controller = controller,
+                            onClearData = { siteToClear = it },
                             onClose = { panel = null },
                         )
                         Panel.Adblock -> AdblockPanel(
@@ -412,19 +413,33 @@ fun BrowserScreen(
                 }
             }
         }
+        SlidingPanel(controller.reader) { article ->
+            Surface(modifier = Modifier.fillMaxSize(), color = MaterialTheme.colorScheme.background) {
+                Box(Modifier.fillMaxSize().windowInsetsPadding(WindowInsets.safeDrawing)) {
+                    ReaderPanel(
+                        controller = controller,
+                        article = article,
+                        onClose = controller::closeReader,
+                        onOpen = { url ->
+                            controller.closeReader()
+                            openUrl(url)
+                        },
+                    )
+                }
+            }
+        }
+        BackHandler(enabled = controller.reader != null, onBack = controller::closeReader)
         controller.pendingDownload?.let { DownloadSheet(controller, it) }
         if (menuOpen) {
             BrowserMenu(
                 controller = controller,
                 profile = profile.takeIf { profiles.supported },
                 onProfiles = { profilesOpen = true },
-                onNewTab = { newTab() },
                 onSite = { panel = Panel.Site },
                 onDownloads = { panel = Panel.Downloads },
                 onHistory = { panel = Panel.History },
                 onBookmarks = { panel = Panel.Bookmarks },
                 onAdblock = { panel = Panel.Adblock },
-                onClearData = { siteToClear = it },
                 onClose = { menuOpen = false },
             )
         }
@@ -617,12 +632,17 @@ private fun BrowserBar(
     var completion by remember { mutableStateOf<Suggestion?>(null) }
     val index by rememberSuggestionIndex(controller, addressFocused)
     val google = rememberGoogleSuggestions(controller.googleSuggestions, typed, addressFocused && edited)
-    val rows = remember(index, typed, edited, completion, google) {
+    val clipboardLabel = stringResource(R.string.clipboard_open)
+    var clipboardLink by remember { mutableStateOf(false) }
+    val rows = remember(index, typed, edited, completion, google, clipboardLink) {
         val openTabs = controller.tabs.filter { it.id != controller.activeTabId && it.url != HOME_PAGE }
             .associate { shortAddress(it.url) to it.id }
         when {
             index == null -> emptyList()
-            !edited || typed.isBlank() -> index?.start(controller.activeTab?.url.orEmpty(), openTabs).orEmpty()
+            !edited || typed.isBlank() -> {
+                val offer = Suggestion(SuggestionKind.CLIPBOARD, clipboardLabel, url = "").takeIf { clipboardLink && !edited }
+                listOfNotNull(offer) + index?.start(controller.activeTab?.url.orEmpty(), openTabs).orEmpty()
+            }
             else -> index?.match(typed, PovCore.resolveAddress(typed.trim()), completion, google, openTabs).orEmpty()
         }
     }
@@ -651,6 +671,20 @@ private fun BrowserBar(
             TextFieldValue(value.text + added, TextRange(value.text.length, value.text.length + added.length))
         }
         onAddressChange(value.text)
+    }
+
+    fun fill(text: String) {
+        edited = true
+        typed = text
+        completion = null
+        fieldValue = TextFieldValue(text, TextRange(text.length))
+        onAddressChange(text)
+    }
+
+    fun pasteLink(open: Boolean) {
+        val text = controller.links.read()
+        val link = linkIn(text, PovCore::resolveAddress)
+        if (open && link != null) onSuggestion(Suggestion(SuggestionKind.PAGE, link, link)) else fill(link ?: text.trim())
     }
 
     BackHandler(enabled = addressFocused, onBack = onDismiss)
@@ -740,7 +774,7 @@ private fun BrowserBar(
                             rows = last[0],
                             highlightFirst = edited && typed.isNotBlank(),
                             maxHeight = listHeight,
-                            onOpen = onSuggestion,
+                            onOpen = { row -> if (row.kind == SuggestionKind.CLIPBOARD) pasteLink(open = true) else onSuggestion(row) },
                             onRemove = { row ->
                                 controller.removeHistory(row.historyUrls)
                                 if (row.url == completion?.url) {
@@ -748,13 +782,7 @@ private fun BrowserBar(
                                     fieldValue = TextFieldValue(typed, TextRange(typed.length))
                                 }
                             },
-                            onFill = { text ->
-                                edited = true
-                                typed = text
-                                completion = null
-                                fieldValue = TextFieldValue(text, TextRange(text.length))
-                                onAddressChange(text)
-                            },
+                            onFill = { row -> if (row.kind == SuggestionKind.CLIPBOARD) pasteLink(open = false) else fill(row.text) },
                         )
                     }
                     Row(
@@ -816,6 +844,7 @@ private fun BrowserBar(
                                                     typed = ""
                                                     completion = null
                                                     if (state.isFocused) {
+                                                    clipboardLink = controller.links.offersLink(controller.activeTab?.url.orEmpty())
                                                         fieldValue = fieldValue.copy(
                                                             selection = TextRange(0, fieldValue.text.length),
                                                         )

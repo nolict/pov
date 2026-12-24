@@ -2,6 +2,7 @@ package com.pov.browser
 
 import androidx.compose.foundation.clickable
 import androidx.compose.foundation.layout.Arrangement
+import androidx.compose.foundation.layout.Box
 import androidx.compose.foundation.layout.Column
 import androidx.compose.foundation.layout.PaddingValues
 import androidx.compose.foundation.layout.Row
@@ -52,7 +53,7 @@ import kotlinx.coroutines.Dispatchers
 import kotlinx.coroutines.withContext
 
 @Composable
-fun SiteProtectionPanel(controller: BrowserController, onClose: () -> Unit) {
+fun SiteProtectionPanel(controller: BrowserController, onClearData: (String) -> Unit, onClose: () -> Unit) {
     val manager = controller.adblock
     val policy = manager.policy
     val currentUrl = controller.activeTab?.url
@@ -157,6 +158,11 @@ fun SiteProtectionPanel(controller: BrowserController, onClose: () -> Unit) {
                             style = MaterialTheme.typography.bodySmall,
                             color = MaterialTheme.colorScheme.onSurfaceVariant,
                         )
+                    }
+                }
+                controller.clearableSite()?.let { clearable ->
+                    Box(Modifier.clip(RoundedCornerShape(20.dp))) {
+                        MenuRow(R.drawable.ic_delete, stringResource(R.string.clear_site_data), { onClearData(clearable) })
                     }
                 }
             }

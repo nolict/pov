@@ -5,7 +5,7 @@ import java.net.URLEncoder
 import java.util.Locale
 import kotlin.math.ln
 
-enum class SuggestionKind { PAGE, SEARCH }
+enum class SuggestionKind { PAGE, SEARCH, CLIPBOARD }
 
 /** One row above the address bar. */
 data class Suggestion(

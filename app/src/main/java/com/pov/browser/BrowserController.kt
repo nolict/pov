@@ -11,6 +11,7 @@ import android.graphics.BitmapFactory
 import android.graphics.Canvas
 import android.graphics.Color
 import android.net.Uri
+import android.os.Build
 import android.os.Handler
 import android.os.Looper
 import android.os.Message
@@ -173,6 +174,12 @@ class BrowserController(private val activity: Activity, private val profile: Bro
     val downloads: Downloads = Downloads.getInstance(activity)
     val externalApps = ExternalApps(activity)
     val googleSuggestions = GoogleSuggestions(activity)
+    val links = PageLinks(activity)
+    val readerSettings = ReaderSettings(activity)
+
+    /** The article shown in reader mode. */
+    var reader by mutableStateOf<ReaderArticle?>(null)
+        private set
     var blockedAppLink by mutableStateOf<BlockedAppLink?>(null)
         private set
     var pendingDownload by mutableStateOf<PendingDownload?>(null)
@@ -536,6 +543,49 @@ class BrowserController(private val activity: Activity, private val profile: Bro
             if (SiteKey.fromUrl(activeTab?.url) == site) reload()
             onDone()
         }
+    }
+
+    fun openReader() {
+        val webView = activeWebView ?: return
+        val tab = activeTab ?: return
+        val script = readerExtractJs(readerAsset("Readability.js"), readerAsset("Readability-readerable.js"))
+        webView.evaluateJavascript(script) { result ->
+            if (disposed || activeTab?.id != tab.id || activeTab?.url != tab.url) return@evaluateJavascript
+            reader = parseReaderArticle(tab.url, result)
+            if (reader == null) toast(R.string.reader_unavailable)
+        }
+    }
+
+    fun closeReader() {
+        reader = null
+    }
+
+    private fun readerAsset(name: String): String =
+        activity.assets.open("reader/$name").bufferedReader(Charsets.UTF_8).use { it.readText() }
+
+    /** Shows only prepared articles: no scripts, no storage, no files. */
+    fun createReaderWebView(): WebView {
+        val webView = WebView(activity)
+        if (webProfile != null) WebViewCompat.setProfile(webView, webProfile.name)
+        webView.settings.apply {
+            javaScriptEnabled = false
+            allowFileAccess = false
+            allowContentAccess = false
+            mixedContentMode = WebSettings.MIXED_CONTENT_NEVER_ALLOW
+        }
+        return webView
+    }
+
+    fun copyLink() {
+        val tab = activeTab?.takeIf { isWebUrl(it.url) } ?: return
+        links.copy(tab.url)
+        // Newer versions show their own confirmation.
+        if (Build.VERSION.SDK_INT < Build.VERSION_CODES.TIRAMISU) toast(R.string.link_copied)
+    }
+
+    fun shareLink() {
+        val tab = activeTab?.takeIf { isWebUrl(it.url) } ?: return
+        links.share(tab.url, tab.title)
     }
 
     fun stopLoading() {
