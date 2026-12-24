@@ -1,6 +1,8 @@
 package com.pov.browser
 
 import android.content.Context
+import java.util.concurrent.ExecutorService
+import java.util.concurrent.Executors
 import org.json.JSONArray
 import org.json.JSONObject
 
@@ -99,7 +101,13 @@ class BrowserStore(context: Context, profileId: String) {
         }
     }
 
+    /** Off the main thread: a long history takes a while to write down, and this runs on every visit. */
     fun saveHistory(entries: List<HistoryEntry>) {
+        val snapshot = entries.toList()
+        writer.execute { writeHistory(snapshot) }
+    }
+
+    private fun writeHistory(entries: List<HistoryEntry>) {
         val array = JSONArray()
         for (entry in entries) {
             array.put(
@@ -146,6 +154,7 @@ class BrowserStore(context: Context, profileId: String) {
     }
 
     private companion object {
+        val writer: ExecutorService = Executors.newSingleThreadExecutor()
         const val KEY_TABS = "tabs"
         const val KEY_ACTIVE_TAB = "active_tab"
         const val KEY_HISTORY = "history"

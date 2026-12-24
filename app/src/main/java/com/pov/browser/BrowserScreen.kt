@@ -11,9 +11,12 @@ import androidx.activity.compose.BackHandler
 import androidx.compose.animation.AnimatedVisibility
 import androidx.compose.animation.core.FastOutLinearInEasing
 import androidx.compose.animation.core.LinearOutSlowInEasing
+import androidx.compose.animation.core.animateFloatAsState
 import androidx.compose.animation.core.tween
+import androidx.compose.animation.expandVertically
 import androidx.compose.animation.fadeIn
 import androidx.compose.animation.fadeOut
+import androidx.compose.animation.shrinkVertically
 import androidx.compose.animation.slideInVertically
 import androidx.compose.animation.slideOutVertically
 import androidx.compose.foundation.background
@@ -24,6 +27,7 @@ import androidx.compose.foundation.gestures.awaitFirstDown
 import androidx.compose.foundation.gestures.detectDragGestures
 import androidx.compose.foundation.gestures.detectTapGestures
 import androidx.compose.foundation.layout.Box
+import androidx.compose.foundation.layout.BoxWithConstraints
 import androidx.compose.foundation.layout.Column
 import androidx.compose.foundation.layout.ExperimentalLayoutApi
 import androidx.compose.foundation.layout.Row
@@ -43,6 +47,7 @@ import androidx.compose.foundation.layout.only
 import androidx.compose.foundation.layout.padding
 import androidx.compose.foundation.layout.safeDrawing
 import androidx.compose.foundation.layout.size
+import androidx.compose.foundation.layout.statusBars
 import androidx.compose.foundation.layout.systemBars
 import androidx.compose.foundation.layout.union
 import androidx.compose.foundation.layout.width
@@ -83,6 +88,7 @@ import androidx.compose.ui.focus.focusRequester
 import androidx.compose.ui.focus.onFocusChanged
 import androidx.compose.ui.geometry.Offset
 import androidx.compose.ui.geometry.Size
+import androidx.compose.ui.graphics.Color
 import androidx.compose.ui.graphics.SolidColor
 import androidx.compose.ui.graphics.graphicsLayer
 import androidx.compose.ui.input.pointer.PointerEventPass
@@ -164,7 +170,7 @@ fun BrowserScreen(
         openUrl(if (trimmed.isEmpty()) HOME_PAGE else PovCore.resolveAddress(trimmed))
     }
 
-    val onHomeSearch: (String) -> Unit = remember { { input: String -> navigate(input) } }
+    val addressFocus = remember { FocusRequester() }
     val onHomeOpen: (String) -> Unit = remember { { url: String -> openUrl(url) } }
 
     fun selectTab(id: Long) {
@@ -220,7 +226,7 @@ fun BrowserScreen(
                         sites = homeSites,
                         iconFor = { url -> controller.siteIconFor(url) },
                         onRequestIcon = { url -> controller.requestSiteIcon(url) },
-                        onSearch = onHomeSearch,
+                        onSearch = { addressFocus.requestFocus() },
                         onOpen = onHomeOpen,
                         modifier = Modifier.fillMaxSize(),
                         profile = profile.takeIf { profiles.supported },
@@ -306,6 +312,17 @@ fun BrowserScreen(
             modifier = Modifier.fillMaxSize().zIndex(if (motion.open) 1f else 0f),
         )
         BrowserBar(
+            controller = controller,
+            focusRequester = addressFocus,
+            onSuggestion = { row ->
+                if (row.tabId != null) {
+                    controller.selectTab(row.tabId)
+                    clearInput()
+                } else {
+                    openUrl(row.url)
+                }
+            },
+            onDismiss = ::clearInput,
             motion = motion,
             modifier = Modifier.fillMaxSize(),
             // With one profile there is nothing to tell apart.
@@ -555,6 +572,10 @@ private const val KEYBOARD_HANDOVER_MS = 150L
 @OptIn(ExperimentalLayoutApi::class)
 @Composable
 private fun BrowserBar(
+    controller: BrowserController,
+    focusRequester: FocusRequester,
+    onSuggestion: (Suggestion) -> Unit,
+    onDismiss: () -> Unit,
     profile: BrowserProfile?,
     tabCount: Int,
     address: String,
@@ -589,18 +610,72 @@ private fun BrowserBar(
             ridesKeyboard = false
         }
     }
-    val focusRequester = remember { FocusRequester() }
     val keyboard = LocalSoftwareKeyboardController.current
+    // What the user typed, without the part of a known site that was added behind it.
+    var typed by remember { mutableStateOf("") }
+    var edited by remember { mutableStateOf(false) }
+    var completion by remember { mutableStateOf<Suggestion?>(null) }
+    val index by rememberSuggestionIndex(controller, addressFocused)
+    val google = rememberGoogleSuggestions(controller.googleSuggestions, typed, addressFocused && edited)
+    val rows = remember(index, typed, edited, completion, google) {
+        val openTabs = controller.tabs.filter { it.id != controller.activeTabId && it.url != HOME_PAGE }
+            .associate { shortAddress(it.url) to it.id }
+        when {
+            index == null -> emptyList()
+            !edited || typed.isBlank() -> index?.start(controller.activeTab?.url.orEmpty(), openTabs).orEmpty()
+            else -> index?.match(typed, PovCore.resolveAddress(typed.trim()), completion, google, openTabs).orEmpty()
+        }
+    }
+
+    fun type(value: TextFieldValue) {
+        if (value.text == fieldValue.text) {
+            // Only the cursor moved; that accepts the added part.
+            if (completion != null && value.selection != fieldValue.selection) {
+                typed = value.text
+                completion = null
+            }
+            fieldValue = value
+            return
+        }
+        val longer = value.text.length > typed.length && value.text.startsWith(typed)
+        val atEnd = value.selection.collapsed && value.selection.end == value.text.length
+        val fresh = !edited
+        edited = true
+        typed = value.text
+        // Never while deleting, or the added part could not be removed.
+        completion = if ((longer || fresh) && atEnd) index?.completionFor(value.text) else null
+        val added = completion?.detail?.drop(value.text.length).orEmpty()
+        fieldValue = if (added.isEmpty()) {
+            value
+        } else {
+            TextFieldValue(value.text + added, TextRange(value.text.length, value.text.length + added.length))
+        }
+        onAddressChange(value.text)
+    }
+
+    BackHandler(enabled = addressFocused, onBack = onDismiss)
     val site = if (addressFocused) null else SiteKey.hostFromUrl(fieldValue.text)?.removePrefix("www.")
     LaunchedEffect(address) {
         if (!addressFocused && fieldValue.text != address) {
             fieldValue = TextFieldValue(address, TextRange(address.length))
         }
     }
-    Box(
+    val dim by animateFloatAsState(if (addressFocused) 0.45f else 0f, tween(160), label = "dim")
+    BoxWithConstraints(
         modifier = modifier,
         contentAlignment = Alignment.BottomCenter,
     ) {
+        if (addressFocused || dim > 0f) {
+            Box(
+                Modifier
+                    .fillMaxSize()
+                    .drawBehind { drawRect(Color.Black, alpha = dim) }
+                    .pointerInput(Unit) { detectTapGestures { onDismiss() } },
+            )
+        }
+        val keyboardHeight = with(density) { maxOf(imeTarget.getBottom(density), navInsets.getBottom(density)).toDp() }
+        val topInset = with(density) { WindowInsets.statusBars.getTop(density).toDp() }
+        val listHeight = (maxHeight - keyboardHeight - topInset - 56.dp - 24.dp).coerceAtLeast(96.dp)
         Box(
             modifier = Modifier
                 .fillMaxWidth()
@@ -618,7 +693,6 @@ private fun BrowserBar(
             Surface(
                 modifier = Modifier
                     .fillMaxWidth()
-                    .height(56.dp)
                     .pointerInput(addressFocused) {
                         if (addressFocused) return@pointerInput
                         val tracker = VelocityTracker()
@@ -647,180 +721,217 @@ private fun BrowserBar(
                             if (axis) motion.dragSlide(amount.x) else motion.dragOverview(amount.y)
                         }
                     },
-                shape = CircleShape,
+                shape = RoundedCornerShape(28.dp),
                 color = scheme.surfaceContainer,
                 tonalElevation = 2.dp,
                 shadowElevation = 4.dp,
             ) {
-                Row(
-                    modifier = Modifier
-                        .fillMaxSize()
-                        .padding(horizontal = 4.dp),
-                    verticalAlignment = Alignment.CenterVertically,
-                ) {
-                    Box(
-                        modifier = Modifier
-                            .weight(1f)
-                            .height(42.dp)
-                            .clip(CircleShape)
-                            .background(scheme.surfaceContainerHigh)
-                            .drawBehind {
-                                if (loading) {
-                                    val fraction = (progress.coerceIn(0, 100) / 100f).coerceAtLeast(0.08f)
-                                    drawRect(
-                                        color = scheme.primary.copy(alpha = 0.16f),
-                                        size = Size(size.width * fraction, size.height),
-                                    )
+                Column {
+                    AnimatedVisibility(
+                        visible = addressFocused && rows.isNotEmpty(),
+                        enter = fadeIn(tween(140)) + expandVertically(tween(180, easing = LinearOutSlowInEasing), Alignment.Bottom),
+                        exit = fadeOut(tween(90)) + shrinkVertically(tween(130), Alignment.Bottom),
+                    ) {
+                        // Keep the rows while the list closes.
+                        val last = remember { arrayOf(rows) }
+                        if (rows.isNotEmpty()) last[0] = rows
+                        SuggestionList(
+                            controller = controller,
+                            rows = last[0],
+                            highlightFirst = edited && typed.isNotBlank(),
+                            maxHeight = listHeight,
+                            onOpen = onSuggestion,
+                            onRemove = { row ->
+                                controller.removeHistory(row.historyUrls)
+                                if (row.url == completion?.url) {
+                                    completion = null
+                                    fieldValue = TextFieldValue(typed, TextRange(typed.length))
                                 }
                             },
-                        contentAlignment = Alignment.Center,
+                            onFill = { text ->
+                                edited = true
+                                typed = text
+                                completion = null
+                                fieldValue = TextFieldValue(text, TextRange(text.length))
+                                onAddressChange(text)
+                            },
+                        )
+                    }
+                    Row(
+                        modifier = Modifier
+                            .fillMaxWidth()
+                            .height(56.dp)
+                            .padding(horizontal = 4.dp),
+                        verticalAlignment = Alignment.CenterVertically,
                     ) {
-                        Row(
+                        Box(
                             modifier = Modifier
-                                .fillMaxSize()
-                                .padding(start = 12.dp, end = 2.dp),
-                            verticalAlignment = Alignment.CenterVertically,
+                                .weight(1f)
+                                .height(42.dp)
+                                .clip(CircleShape)
+                                .background(scheme.surfaceContainerHigh)
+                                .drawBehind {
+                                    if (loading) {
+                                        val fraction = (progress.coerceIn(0, 100) / 100f).coerceAtLeast(0.08f)
+                                        drawRect(
+                                            color = scheme.primary.copy(alpha = 0.16f),
+                                            size = Size(size.width * fraction, size.height),
+                                        )
+                                    }
+                                },
+                            contentAlignment = Alignment.Center,
                         ) {
-                            if (site != null) {
-                                TabFavicon(icon = favicon, isHome = false, title = site, size = 20.dp)
-                            } else {
-                                Icon(
-                                    Icons.Filled.Search,
-                                    contentDescription = null,
-                                    tint = scheme.onSurfaceVariant,
-                                    modifier = Modifier.size(18.dp),
-                                )
-                            }
-                            Spacer(Modifier.width(8.dp))
-                            Box(
+                            Row(
                                 modifier = Modifier
-                                    .weight(1f)
-                                    .fillMaxHeight(),
-                                contentAlignment = Alignment.CenterStart,
+                                    .fillMaxSize()
+                                    .padding(start = 12.dp, end = 2.dp),
+                                verticalAlignment = Alignment.CenterVertically,
                             ) {
-                                BasicTextField(
-                                    value = fieldValue,
-                                    onValueChange = {
-                                        fieldValue = it
-                                        onAddressChange(it.text)
-                                    },
-                                    modifier = Modifier
-                                        .fillMaxWidth()
-                                        .focusRequester(focusRequester)
-                                        .onFocusChanged { state ->
-                                            addressFocused = state.isFocused
-                                            onAddressFocus(state.isFocused)
-                                        },
-                                    singleLine = true,
-                                    textStyle = MaterialTheme.typography.bodyMedium.copy(color = scheme.onSurface),
-                                    cursorBrush = SolidColor(scheme.primary),
-                                    keyboardOptions = KeyboardOptions(
-                                        keyboardType = KeyboardType.Uri,
-                                        imeAction = ImeAction.Go,
-                                    ),
-                                    keyboardActions = KeyboardActions(onGo = { onGo() }),
-                                    decorationBox = { innerTextField ->
-                                        Box(contentAlignment = Alignment.CenterStart) {
-                                            if (fieldValue.text.isEmpty()) {
-                                                Text(
-                                                    text = stringResource(R.string.address_hint),
-                                                    style = MaterialTheme.typography.bodyMedium,
-                                                    color = scheme.onSurfaceVariant,
-                                                    maxLines = 1,
-                                                    overflow = TextOverflow.Ellipsis,
-                                                )
-                                            }
-                                            if (site != null) {
-                                                // Cut the start, so a long subdomain cannot hide the real domain.
-                                                Text(
-                                                    text = site,
-                                                    style = MaterialTheme.typography.bodyMedium,
-                                                    color = scheme.onSurface,
-                                                    maxLines = 1,
-                                                    overflow = TextOverflow.StartEllipsis,
-                                                )
-                                            }
-                                            Box(Modifier.alpha(if (site == null) 1f else 0f)) { innerTextField() }
-                                        }
-                                    },
-                                )
-                                if (!addressFocused) {
-                                    Box(
-                                        modifier = Modifier
-                                            .matchParentSize()
-                                            .pointerInput(Unit) {
-                                                detectTapGestures {
-                                                    fieldValue = fieldValue.copy(
-                                                        selection = TextRange(0, fieldValue.text.length),
-                                                    )
-                                                    focusRequester.requestFocus()
-                                                    keyboard?.show()
-                                                }
-                                            },
+                                if (site != null) {
+                                    TabFavicon(icon = favicon, isHome = false, title = site, size = 20.dp)
+                                } else {
+                                    Icon(
+                                        Icons.Filled.Search,
+                                        contentDescription = null,
+                                        tint = scheme.onSurfaceVariant,
+                                        modifier = Modifier.size(18.dp),
                                     )
                                 }
-                            }
-                            IconButton(
-                                onClick = onMenuOpen,
-                                modifier = Modifier.size(38.dp),
-                            ) {
-                                Box(Modifier.fillMaxSize()) {
-                                    Icon(
-                                        Icons.Filled.MoreVert,
-                                        contentDescription = if (profile == null) {
-                                            stringResource(R.string.menu)
-                                        } else {
-                                            stringResource(R.string.menu_with_profile, profile.name)
-                                        },
-                                        tint = scheme.onSurfaceVariant,
+                                Spacer(Modifier.width(8.dp))
+                                Box(
+                                    modifier = Modifier
+                                        .weight(1f)
+                                        .fillMaxHeight(),
+                                    contentAlignment = Alignment.CenterStart,
+                                ) {
+                                    BasicTextField(
+                                        value = fieldValue,
+                                        onValueChange = ::type,
                                         modifier = Modifier
-                                            .align(Alignment.Center)
-                                            .size(20.dp),
+                                            .fillMaxWidth()
+                                            .focusRequester(focusRequester)
+                                            .onFocusChanged { state ->
+                                                if (state.isFocused != addressFocused) {
+                                                    edited = false
+                                                    typed = ""
+                                                    completion = null
+                                                    if (state.isFocused) {
+                                                        fieldValue = fieldValue.copy(
+                                                            selection = TextRange(0, fieldValue.text.length),
+                                                        )
+                                                    }
+                                                }
+                                                addressFocused = state.isFocused
+                                                onAddressFocus(state.isFocused)
+                                            },
+                                        singleLine = true,
+                                        textStyle = MaterialTheme.typography.bodyMedium.copy(color = scheme.onSurface),
+                                        cursorBrush = SolidColor(scheme.primary),
+                                        keyboardOptions = KeyboardOptions(
+                                            keyboardType = KeyboardType.Uri,
+                                            imeAction = ImeAction.Go,
+                                        ),
+                                        keyboardActions = KeyboardActions(onGo = { completion?.let(onSuggestion) ?: onGo() }),
+                                        decorationBox = { innerTextField ->
+                                            Box(contentAlignment = Alignment.CenterStart) {
+                                                if (fieldValue.text.isEmpty()) {
+                                                    Text(
+                                                        text = stringResource(R.string.address_hint),
+                                                        style = MaterialTheme.typography.bodyMedium,
+                                                        color = scheme.onSurfaceVariant,
+                                                        maxLines = 1,
+                                                        overflow = TextOverflow.Ellipsis,
+                                                    )
+                                                }
+                                                if (site != null) {
+                                                    // Cut the start, so a long subdomain cannot hide the real domain.
+                                                    Text(
+                                                        text = site,
+                                                        style = MaterialTheme.typography.bodyMedium,
+                                                        color = scheme.onSurface,
+                                                        maxLines = 1,
+                                                        overflow = TextOverflow.StartEllipsis,
+                                                    )
+                                                }
+                                                Box(Modifier.alpha(if (site == null) 1f else 0f)) { innerTextField() }
+                                            }
+                                        },
                                     )
-                                    if (profile != null) {
+                                    if (!addressFocused) {
                                         Box(
-                                            Modifier
-                                                .align(Alignment.TopEnd)
-                                                .padding(top = 6.dp, end = 5.dp)
-                                                .size(10.dp)
-                                                .background(profileColor(profile.color), CircleShape),
+                                            modifier = Modifier
+                                                .matchParentSize()
+                                                .pointerInput(Unit) {
+                                                    detectTapGestures {
+                                                        focusRequester.requestFocus()
+                                                        keyboard?.show()
+                                                    }
+                                                },
                                         )
+                                    }
+                                }
+                                IconButton(
+                                    onClick = onMenuOpen,
+                                    modifier = Modifier.size(38.dp),
+                                ) {
+                                    Box(Modifier.fillMaxSize()) {
+                                        Icon(
+                                            Icons.Filled.MoreVert,
+                                            contentDescription = if (profile == null) {
+                                                stringResource(R.string.menu)
+                                            } else {
+                                                stringResource(R.string.menu_with_profile, profile.name)
+                                            },
+                                            tint = scheme.onSurfaceVariant,
+                                            modifier = Modifier
+                                                .align(Alignment.Center)
+                                                .size(20.dp),
+                                        )
+                                        if (profile != null) {
+                                            Box(
+                                                Modifier
+                                                    .align(Alignment.TopEnd)
+                                                    .padding(top = 6.dp, end = 5.dp)
+                                                    .size(10.dp)
+                                                    .background(profileColor(profile.color), CircleShape),
+                                            )
+                                        }
                                     }
                                 }
                             }
                         }
-                    }
-                    IconButton(
-                        onClick = onNewTab,
-                        modifier = Modifier.size(48.dp),
-                    ) {
-                        Icon(
-                            Icons.Filled.Add,
-                            contentDescription = stringResource(R.string.new_tab),
-                            tint = scheme.primary,
-                            modifier = Modifier.size(24.dp),
-                        )
-                    }
-                    Box(
-                        modifier = Modifier
-                            .size(48.dp)
-                            .clip(CircleShape)
-                            .clickable(onClick = onTabs),
-                        contentAlignment = Alignment.Center,
-                    ) {
+                        IconButton(
+                            onClick = onNewTab,
+                            modifier = Modifier.size(48.dp),
+                        ) {
+                            Icon(
+                                Icons.Filled.Add,
+                                contentDescription = stringResource(R.string.new_tab),
+                                tint = scheme.primary,
+                                modifier = Modifier.size(24.dp),
+                            )
+                        }
                         Box(
                             modifier = Modifier
-                                .defaultMinSize(minWidth = 22.dp, minHeight = 20.dp)
-                                .height(20.dp)
-                                .border(2.dp, scheme.onSurfaceVariant, RoundedCornerShape(6.dp))
-                                .padding(horizontal = 4.dp),
+                                .size(48.dp)
+                                .clip(CircleShape)
+                                .clickable(onClick = onTabs),
                             contentAlignment = Alignment.Center,
                         ) {
-                            Text(
-                                text = if (tabCount > 99) "99+" else tabCount.toString(),
-                                style = MaterialTheme.typography.labelSmall,
-                                color = scheme.onSurfaceVariant,
-                            )
+                            Box(
+                                modifier = Modifier
+                                    .defaultMinSize(minWidth = 22.dp, minHeight = 20.dp)
+                                    .height(20.dp)
+                                    .border(2.dp, scheme.onSurfaceVariant, RoundedCornerShape(6.dp))
+                                    .padding(horizontal = 4.dp),
+                                contentAlignment = Alignment.Center,
+                            ) {
+                                Text(
+                                    text = if (tabCount > 99) "99+" else tabCount.toString(),
+                                    style = MaterialTheme.typography.labelSmall,
+                                    color = scheme.onSurfaceVariant,
+                                )
+                            }
                         }
                     }
                 }

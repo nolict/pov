@@ -172,6 +172,7 @@ class BrowserController(private val activity: Activity, private val profile: Bro
     private val requestedSiteIcons = mutableSetOf<String>()
     val downloads: Downloads = Downloads.getInstance(activity)
     val externalApps = ExternalApps(activity)
+    val googleSuggestions = GoogleSuggestions(activity)
     var blockedAppLink by mutableStateOf<BlockedAppLink?>(null)
         private set
     var pendingDownload by mutableStateOf<PendingDownload?>(null)
@@ -540,6 +541,10 @@ class BrowserController(private val activity: Activity, private val profile: Bro
     fun stopLoading() {
         activeWebView?.stopLoading()
         activeTab?.let { tab -> updateTab(tab.id) { it.copy(loading = false) } }
+    }
+
+    fun removeHistory(urls: List<String>) {
+        if (history.removeAll { it.url in urls }) store.saveHistory(history)
     }
 
     fun clearHistory() {
@@ -1572,16 +1577,18 @@ class BrowserController(private val activity: Activity, private val profile: Bro
 
     fun siteIconFor(url: String): Bitmap? = siteHost(url)?.let { siteIcons[it] }
 
-    fun requestSiteIcon(url: String) {
+    /** Loads the saved icon of a site; with [fetch] a missing one is looked up online. */
+    fun requestSiteIcon(url: String, fetch: Boolean = true) {
         val host = siteHost(url) ?: return
         if (siteIcons.containsKey(host) || !requestedSiteIcons.add(host)) return
         val submitted = submitIconTask {
             val file = siteIconFile(host)
             val cached = runCatching { BitmapFactory.decodeFile(file.path) }.getOrNull()
-            val icon = cached ?: fetchSiteIcon(host)?.also { saveSiteIcon(host, it) }
+            val icon = cached ?: if (fetch) fetchSiteIcon(host)?.also { saveSiteIcon(host, it) } else null
             activity.runOnUiThread {
                 if (disposed) return@runOnUiThread
                 if (icon != null && !icon.isRecycled) siteIcons[host] = icon
+                if (icon == null && !fetch) requestedSiteIcons.remove(host)
             }
         }
         if (!submitted) requestedSiteIcons.remove(host)
@@ -1717,7 +1724,7 @@ class BrowserController(private val activity: Activity, private val profile: Bro
     }
 
     private companion object {
-        const val MAX_HISTORY = 200
+        const val MAX_HISTORY = 1_000
         const val PICTURE_PIXEL_BUDGET = 1_200_000
         const val BRIDGE_NAME = "PovTranslate"
         const val MAX_SCRIPTLET_ORIGINS = 40

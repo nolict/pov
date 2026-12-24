@@ -5,13 +5,11 @@ import android.net.Uri
 import androidx.compose.foundation.Image
 import androidx.compose.foundation.background
 import androidx.compose.foundation.clickable
-import androidx.compose.foundation.gestures.detectTapGestures
 import androidx.compose.foundation.layout.Arrangement
 import androidx.compose.foundation.layout.Box
 import androidx.compose.foundation.layout.Column
 import androidx.compose.foundation.layout.Row
 import androidx.compose.foundation.layout.Spacer
-import androidx.compose.foundation.layout.fillMaxHeight
 import androidx.compose.foundation.layout.fillMaxSize
 import androidx.compose.foundation.layout.fillMaxWidth
 import androidx.compose.foundation.layout.height
@@ -22,9 +20,6 @@ import androidx.compose.foundation.layout.width
 import androidx.compose.foundation.rememberScrollState
 import androidx.compose.foundation.shape.CircleShape
 import androidx.compose.foundation.shape.RoundedCornerShape
-import androidx.compose.foundation.text.BasicTextField
-import androidx.compose.foundation.text.KeyboardActions
-import androidx.compose.foundation.text.KeyboardOptions
 import androidx.compose.foundation.verticalScroll
 import androidx.compose.material.icons.Icons
 import androidx.compose.material.icons.filled.Search
@@ -36,28 +31,15 @@ import androidx.compose.material3.Text
 import androidx.compose.runtime.Composable
 import androidx.compose.runtime.LaunchedEffect
 import androidx.compose.runtime.getValue
-import androidx.compose.runtime.mutableStateOf
-import androidx.compose.runtime.remember
 import androidx.compose.runtime.setValue
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.draw.clip
-import androidx.compose.ui.focus.FocusRequester
-import androidx.compose.ui.focus.focusRequester
-import androidx.compose.ui.focus.onFocusChanged
-import androidx.compose.ui.graphics.SolidColor
 import androidx.compose.ui.graphics.asImageBitmap
-import androidx.compose.ui.input.pointer.pointerInput
 import androidx.compose.ui.layout.ContentScale
-import androidx.compose.ui.platform.LocalFocusManager
-import androidx.compose.ui.platform.LocalSoftwareKeyboardController
 import androidx.compose.ui.res.stringResource
 import androidx.compose.ui.semantics.contentDescription
 import androidx.compose.ui.semantics.semantics
-import androidx.compose.ui.text.TextRange
-import androidx.compose.ui.text.input.ImeAction
-import androidx.compose.ui.text.input.KeyboardType
-import androidx.compose.ui.text.input.TextFieldValue
 import androidx.compose.ui.text.style.TextAlign
 import androidx.compose.ui.text.style.TextOverflow
 import androidx.compose.ui.unit.dp
@@ -67,7 +49,7 @@ fun HomePage(
     sites: List<HistoryEntry>,
     iconFor: (String) -> Bitmap?,
     onRequestIcon: (String) -> Unit,
-    onSearch: (String) -> Unit,
+    onSearch: () -> Unit,
     onOpen: (String) -> Unit,
     modifier: Modifier = Modifier,
     profile: BrowserProfile? = null,
@@ -104,7 +86,7 @@ fun HomePage(
         )
         Spacer(Modifier.height(20.dp))
         HomeSearchField(
-            onSearch = onSearch,
+            onClick = onSearch,
             modifier = Modifier.fillMaxWidth(),
         )
         Spacer(Modifier.height(32.dp))
@@ -149,28 +131,12 @@ fun HomePage(
     }
 }
 
+/** Looks like a field, but typing happens in the address bar, where the suggestions are. */
 @Composable
-private fun HomeSearchField(
-    onSearch: (String) -> Unit,
-    modifier: Modifier = Modifier,
-) {
+private fun HomeSearchField(onClick: () -> Unit, modifier: Modifier = Modifier) {
     val scheme = MaterialTheme.colorScheme
-    val focusManager = LocalFocusManager.current
-    val keyboard = LocalSoftwareKeyboardController.current
-    val focusRequester = remember { FocusRequester() }
-    var query by remember { mutableStateOf(TextFieldValue("")) }
-    var focused by remember { mutableStateOf(false) }
-
-    fun submit() {
-        val input = query.text.trim()
-        if (input.isEmpty()) return
-        focusManager.clearFocus()
-        keyboard?.hide()
-        onSearch(input)
-        query = TextFieldValue("")
-    }
-
     Surface(
+        onClick = onClick,
         modifier = modifier.height(56.dp),
         shape = CircleShape,
         color = scheme.surfaceContainerHigh,
@@ -178,71 +144,23 @@ private fun HomeSearchField(
         shadowElevation = 1.dp,
     ) {
         Row(
-            modifier = Modifier
-                .fillMaxSize()
-                .padding(start = 4.dp, end = 12.dp),
+            modifier = Modifier.padding(horizontal = 15.dp),
             verticalAlignment = Alignment.CenterVertically,
         ) {
-            IconButton(onClick = { submit() }, modifier = Modifier.size(44.dp)) {
-                Icon(
-                    Icons.Filled.Search,
-                    contentDescription = stringResource(R.string.search),
-                    tint = scheme.onSurfaceVariant,
-                    modifier = Modifier.size(22.dp),
-                )
-            }
-            Box(
-                modifier = Modifier
-                    .weight(1f)
-                    .fillMaxHeight(),
-                contentAlignment = Alignment.CenterStart,
-            ) {
-                BasicTextField(
-                    value = query,
-                    onValueChange = { query = it },
-                    modifier = Modifier
-                        .fillMaxWidth()
-                        .focusRequester(focusRequester)
-                        .onFocusChanged { focused = it.isFocused },
-                    singleLine = true,
-                    textStyle = MaterialTheme.typography.bodyLarge.copy(color = scheme.onSurface),
-                    cursorBrush = SolidColor(scheme.primary),
-                    keyboardOptions = KeyboardOptions(
-                        keyboardType = KeyboardType.Uri,
-                        imeAction = ImeAction.Search,
-                    ),
-                    keyboardActions = KeyboardActions(onSearch = { submit() }),
-                    decorationBox = { innerTextField ->
-                        Box(contentAlignment = Alignment.CenterStart) {
-                            if (query.text.isEmpty()) {
-                                Text(
-                                    text = stringResource(R.string.address_hint),
-                                    style = MaterialTheme.typography.bodyLarge,
-                                    color = scheme.onSurfaceVariant,
-                                    maxLines = 1,
-                                    overflow = TextOverflow.Ellipsis,
-                                )
-                            }
-                            innerTextField()
-                        }
-                    },
-                )
-                if (!focused) {
-                    Box(
-                        modifier = Modifier
-                            .matchParentSize()
-                            .pointerInput(Unit) {
-                                detectTapGestures {
-                                    query = query.copy(
-                                        selection = TextRange(0, query.text.length),
-                                    )
-                                    focusRequester.requestFocus()
-                                    keyboard?.show()
-                                }
-                            },
-                    )
-                }
-            }
+            Icon(
+                Icons.Filled.Search,
+                contentDescription = null,
+                tint = scheme.onSurfaceVariant,
+                modifier = Modifier.size(22.dp),
+            )
+            Spacer(Modifier.width(11.dp))
+            Text(
+                text = stringResource(R.string.address_hint),
+                style = MaterialTheme.typography.bodyLarge,
+                color = scheme.onSurfaceVariant,
+                maxLines = 1,
+                overflow = TextOverflow.Ellipsis,
+            )
         }
     }
 }

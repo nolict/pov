@@ -41,6 +41,12 @@
     </string-array>
     <string name="done">Selesai</string>
     <string name="save">Simpan</string>
+    <string name="switch_to_tab">Pindah ke tab</string>
+    <string name="remove_from_history">Hapus %1$s dari riwayat</string>
+    <string name="fill_suggestion">Lanjutkan mengetik %1$s</string>
+    <string name="privacy">Privasi</string>
+    <string name="google_suggestions">Saran pencarian Google</string>
+    <string name="google_suggestions_desc">Teks yang kamu ketik di address bar dikirim ke Google untuk menampilkan saran. Alamat web lengkap tidak dikirim. Berlaku untuk semua profil.</string>
     <string name="undo">Batalkan</string>
     <plurals name="tabs_closed">
         <item quantity="other">%1$d tab ditutup</item>

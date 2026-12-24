@@ -283,6 +283,17 @@ fun AdblockPanel(controller: BrowserController, onClose: () -> Unit) {
                     }
                 }
             }
+            item(key = "privacy_header") {
+                SectionTitle(stringResource(R.string.privacy))
+            }
+            item(key = "google_suggestions") {
+                SwitchCard(
+                    title = stringResource(R.string.google_suggestions),
+                    description = stringResource(R.string.google_suggestions_desc),
+                    checked = controller.googleSuggestions.enabled,
+                    onCheckedChange = controller.googleSuggestions::enable,
+                )
+            }
             item(key = "custom_header") {
                 SectionTitle(stringResource(R.string.adblock_custom_lists))
             }
