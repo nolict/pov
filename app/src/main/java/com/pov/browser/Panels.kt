@@ -678,7 +678,7 @@ private fun Modifier.layoutWidth(width: () -> Float): Modifier = layout { measur
 }
 
 @Composable
-private fun TabFavicon(
+fun TabFavicon(
     icon: Bitmap?,
     isHome: Boolean,
     title: String,

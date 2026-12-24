@@ -3,6 +3,7 @@ package com.pov.browser
 import android.app.Activity
 import android.content.Context
 import android.content.ContextWrapper
+import android.graphics.Bitmap
 import android.widget.FrameLayout
 import androidx.activity.compose.BackHandler
 import androidx.compose.foundation.background
@@ -56,6 +57,7 @@ import androidx.compose.runtime.remember
 import androidx.compose.runtime.setValue
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
+import androidx.compose.ui.draw.alpha
 import androidx.compose.ui.draw.clip
 import androidx.compose.ui.draw.drawBehind
 import androidx.compose.ui.focus.FocusRequester
@@ -233,6 +235,7 @@ fun BrowserScreen() {
             modifier = Modifier.fillMaxSize(),
             tabCount = controller.tabs.size,
             address = address,
+            favicon = controller.siteIconFor(currentUrl),
             onAddressChange = { address = it },
             onAddressFocus = { focused ->
                 if (focused) {
@@ -413,6 +416,7 @@ private const val BLOCKED_BAR_VISIBLE_MS = 6_000L
 private fun BrowserBar(
     tabCount: Int,
     address: String,
+    favicon: Bitmap?,
     onAddressChange: (String) -> Unit,
     onAddressFocus: (Boolean) -> Unit,
     onGo: () -> Unit,
@@ -430,6 +434,7 @@ private fun BrowserBar(
     var addressFocused by remember { mutableStateOf(false) }
     val focusRequester = remember { FocusRequester() }
     val keyboard = LocalSoftwareKeyboardController.current
+    val site = if (addressFocused) null else SiteKey.hostFromUrl(fieldValue.text)?.removePrefix("www.")
     LaunchedEffect(address) {
         if (!addressFocused && fieldValue.text != address) {
             fieldValue = TextFieldValue(address, TextRange(address.length))
@@ -489,15 +494,17 @@ private fun BrowserBar(
                                 .padding(start = 12.dp, end = 2.dp),
                             verticalAlignment = Alignment.CenterVertically,
                         ) {
-                            if (!fieldValue.text.startsWith("http")) {
+                            if (site != null) {
+                                TabFavicon(icon = favicon, isHome = false, title = site, size = 20.dp)
+                            } else {
                                 Icon(
                                     Icons.Filled.Search,
                                     contentDescription = null,
                                     tint = scheme.onSurfaceVariant,
                                     modifier = Modifier.size(18.dp),
                                 )
-                                Spacer(Modifier.width(8.dp))
                             }
+                            Spacer(Modifier.width(8.dp))
                             Box(
                                 modifier = Modifier
                                     .weight(1f)
@@ -536,7 +543,17 @@ private fun BrowserBar(
                                                     overflow = TextOverflow.Ellipsis,
                                                 )
                                             }
-                                            innerTextField()
+                                            if (site != null) {
+                                                // Cut the start, so a long subdomain cannot hide the real domain.
+                                                Text(
+                                                    text = site,
+                                                    style = MaterialTheme.typography.bodyMedium,
+                                                    color = scheme.onSurface,
+                                                    maxLines = 1,
+                                                    overflow = TextOverflow.StartEllipsis,
+                                                )
+                                            }
+                                            Box(Modifier.alpha(if (site == null) 1f else 0f)) { innerTextField() }
                                         }
                                     },
                                 )
