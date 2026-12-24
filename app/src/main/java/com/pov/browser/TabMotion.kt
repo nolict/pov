@@ -194,7 +194,7 @@ class TabMotion(private val controller: BrowserController, private val scope: Co
         entering = true
         controller.deckOpen = false
         clearCover()
-        controller.newTab()
+        controller.newTab(openerId = controller.activeTabId)
         move {
             enter.snapTo(0f)
             pageAlpha.snapTo(1f)

@@ -96,7 +96,21 @@ data class BrowserTab(
     val canGoForward: Boolean = false,
     val pinned: Boolean = false,
     val desktopMode: Boolean = false,
+    /** The tab this one was opened from; it may be closed by now. */
+    val openerId: Long? = null,
+    /** The first page of this tab was opened from its home page, which is not in the WebView's history. */
+    val fromHome: Boolean = false,
 )
+
+internal enum class BackStep { PAGE, HOME, OPENER, LEAVE }
+
+/** Where the back button leads from [tab]; LEAVE lets Android close the app. */
+internal fun backStep(tab: BrowserTab, tabs: List<BrowserTab>): BackStep = when {
+    tab.canGoBack -> BackStep.PAGE
+    tab.fromHome -> BackStep.HOME
+    tabs.any { it.id == tab.openerId } -> BackStep.OPENER
+    else -> BackStep.LEAVE
+}
 
 /** Tabs closed in the deck in that order, kept for undo; [placeholderId] is the home tab opened in their place. */
 data class ClosedTabs(
@@ -420,8 +434,8 @@ class BrowserController(private val activity: Activity, private val profile: Bro
         persistTabs()
     }
 
-    fun newTab(url: String = HOME_PAGE, select: Boolean = true) {
-        val tab = BrowserTab(id = nextId++, url = url)
+    fun newTab(url: String = HOME_PAGE, select: Boolean = true, openerId: Long? = null) {
+        val tab = BrowserTab(id = nextId++, url = url, openerId = openerId)
         tabs.add(tab)
         if (select) {
             activeTabId = tab.id
@@ -516,7 +530,13 @@ class BrowserController(private val activity: Activity, private val profile: Bro
         val restored = closed.tabs.map { (index, tab) ->
             IndexedValue(
                 index,
-                tab.copy(id = ids.getValue(tab.id), loading = false, canGoBack = false, canGoForward = false),
+                tab.copy(
+                    id = ids.getValue(tab.id),
+                    loading = false,
+                    canGoBack = false,
+                    canGoForward = false,
+                    openerId = ids[tab.openerId] ?: tab.openerId,
+                ),
             )
         }
         for ((id, picture) in closed.pictures) thumbnails[ids.getValue(id)] = picture
@@ -542,8 +562,9 @@ class BrowserController(private val activity: Activity, private val profile: Bro
                 title = "",
                 loading = !home,
                 progress = if (home) 100 else 0,
-                canGoBack = false,
+                canGoBack = !home && it.canGoBack,
                 canGoForward = false,
+                fromHome = !home && (it.fromHome || it.url == HOME_PAGE),
             )
         }
         val webView = webViews[tab.id]
@@ -558,8 +579,19 @@ class BrowserController(private val activity: Activity, private val profile: Bro
         persistTabs()
     }
 
+    fun canStepBack(): Boolean = activeTab?.let { backStep(it, tabs) != BackStep.LEAVE } == true
+
     fun goBack() {
-        activeWebView?.goBack()
+        val tab = activeTab ?: return
+        when (backStep(tab, tabs)) {
+            BackStep.PAGE -> activeWebView?.goBack()
+            BackStep.HOME -> navigate(HOME_PAGE)
+            BackStep.OPENER -> {
+                selectTab(checkNotNull(tab.openerId), capture = false)
+                closeTab(tab.id)
+            }
+            BackStep.LEAVE -> Unit
+        }
     }
 
     fun goForward() {
@@ -719,7 +751,7 @@ class BrowserController(private val activity: Activity, private val profile: Bro
         val index = childIndex(tabs.map { it.id }, linkOpeners, hold.tabId)
         linkOpeners[id] = hold.tabId
         hold.pageUrl?.let { popupOpeners[id] = it }
-        tabs.add(index, BrowserTab(id = id, url = url, title = title, loading = true))
+        tabs.add(index, BrowserTab(id = id, url = url, title = title, loading = true, openerId = hold.tabId))
         val webView = createWebView(id)
         // Not on the screen yet, but the page must know how wide it will be.
         host?.let {
@@ -936,7 +968,7 @@ class BrowserController(private val activity: Activity, private val profile: Bro
     /** Opens the page a download came from; the next download there may continue the old file. */
     fun renewLink(record: DownloadRecord) {
         renewingId = record.id
-        newTab(record.pageUrl ?: return)
+        newTab(record.pageUrl ?: return, openerId = activeTabId)
         toast(R.string.download_renew_hint)
     }
 
@@ -1099,7 +1131,7 @@ class BrowserController(private val activity: Activity, private val profile: Bro
         popup.openerUrl?.let { popupOpeners[id] = it }
         val openerIndex = tabs.indexOfFirst { it.id == popup.openerId }
         val index = if (openerIndex >= 0) openerIndex + 1 else tabs.size
-        tabs.add(index, BrowserTab(id = id, url = url, loading = true))
+        tabs.add(index, BrowserTab(id = id, url = url, loading = true, openerId = popup.openerId))
         activeTabId = id
         showActiveTab()
         persistTabs()
