@@ -46,7 +46,6 @@ import androidx.compose.material.icons.Icons
 import androidx.compose.material.icons.filled.Add
 import androidx.compose.material.icons.filled.Close
 import androidx.compose.material.icons.filled.Delete
-import androidx.compose.material.icons.filled.Search
 import androidx.compose.material3.Button
 import androidx.compose.material3.ButtonDefaults
 import androidx.compose.material3.Icon
@@ -77,6 +76,7 @@ import androidx.compose.ui.graphics.Brush
 import androidx.compose.ui.graphics.Color
 import androidx.compose.ui.graphics.CompositingStrategy
 import androidx.compose.ui.graphics.SolidColor
+import androidx.compose.ui.graphics.TransformOrigin
 import androidx.compose.ui.graphics.asImageBitmap
 import androidx.compose.ui.graphics.drawscope.clipRect
 import androidx.compose.ui.graphics.graphicsLayer
@@ -241,7 +241,13 @@ data class DeckGeometry(
 
 /** The cards of the tab deck; stays composed below the page so that opening it costs nothing. */
 @Composable
-fun DeckLayer(controller: BrowserController, motion: TabMotion, onSelect: (Long) -> Unit, modifier: Modifier = Modifier) {
+fun DeckLayer(
+    controller: BrowserController,
+    motion: TabMotion,
+    onSelect: (Long) -> Unit,
+    home: @Composable () -> Unit,
+    modifier: Modifier = Modifier,
+) {
     val density = LocalDensity.current
     val navBottom = WindowInsets.navigationBars.getBottom(density).toFloat()
     BoxWithConstraints(modifier) {
@@ -262,7 +268,7 @@ fun DeckLayer(controller: BrowserController, motion: TabMotion, onSelect: (Long)
         }
         SideEffect { motion.geometry = g }
         val hidden = if (motion.open) Modifier else Modifier.clearAndSetSemantics { }
-        DeckCards(controller = controller, motion = motion, g = g, onSelect = onSelect, modifier = hidden)
+        DeckCards(controller = controller, motion = motion, g = g, onSelect = onSelect, home = home, modifier = hidden)
     }
 }
 
@@ -319,6 +325,7 @@ private fun DeckCards(
     motion: TabMotion,
     g: DeckGeometry,
     onSelect: (Long) -> Unit,
+    home: @Composable () -> Unit,
     modifier: Modifier = Modifier,
 ) {
     val tabs = motion.tabs
@@ -377,6 +384,7 @@ private fun DeckCards(
                     isLast = index == count - 1,
                     fly = { if (tab.id in flying) fly.value else 0f },
                     onSelect = { onSelect(tab.id) },
+                    home = home,
                     onClose = { controller.closeTab(tab.id, undoable = true) },
                 )
             }
@@ -472,6 +480,7 @@ private fun DeckCard(
     isLast: Boolean,
     fly: () -> Float,
     onSelect: () -> Unit,
+    home: @Composable () -> Unit,
     onClose: () -> Unit,
 ) {
     val scheme = MaterialTheme.colorScheme
@@ -605,7 +614,7 @@ private fun DeckCard(
                         )
                     },
             ) {
-                TabPreview(controller, tab, Modifier.fillMaxSize())
+                if (isHome) HomePreview(home, g.width, Modifier.fillMaxSize()) else TabPreview(controller, tab, Modifier.fillMaxSize())
             }
         }
     }
@@ -616,7 +625,6 @@ private fun DeckCard(
 fun TabPreview(controller: BrowserController, tab: BrowserTab, modifier: Modifier = Modifier) {
     val thumbnail = controller.thumbnailFor(tab.id)?.takeIf { !it.isRecycled }
     when {
-        tab.url == HOME_PAGE -> HomePreview(controller, modifier)
         thumbnail != null -> Image(
             bitmap = remember(thumbnail) { thumbnail.asImageBitmap() },
             contentDescription = null,
@@ -816,88 +824,26 @@ private fun TabFace(
     }
 }
 
+/** The home page itself, made smaller; touches go to the card. */
 @Composable
-private fun HomePreview(controller: BrowserController, modifier: Modifier = Modifier) {
-    val scheme = MaterialTheme.colorScheme
-    val sites = controller.frequentlyVisited(limit = 6)
-    Column(
-        modifier = modifier
-            .background(scheme.background)
-            .padding(horizontal = 18.dp, vertical = 22.dp),
-    ) {
-        Row(
-            modifier = Modifier
-                .fillMaxWidth()
-                .height(34.dp)
-                .clip(RoundedCornerShape(17.dp))
-                .background(scheme.surfaceContainerHigh)
-                .padding(horizontal = 12.dp),
-            verticalAlignment = Alignment.CenterVertically,
-        ) {
-            Icon(
-                Icons.Filled.Search,
-                contentDescription = null,
-                modifier = Modifier.size(16.dp),
-                tint = scheme.onSurfaceVariant,
-            )
-            Spacer(Modifier.width(8.dp))
-            Text(
-                text = stringResource(R.string.address_hint),
-                style = MaterialTheme.typography.bodySmall,
-                color = scheme.onSurfaceVariant,
-                maxLines = 1,
-                overflow = TextOverflow.Ellipsis,
-            )
-        }
-        Spacer(Modifier.height(18.dp))
-        Text(
-            text = stringResource(R.string.frequently_visited),
-            style = MaterialTheme.typography.labelLarge,
-            color = scheme.onSurfaceVariant,
-            maxLines = 1,
-        )
-        Spacer(Modifier.height(12.dp))
-        Column(verticalArrangement = Arrangement.spacedBy(12.dp)) {
-            for (row in 0 until 2) {
-                Row(
-                    modifier = Modifier.fillMaxWidth(),
-                    horizontalArrangement = Arrangement.spacedBy(12.dp),
-                ) {
-                    for (col in 0 until 3) {
-                        val entry = sites.getOrNull(row * 3 + col)
-                        Column(
-                            modifier = Modifier.weight(1f),
-                            horizontalAlignment = Alignment.CenterHorizontally,
-                        ) {
-                            Box(
-                                modifier = Modifier
-                                    .size(44.dp)
-                                    .clip(RoundedCornerShape(14.dp))
-                                    .background(scheme.surfaceContainerHigh),
-                                contentAlignment = Alignment.Center,
-                            ) {
-                                Text(
-                                    text = entry?.let { tabHost(it.url).take(1).uppercase() }.orEmpty(),
-                                    style = MaterialTheme.typography.titleSmall,
-                                    color = scheme.primary,
-                                )
-                            }
-                            if (entry != null) {
-                                Spacer(Modifier.height(6.dp))
-                                Text(
-                                    text = tabHost(entry.url),
-                                    style = MaterialTheme.typography.bodySmall,
-                                    color = scheme.onSurfaceVariant,
-                                    maxLines = 1,
-                                    overflow = TextOverflow.Ellipsis,
-                                    textAlign = TextAlign.Center,
-                                )
-                            }
-                        }
+private fun HomePreview(home: @Composable () -> Unit, pageWidth: Float, modifier: Modifier = Modifier) {
+    Box(modifier.clearAndSetSemantics { }) {
+        Box(
+            Modifier.layout { measurable, constraints ->
+                val scale = constraints.maxWidth / pageWidth
+                val page = measurable.measure(
+                    Constraints.fixed(pageWidth.roundToInt(), (constraints.maxHeight / scale).roundToInt()),
+                )
+                layout(constraints.maxWidth, constraints.maxHeight) {
+                    page.placeWithLayer(0, 0) {
+                        transformOrigin = TransformOrigin(0f, 0f)
+                        scaleX = scale
+                        scaleY = scale
                     }
                 }
-            }
-        }
+            },
+        ) { home() }
+        Box(Modifier.matchParentSize().pointerInput(Unit) { })
     }
 }
 

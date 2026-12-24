@@ -188,7 +188,7 @@ fun BrowserScreen(
     }
 
     fun newTab() {
-        motion.openNewTab()
+        motion.openNewTab(clear = !editing)
         clearInput()
     }
 
@@ -268,6 +268,7 @@ fun BrowserScreen(
                     controller = controller,
                     motion = motion,
                     onSelect = ::selectTab,
+                    home = home,
                     modifier = Modifier.fillMaxSize().zIndex(if (deckOnTop) 1f else 0f),
                 )
                 motion.neighbour?.let { tab ->
@@ -366,8 +367,9 @@ fun BrowserScreen(
             progress = activeTab?.progress ?: 0,
             loading = activeTab?.loading == true,
             onTabs = {
+                val clear = !editing
                 clearInput()
-                motion.openDeck()
+                motion.openDeck(clear = clear)
             },
             onNewTab = { newTab() },
             onMenuOpen = {

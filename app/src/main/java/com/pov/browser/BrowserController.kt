@@ -10,12 +10,14 @@ import android.graphics.Bitmap
 import android.graphics.BitmapFactory
 import android.graphics.Canvas
 import android.graphics.Color
+import android.graphics.Rect
 import android.net.Uri
 import android.os.Build
 import android.os.Handler
 import android.os.Looper
 import android.os.Message
 import android.util.Base64
+import android.view.PixelCopy
 import android.view.View
 import android.view.ViewGroup
 import android.webkit.CookieManager
@@ -1078,7 +1080,8 @@ class BrowserController(private val activity: Activity, private val profile: Bro
                     recordVisit(current, view.title?.trim().orEmpty())
                 }
                 view.post {
-                    if (webViews[tabId] === view) captureThumbnail(tabId, view)
+                    // A picture taken from the screen is on its way.
+                    if (webViews[tabId] === view && pageCopy?.tabId != tabId) captureThumbnail(tabId, view)
                 }
                 if (current != null && isWebUrl(current)) {
                     applyDesktopOverrides(tabId, view)
@@ -1739,6 +1742,51 @@ class BrowserController(private val activity: Activity, private val profile: Bro
         ?.removePrefix("www.")
         ?.takeIf { it.isNotEmpty() }
 
+    /** The page as it was on the screen, with the address bar still over its lower edge. */
+    private class PageCopy(val tabId: Long, val bitmap: Bitmap) {
+        var ready = false
+
+        /** Drawn in the meantime when the picture could not wait; its lower edge completes the copy. */
+        var drawn: Bitmap? = null
+    }
+
+    private var pageCopy: PageCopy? = null
+
+    /**
+     * Copies the pixels of the page from the screen. Call before anything moves or covers it. Drawing the
+     * WebView into a bitmap instead leaves out videos and WebGL.
+     */
+    fun copyPage() {
+        pageCopy = null
+        val tab = activeTab ?: return
+        val view = webViews[tab.id] ?: return
+        if (tab.url == HOME_PAGE || !view.isAttachedToWindow || view.width <= 0 || view.height <= 0) return
+        val (x, y) = IntArray(2).also(view::getLocationInWindow)
+        val copy = PageCopy(tab.id, pictureFor(view))
+        pageCopy = copy
+        // The window has no surface while the app is in the background.
+        runCatching {
+            PixelCopy.request(activity.window, Rect(x, y, x + view.width, y + view.height), copy.bitmap, { result ->
+                val drawn = copy.drawn
+                when {
+                    result != PixelCopy.SUCCESS -> if (pageCopy === copy) pageCopy = null
+                    drawn == null -> copy.ready = true
+                    tabs.any { it.id == copy.tabId } && thumbnails[copy.tabId] in setOf(drawn, null) -> {
+                        val top = copy.bitmap.height - barHeight(copy.bitmap.width.toFloat() / view.width)
+                        val edge = Rect(0, top, copy.bitmap.width, copy.bitmap.height)
+                        Canvas(copy.bitmap).drawBitmap(drawn, edge, edge, null)
+                        thumbnails[copy.tabId] = copy.bitmap
+                    }
+                }
+            }, Handler(Looper.getMainLooper()))
+        }.onFailure { pageCopy = null }
+    }
+
+    /** The page went on without a new picture, so the copy is out of date. */
+    fun dropPageCopy() {
+        pageCopy = null
+    }
+
     fun captureActiveThumbnail() {
         val tab = activeTab ?: return
         if (tab.url == HOME_PAGE) return
@@ -1747,16 +1795,42 @@ class BrowserController(private val activity: Activity, private val profile: Bro
 
     private fun captureThumbnail(tabId: Long, view: WebView) {
         if (!view.isAttachedToWindow || view.width <= 0 || view.height <= 0) return
-        val budgetWidth = sqrt(PICTURE_PIXEL_BUDGET.toDouble() * view.width / view.height).toInt()
-        val width = minOf(720, budgetWidth).coerceAtLeast(1)
-        val scale = width.toFloat() / view.width
-        val height = (view.height * scale).toInt().coerceAtLeast(1)
-        val bitmap = Bitmap.createBitmap(width, height, Bitmap.Config.ARGB_8888)
-        val canvas = Canvas(bitmap)
-        canvas.scale(scale, scale)
-        view.draw(canvas)
+        val copy = pageCopy?.takeIf { it.tabId == tabId }
+        pageCopy = null
+        if (copy?.ready == true) {
+            val canvas = Canvas(copy.bitmap)
+            canvas.clipRect(0, copy.bitmap.height - barHeight(copy.bitmap.width.toFloat() / view.width), copy.bitmap.width, copy.bitmap.height)
+            drawPage(view, canvas)
+            thumbnails[tabId] = copy.bitmap
+            return
+        }
+        val bitmap = pictureFor(view)
+        drawPage(view, Canvas(bitmap))
+        copy?.drawn = bitmap
         if (isBlankThumbnail(bitmap)) return
         thumbnails[tabId] = bitmap
+    }
+
+    private fun pictureFor(view: WebView): Bitmap {
+        val budgetWidth = sqrt(PICTURE_PIXEL_BUDGET.toDouble() * view.width / view.height).toInt()
+        val width = minOf(view.width, budgetWidth).coerceAtLeast(1)
+        val height = (view.height.toFloat() * width / view.width).toInt().coerceAtLeast(1)
+        return Bitmap.createBitmap(width, height, Bitmap.Config.ARGB_8888)
+    }
+
+    private fun drawPage(view: WebView, canvas: Canvas) {
+        val scale = canvas.width.toFloat() / view.width
+        canvas.scale(scale, scale)
+        // A view draws its whole content; its parent normally applies the scroll position.
+        canvas.translate(-view.scrollX.toFloat(), -view.scrollY.toFloat())
+        view.draw(canvas)
+    }
+
+    /** What the address bar and its shadow cover at the lower edge of the page, at [scale]. */
+    private fun barHeight(scale: Float): Int {
+        val navigation = ViewCompat.getRootWindowInsets(activity.window.decorView)
+            ?.getInsets(WindowInsetsCompat.Type.navigationBars())?.bottom ?: 0
+        return (((BOTTOM_BAR_DP + 6) * activity.resources.displayMetrics.density + navigation) * scale).toInt()
     }
 
     private fun isBlankThumbnail(bitmap: Bitmap): Boolean {
@@ -1820,7 +1894,8 @@ class BrowserController(private val activity: Activity, private val profile: Bro
 
     private companion object {
         const val MAX_HISTORY = 1_000
-        const val PICTURE_PIXEL_BUDGET = 1_200_000
+        /** Enough for a card to be as sharp as the page. */
+        const val PICTURE_PIXEL_BUDGET = 1_700_000
         const val BRIDGE_NAME = "PovTranslate"
         const val MAX_SCRIPTLET_ORIGINS = 40
         const val PORTRAIT_VIDEO_JS = "(function(){var e=document.fullscreenElement;" +

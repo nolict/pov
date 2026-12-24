@@ -68,6 +68,7 @@ flowchart LR
 21. Browser default: `MainActivity` menerima `ACTION_VIEW` http/https dari aplikasi mana pun, menolak skema lain, dan membukanya di tab baru pada profil aktif. Link http tanpa port diubah ke https karena aplikasi melarang cleartext. `launchMode` harus `singleTask`, supaya tidak ada dua browser yang menulis ke data profil yang sama.
 22. DNS: WebView tidak punya pengaturan DNS. Halaman pengaturan hanya menampilkan DNS Pribadi Android dan membuka setelan jaringan.
 23. Hapus data: profil aktif dikosongkan lewat `BrowserController`, profil lain lewat `BrowserStore.clear` dan `Profiles.clearWebData`. Folder ikon situs ikut dihapus bersama riwayat.
+24. Gambar kartu tab: `BrowserController.copyPage` menyalin piksel halaman dari layar (`PixelCopy`) tepat sebelum halaman bergerak, karena `WebView.draw` tidak memuat video dan WebGL. Bagian yang tertutup address bar digambar lewat `WebView.draw`, yang butuh `translate(-scrollX, -scrollY)`. Kalau halaman sedang tertutup, misalnya oleh daftar saran, seluruh gambar memakai `WebView.draw`. Kartu beranda adalah `HomePage` asli yang diperkecil. Gambar hanya ada di memori, jadi setelah aplikasi dibuka ulang kartu menampilkan ikon situs.
 
 ## Pemblokiran iklan
 Target: setara Brave Shields. Mesin `adblock-rust` (crate resmi Brave), katalog dan resource dari Brave.

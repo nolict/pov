@@ -113,6 +113,8 @@ class TabMotion(private val controller: BrowserController, private val scope: Co
     /** How far the deck controls replace the address bar. */
     val chrome: Float get() = if (entering) overview.value * (1f - enter.value) else overview.value
 
+    private val pageAtRest: Boolean get() = overview.value == 0f && slide.value == 0f && !open
+
     private val slideSpan: Float get() = (geometry?.width ?: 1f) * SLIDE_SPAN
 
     // ---- Page and deck ----
@@ -120,6 +122,7 @@ class TabMotion(private val controller: BrowserController, private val scope: Co
     fun startOverviewDrag() {
         settlePending()
         rawOverview = overview.value
+        if (pageAtRest) controller.copyPage()
         if (overview.value == 0f) scope.launch { scroll.snapTo(currentIndex.toFloat()) }
     }
 
@@ -136,8 +139,10 @@ class TabMotion(private val controller: BrowserController, private val scope: Co
         if (up) openDeck(velocity) else closeDeck(velocity = velocity)
     }
 
-    fun openDeck(velocity: Float = 0f) {
+    /** [clear] is false while something, such as the suggestions, still covers the page. */
+    fun openDeck(velocity: Float = 0f, clear: Boolean = true) {
         settlePending()
+        if (pageAtRest && clear) controller.copyPage()
         open = true
         move {
             if (overview.value == 0f) scroll.snapTo(currentIndex.toFloat())
@@ -155,6 +160,7 @@ class TabMotion(private val controller: BrowserController, private val scope: Co
         val tab = controller.tabs.firstOrNull { it.id == id } ?: return
         val index = tabs.indexOfFirst { it.id == id }
         open = false
+        controller.dropPageCopy()
         pendingId = tab.id
         if (!controller.isPageAttached(tab.id)) showCover(tab)
         move {
@@ -165,9 +171,13 @@ class TabMotion(private val controller: BrowserController, private val scope: Co
         }
     }
 
-    fun openNewTab() {
+    fun openNewTab(clear: Boolean = true) {
         settlePending()
         val fromDeck = open
+        if (!fromDeck) {
+            if (pageAtRest && clear) controller.copyPage()
+            controller.captureActiveThumbnail()
+        }
         open = false
         entering = true
         controller.deckOpen = false
@@ -196,6 +206,7 @@ class TabMotion(private val controller: BrowserController, private val scope: Co
             rawSlide = rest
         } else {
             settlePending()
+            if (pageAtRest) controller.copyPage()
             rawSlide = running
         }
         dragSlide(0f)
@@ -231,6 +242,7 @@ class TabMotion(private val controller: BrowserController, private val scope: Co
     }
 
     private fun cancelSlide(velocity: Float) {
+        controller.dropPageCopy()
         move {
             slide.animateTo(0f, settleSpring(0.5f), velocity)
             neighbour = null
