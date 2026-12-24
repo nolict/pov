@@ -1,6 +1,7 @@
 package com.pov.browser
 
 import android.content.Context
+import com.pov.browser.adblock.SiteKey
 import java.util.concurrent.ExecutorService
 import java.util.concurrent.Executors
 import org.json.JSONArray
@@ -20,7 +21,6 @@ data class StoredTab(
     val url: String,
     val title: String,
     val pinned: Boolean = false,
-    val desktopMode: Boolean = false,
 )
 
 /** What "clear browsing data" deletes. */
@@ -48,7 +48,6 @@ class BrowserStore(context: Context, profileId: String) {
                     url = url,
                     title = obj.optString("title"),
                     pinned = obj.optBoolean("pinned", false),
-                    desktopMode = obj.optBoolean("desktop_mode", false),
                 )
             }
         }
@@ -58,7 +57,7 @@ class BrowserStore(context: Context, profileId: String) {
     }
 
     fun saveTabs(tabs: List<BrowserTab>, activeIndex: Int) {
-        writeTabs(tabs.map { StoredTab(it.url, it.title, it.pinned, it.desktopMode) }, activeIndex)
+        writeTabs(tabs.map { StoredTab(it.url, it.title, it.pinned) }, activeIndex)
     }
 
     fun migrateLegacyHome(homeUrl: String): Pair<List<StoredTab>, Int> {
@@ -68,7 +67,7 @@ class BrowserStore(context: Context, profileId: String) {
         val migrated = tabs.map { tab ->
             if (isLegacyHome(tab.url)) {
                 changed = true
-                StoredTab(homeUrl, "", tab.pinned, tab.desktopMode)
+                StoredTab(homeUrl, "", tab.pinned)
             } else {
                 tab
             }
@@ -85,8 +84,7 @@ class BrowserStore(context: Context, profileId: String) {
                 JSONObject()
                     .put("url", tab.url)
                     .put("title", tab.title)
-                    .put("pinned", tab.pinned)
-                    .put("desktop_mode", tab.desktopMode),
+                    .put("pinned", tab.pinned),
             )
         }
         prefs.edit()
@@ -142,7 +140,7 @@ class BrowserStore(context: Context, profileId: String) {
                 if (choice.history) remove(KEY_HISTORY)
                 if (choice.tabs) remove(KEY_TABS).remove(KEY_ACTIVE_TAB)
                 if (choice.bookmarks) remove(KEY_BOOKMARKS)
-                if (choice.webData) remove(KEY_SITE_PERMISSIONS)
+                if (choice.webData) remove(KEY_SITE_PERMISSIONS).putStringSet(KEY_DESKTOP_SITES, emptySet())
             }.apply()
         }
     }
@@ -158,6 +156,20 @@ class BrowserStore(context: Context, profileId: String) {
             array.put(JSONObject().put("url", entry.url).put("title", entry.title).put("added", entry.added))
         }
         prefs.edit().putString(KEY_BOOKMARKS, array.toString()).apply()
+    }
+
+    fun loadDesktopSites(): Set<String> {
+        prefs.getStringSet(KEY_DESKTOP_SITES, null)?.let { return it.toSet() }
+        // Desktop mode used to belong to a tab.
+        val sites = parseArray(KEY_TABS) { obj ->
+            obj.optString("url").takeIf { obj.optBoolean("desktop_mode") }?.let(SiteKey::fromUrl)
+        }.toSet()
+        saveDesktopSites(sites)
+        return sites
+    }
+
+    fun saveDesktopSites(sites: Set<String>) {
+        prefs.edit().putStringSet(KEY_DESKTOP_SITES, sites).apply()
     }
 
     fun loadSitePermissions(): SiteChoices = parseArray(KEY_SITE_PERMISSIONS) { obj ->
@@ -200,6 +212,7 @@ class BrowserStore(context: Context, profileId: String) {
         const val KEY_ACTIVE_TAB = "active_tab"
         const val KEY_HISTORY = "history"
         const val KEY_BOOKMARKS = "bookmarks"
+        const val KEY_DESKTOP_SITES = "desktop_sites"
         const val KEY_SITE_PERMISSIONS = "site_permissions"
         const val KEY_LEGACY_HOME_MIGRATED = "legacy_home_migrated"
         const val KEY_TRANSLATE_TARGET = "translate_target"

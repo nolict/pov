@@ -102,7 +102,6 @@ data class BrowserTab(
     val canGoBack: Boolean = false,
     val canGoForward: Boolean = false,
     val pinned: Boolean = false,
-    val desktopMode: Boolean = false,
     /** The tab this one was opened from; it may be closed by now. */
     val openerId: Long? = null,
     /** The first page of this tab was opened from its home page, which is not in the WebView's history. */
@@ -260,6 +259,9 @@ class BrowserController(private val activity: Activity, private val profile: Bro
     } else {
         SitePermissions(store.loadSitePermissions(), store::saveSitePermissions)
     }
+
+    /** Sites, by [SiteKey], that the user wants to see as on a computer. */
+    private var desktopSites by mutableStateOf(if (incognito) emptySet() else store.loadDesktopSites())
     private val permissionPrompts = mutableStateListOf<PermissionPrompt>()
 
     /** Pages in other tabs wait until the user looks at them. */
@@ -310,7 +312,6 @@ class BrowserController(private val activity: Activity, private val profile: Bro
                     url = tab.url,
                     title = tab.title,
                     pinned = tab.pinned,
-                    desktopMode = tab.desktopMode,
                 ),
             )
         }
@@ -677,6 +678,7 @@ class BrowserController(private val activity: Activity, private val profile: Bro
         WebStorageCompat.deleteBrowsingDataForSite(webProfile?.webStorage ?: WebStorage.getInstance(), site) {
             if (disposed) return@deleteBrowsingDataForSite
             sitePermissions.forget { SiteKey.fromUrl(it) == site }
+            saveDesktopSites(desktopSites - site)
             if (SiteKey.fromUrl(activeTab?.url) == site) reload()
             reloadRevoked()
             onDone()
@@ -995,7 +997,10 @@ class BrowserController(private val activity: Activity, private val profile: Bro
             bookmarks.clear()
             store.saveBookmarks(bookmarks)
         }
-        if (choice.webData) sitePermissions.forget { true }
+        if (choice.webData) {
+            sitePermissions.forget { true }
+            saveDesktopSites(emptySet())
+        }
         if (choice.downloads) {
             val ended = setOf(DownloadState.COMPLETED, DownloadState.FAILED)
             for (item in downloads.items.filter { it.state in ended }) downloads.remove(item.id, deleteFile = false)
@@ -1345,7 +1350,6 @@ class BrowserController(private val activity: Activity, private val profile: Bro
                 .replace(" Version/4.0", "")
         }
         baseUserAgents[tabId] = webView.settings.userAgentString
-        applyDesktopMode(tabId, webView, tabs.any { it.id == tabId && it.desktopMode })
         webView.addJavascriptInterface(TranslationBridge(tabId), BRIDGE_NAME)
         cookies.setAcceptCookie(true)
         installContentScript(tabId, webView)
@@ -1395,12 +1399,17 @@ class BrowserController(private val activity: Activity, private val profile: Bro
                 if (!isWebUrl(url)) return false
                 val current = tabPageUrls[tabId]
                 if (request.hasGesture() && openInAllowedApp(url, current)) return true
-                if (!adblock.isReady() || !adblock.isFilteringEnabledFor(url)) return false
+                val isGet = request.method.equals("GET", ignoreCase = true)
+                // The user agent has to change before the request is sent.
+                val switches = isGet && isDesktopSite(url) != hasDesktopAgent(tabId, view)
+                if (!adblock.isReady() || !adblock.isFilteringEnabledFor(url)) {
+                    if (switches) loadWithAdblock(tabId, view, url, referer = current)
+                    return switches
+                }
                 if (current != null && isAdNavigation(url, current)) return true
                 // A redirect may re-add stripped parameters, so only clean direct navigations.
-                val isGet = request.method.equals("GET", ignoreCase = true)
                 val cleaned = if (isGet && !request.isRedirect) cleanUrl(url, current) else url
-                if (cleaned != url) {
+                if (cleaned != url || switches) {
                     loadWithAdblock(tabId, view, cleaned, referer = current)
                     return true
                 }
@@ -1429,6 +1438,11 @@ class BrowserController(private val activity: Activity, private val profile: Bro
                 if (current != null && isWebUrl(current)) {
                     tabPageUrls[tabId] = current
                     injectContentScriptFallback(view)
+                    // Back, forward and new windows do not pass shouldOverrideUrlLoading.
+                    if (isDesktopSite(current) != hasDesktopAgent(tabId, view)) {
+                        applyDesktopMode(tabId, view, current)
+                        view.reload()
+                    }
                 }
                 updateTab(tabId) {
                     it.copy(
@@ -1687,27 +1701,34 @@ class BrowserController(private val activity: Activity, private val profile: Bro
 
     fun toggleDesktopMode() {
         val tab = activeTab ?: return
-        val enabled = !tab.desktopMode
-        updateTab(tab.id) { it.copy(desktopMode = enabled) }
-        val webView = webViews[tab.id]
-        if (webView != null) {
-            applyDesktopMode(tab.id, webView, enabled)
-            resetTranslation(tab.id)
-            if (isWebUrl(tab.url)) webView.reload() else showActiveTab()
-        }
-        persistTabs()
+        val site = SiteKey.fromUrl(tab.url) ?: return
+        saveDesktopSites(if (site in desktopSites) desktopSites - site else desktopSites + site)
+        val webView = webViews[tab.id] ?: return
+        applyDesktopMode(tab.id, webView, tab.url)
+        resetTranslation(tab.id)
+        webView.reload()
     }
 
-    private fun applyDesktopMode(tabId: Long, webView: WebView, enabled: Boolean) {
-        val base = baseUserAgents[tabId] ?: webView.settings.userAgentString
-        webView.settings.apply {
-            userAgentString = if (enabled) desktopUserAgent(base) else base
-        }
+    fun isDesktopSite(url: String?): Boolean = desktopSites.isNotEmpty() && SiteKey.fromUrl(url) in desktopSites
+
+    private fun saveDesktopSites(sites: Set<String>) {
+        if (sites == desktopSites) return
+        desktopSites = sites
+        if (!incognito) store.saveDesktopSites(sites)
+    }
+
+    private fun hasDesktopAgent(tabId: Long, webView: WebView): Boolean =
+        webView.settings.userAgentString != baseUserAgents[tabId]
+
+    private fun applyDesktopMode(tabId: Long, webView: WebView, url: String) {
+        val base = baseUserAgents[tabId] ?: return
+        val agent = if (isDesktopSite(url)) desktopUserAgent(base) else base
+        // Setting it reloads a page that is still loading, even when nothing changes.
+        if (webView.settings.userAgentString != agent) webView.settings.userAgentString = agent
     }
 
     private fun applyDesktopOverrides(tabId: Long, webView: WebView) {
-        val tab = tabs.firstOrNull { it.id == tabId } ?: return
-        if (tab.desktopMode) {
+        if (hasDesktopAgent(tabId, webView)) {
             webView.evaluateJavascript(DESKTOP_MODE_JS, null)
         }
     }
@@ -1872,6 +1893,7 @@ class BrowserController(private val activity: Activity, private val profile: Bro
             if (tabLoadGenerations[tabId] != generation || webViews[tabId] !== webView) {
                 return@registerScriptlets
             }
+            applyDesktopMode(tabId, webView, target)
             if (saved != null && webView.restoreState(saved) != null) return@registerScriptlets
             if (referer == null) {
                 webView.loadUrl(target)

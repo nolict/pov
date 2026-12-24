@@ -28,7 +28,7 @@
     <string name="back_to_page">Kembali ke halaman</string>
     <string name="clear_site_data">Hapus cache &amp; data situs</string>
     <string name="clear_site_data_title">Hapus data %1$s?</string>
-    <string name="clear_site_data_text">Cookie, cache, penyimpanan, dan izin situs ini beserta subdomainnya akan dihapus. Kamu akan keluar dari akun di situs ini. Riwayat, bookmark, dan unduhan tidak ikut terhapus.</string>
+    <string name="clear_site_data_text">Cookie, cache, penyimpanan, izin, dan mode desktop situs ini beserta subdomainnya akan dihapus. Kamu akan keluar dari akun di situs ini. Riwayat, bookmark, dan unduhan tidak ikut terhapus.</string>
     <string name="site_data_cleared">Data %1$s dihapus</string>
     <string name="profiles">Profil</string>
     <string name="profile_first_name">Utama</string>

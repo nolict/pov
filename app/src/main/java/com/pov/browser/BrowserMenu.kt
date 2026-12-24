@@ -240,7 +240,8 @@ private fun PageSwitches(
             iconRes = R.drawable.ic_desktop,
             label = stringResource(R.string.desktop_mode),
             onClick = run(controller::toggleDesktopMode),
-            active = tab?.desktopMode == true,
+            enabled = site != null,
+            active = controller.isDesktopSite(tab?.url),
             modifier = Modifier.weight(1f),
         )
         if (controller.incognito) {
