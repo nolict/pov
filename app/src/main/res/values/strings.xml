@@ -54,6 +54,10 @@
         <item>Gurita</item>
         <item>Penguin</item>
     </string-array>
+    <string name="organize_tabs">Atur tab</string>
+    <string name="organize_hint">Tahan dan seret untuk mengatur</string>
+    <string name="move_tab_forward">Pindah ke depan</string>
+    <string name="move_tab_backward">Pindah ke belakang</string>
     <string name="done">Selesai</string>
     <string name="save">Simpan</string>
     <string name="switch_to_tab">Pindah ke tab</string>

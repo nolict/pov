@@ -226,7 +226,7 @@ fun BrowserScreen(
     BackHandler(enabled = panel == null && !motion.open && activeTab?.canGoBack == true) {
         controller.goBack()
     }
-    BackHandler(enabled = motion.open) { motion.closeDeck() }
+    BackHandler(enabled = motion.open) { if (motion.organizing) motion.stopOrganizing() else motion.closeDeck() }
     BackHandler(enabled = panel != null) {
         panel = panel?.parent
     }

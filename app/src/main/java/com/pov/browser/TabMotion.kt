@@ -5,6 +5,7 @@ import androidx.compose.animation.core.LinearOutSlowInEasing
 import androidx.compose.animation.core.Spring
 import androidx.compose.animation.core.spring
 import androidx.compose.animation.core.tween
+import androidx.compose.foundation.lazy.grid.LazyGridState
 import androidx.compose.runtime.Stable
 import androidx.compose.runtime.derivedStateOf
 import androidx.compose.runtime.getValue
@@ -51,6 +52,15 @@ class TabMotion(private val controller: BrowserController, private val scope: Co
 
     /** Horizontal page offset in pixels while switching to a neighbouring tab. */
     val slide = Animatable(0f)
+
+    /** 0 shows the deck, 1 shows the grid in which tabs are put in order. */
+    val grid = Animatable(0f)
+    val gridState = LazyGridState()
+    var organizing by mutableStateOf(false)
+        private set
+    var lastMoved: Long? = null
+    private var gridJob: Job? = null
+    val gridVisible: Boolean by derivedStateOf { organizing || grid.value > 0f }
     private val enter = Animatable(1f)
     private val pageAlpha = Animatable(1f)
     private val coverAlpha = Animatable(0f)
@@ -160,6 +170,8 @@ class TabMotion(private val controller: BrowserController, private val scope: Co
         val tab = controller.tabs.firstOrNull { it.id == id } ?: return
         val index = tabs.indexOfFirst { it.id == id }
         open = false
+        organizing = false
+        if (grid.value > 0f) scope.launch { grid.snapTo(0f) }
         controller.dropPageCopy()
         pendingId = tab.id
         if (!controller.isPageAttached(tab.id)) showCover(tab)
@@ -190,6 +202,38 @@ class TabMotion(private val controller: BrowserController, private val scope: Co
             enter.animateTo(1f, tween(ENTER_MS, easing = LinearOutSlowInEasing))
             overview.snapTo(0f)
             entering = false
+        }
+    }
+
+    // ---- Deck and grid ----
+
+    /** Turns the deck into the grid, with tab [id] on the screen. */
+    fun organize(id: Long? = currentTab?.id) {
+        if (!open) return
+        gridJob?.cancel()
+        lastMoved = null
+        organizing = true
+        gridState.requestScrollToItem((tabs.indexOfFirst { it.id == id } - 2).coerceAtLeast(0))
+        gridJob = scope.launch { grid.animateTo(1f, settleSpring(0.001f)) }
+    }
+
+    /** Back to the deck, at the tab that was moved last. */
+    fun stopOrganizing() {
+        val focus = tabs.firstOrNull { it.id == lastMoved } ?: currentTab
+        leaveGrid(focus?.id) { grid.animateTo(0f, settleSpring(0.001f)) }
+    }
+
+    fun selectFromGrid(id: Long, onSelect: (Long) -> Unit) = leaveGrid(id) {
+        grid.animateTo(0f, tween(160))
+        onSelect(id)
+    }
+
+    private fun leaveGrid(id: Long?, block: suspend () -> Unit) {
+        organizing = false
+        gridJob?.cancel()
+        gridJob = scope.launch {
+            scroll.snapTo(tabs.indexOfFirst { it.id == id }.coerceAtLeast(0).toFloat())
+            block()
         }
     }
 
@@ -371,9 +415,9 @@ class TabMotion(private val controller: BrowserController, private val scope: Co
 
 internal val DECK_CORNER = 16.dp
 
-private class PageShape(private val width: Float, private val radius: Float) : Shape {
+internal class PageShape(private val width: Float, private val radius: Float, private val height: Float = Float.MAX_VALUE) : Shape {
     override fun createOutline(size: Size, layoutDirection: LayoutDirection, density: Density): Outline =
-        Outline.Rounded(RoundRect(0f, 0f, max(width, 0f), size.height, CornerRadius(radius)))
+        Outline.Rounded(RoundRect(0f, 0f, max(width, 0f), min(size.height, height), CornerRadius(radius)))
 }
 
 private fun settleSpring(threshold: Float) =

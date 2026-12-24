@@ -158,7 +158,7 @@ private object DeckBar {
     val actionGap = 10.dp
 }
 
-private val PinIcon: ImageVector by lazy {
+internal val PinIcon: ImageVector by lazy {
     ImageVector.Builder(
         name = "pov.pin",
         defaultWidth = 24.dp,
@@ -268,8 +268,17 @@ fun DeckLayer(
             }
         }
         SideEffect { motion.geometry = g }
-        val hidden = if (motion.open) Modifier else Modifier.clearAndSetSemantics { }
-        DeckCards(controller = controller, motion = motion, g = g, onSelect = onSelect, home = home, modifier = hidden)
+        val grid = remember(g, density) { GridGeometry(density, width, g) }
+        val scope = rememberCoroutineScope()
+        val mover = remember(motion) { TabMover(controller, motion, scope) }
+        val hidden = if (motion.open && !motion.organizing) Modifier else Modifier.clearAndSetSemantics { }
+        Box(Modifier.fillMaxSize().holdToMove(mover, g, grid)) {
+            DeckCards(controller = controller, motion = motion, g = g, onSelect = onSelect, home = home, modifier = hidden)
+            if (motion.gridVisible) {
+                val bar = with(density) { (DeckBar.inset + DeckBar.height).toPx() }
+                TabGrid(controller, motion, mover, g, grid, navBottom + bar, onSelect, home)
+            }
+        }
     }
 }
 
@@ -299,6 +308,17 @@ fun DeckChrome(controller: BrowserController, motion: TabMotion, onNewTab: () ->
                         .padding(bottom = DeckBar.inset + DeckBar.height + DeckBar.actionGap)
                         .padding(horizontal = DeckBar.edge)
                         .then(fade),
+        val bar = (if (motion.open) Modifier else Modifier.clearAndSetSemantics { })
+            .align(Alignment.BottomCenter)
+            .fillMaxWidth()
+            .padding(start = DeckBar.edge, end = DeckBar.edge)
+            .navigationBarsPadding()
+            .padding(bottom = DeckBar.inset)
+            .then(fade)
+        if (motion.organizing) {
+            OrganizeBar(onDone = motion::stopOrganizing, modifier = bar)
+            return@Box
+        }
                 )
             }
         }
@@ -306,17 +326,12 @@ fun DeckChrome(controller: BrowserController, motion: TabMotion, onNewTab: () ->
             enabled = motion.open,
             canCloseAll = !motion.closeAll && allTabs.any { !it.pinned && (allTabs.size > 1 || it.url != HOME_PAGE) },
             tabCount = allTabs.size,
+            onOrganize = { motion.organize() },
             incognito = controller.incognito,
             onCloseAll = { motion.closeAll = true },
             onNewTab = { if (motion.open) onNewTab() },
             onBack = { motion.closeDeck() },
-            modifier = (if (motion.open) Modifier else Modifier.clearAndSetSemantics { })
-                .align(Alignment.BottomCenter)
-                .fillMaxWidth()
-                .padding(start = DeckBar.edge, end = DeckBar.edge)
-                .navigationBarsPadding()
-                .padding(bottom = DeckBar.inset)
-                .then(fade),
+            modifier = bar,
         )
     }
 }
@@ -512,11 +527,7 @@ private fun DeckCard(
     val headerLift = with(density) { (headerHeight + headerGap).roundToPx() }
     val cardShape = RoundedCornerShape(DECK_CORNER)
     val isHome = tab.url == HOME_PAGE
-    val title = if (isHome) {
-        stringResource(R.string.home_title)
-    } else {
-        tab.title.ifBlank { tabHost(tab.url) }.ifBlank { stringResource(R.string.untitled_tab) }
-    }
+    val title = tabTitle(tab)
     val scope = rememberCoroutineScope()
     val exitDistance = g.cardTop + g.cardHeight
     val lift = card.lift
@@ -562,7 +573,7 @@ private fun DeckCard(
                 visible = visible,
                 width = cardWidth,
                 height = headerHeight,
-                chrome = { motion.overview.value },
+                chrome = { motion.overview.value * (1f - motion.grid.value) },
                 onClose = { closeAnimated(0f) },
             )
             Spacer(Modifier.height(headerGap))
@@ -571,7 +582,7 @@ private fun DeckCard(
                     .size(cardWidth, cardHeight)
                     .graphicsLayer {
                         // The page itself is drawn in this place while it covers the card.
-                        if (motion.pageCovers(tab.id)) alpha = 0f
+                        if (motion.pageCovers(tab.id) || motion.gridVisible) alpha = 0f
                         // Gone early in the fade, or the shadow shows through the card as a gray tint.
                         val lifted = abs(lift.value + fly()) / exitDistance
                         shadowElevation = 10.dp.toPx() * (1f - lifted * 4f).coerceAtLeast(0f)
@@ -587,7 +598,7 @@ private fun DeckCard(
                             this@drawWithContent.drawContent()
                         }
                     }
-                    .clickable(enabled = !closing, onClick = onSelect)
+                    .clickable(enabled = !closing && !motion.gridVisible, onClick = onSelect)
                     .pointerInput(tab.id, tab.pinned, g, closing) {
                         if (closing) return@pointerInput
                         val tracker = VelocityTracker()
@@ -619,6 +630,13 @@ private fun DeckCard(
                 if (isHome) HomePreview(home, g.width, Modifier.fillMaxSize()) else TabPreview(controller, tab, Modifier.fillMaxSize())
             }
         }
+@Composable
+internal fun tabTitle(tab: BrowserTab): String = if (tab.url == HOME_PAGE) {
+    stringResource(R.string.home_title)
+} else {
+    tab.title.ifBlank { tabHost(tab.url) }.ifBlank { stringResource(R.string.untitled_tab) }
+}
+
     }
 }
 
@@ -722,7 +740,7 @@ private fun DeckHeader(
 }
 
 @Composable
-private fun tabIcon(controller: BrowserController, tab: BrowserTab): Bitmap? {
+internal fun tabIcon(controller: BrowserController, tab: BrowserTab): Bitmap? {
     val icon = controller.iconFor(tab.id)
         ?: if (tab.url == HOME_PAGE) null else controller.siteIconFor(tab.url)
     LaunchedEffect(tab.url) {
@@ -828,7 +846,7 @@ private fun TabFace(
 
 /** The home page itself, made smaller; touches go to the card. */
 @Composable
-private fun HomePreview(home: @Composable () -> Unit, pageWidth: Float, modifier: Modifier = Modifier) {
+internal fun HomePreview(home: @Composable () -> Unit, pageWidth: Float, modifier: Modifier = Modifier) {
     Box(modifier.clearAndSetSemantics { }) {
         Box(
             Modifier.layout { measurable, constraints ->
@@ -846,6 +864,33 @@ private fun HomePreview(home: @Composable () -> Unit, pageWidth: Float, modifier
             },
         ) { home() }
         Box(Modifier.matchParentSize().pointerInput(Unit) { })
+@Composable
+private fun OrganizeBar(onDone: () -> Unit, modifier: Modifier = Modifier) {
+    val scheme = MaterialTheme.colorScheme
+    Surface(
+        modifier = modifier.height(DeckBar.height),
+        shape = CircleShape,
+        color = scheme.surfaceContainer,
+        shadowElevation = 2.dp,
+    ) {
+        Row(
+            modifier = Modifier.fillMaxSize().padding(start = 20.dp, end = DeckBar.pad),
+            verticalAlignment = Alignment.CenterVertically,
+            horizontalArrangement = Arrangement.spacedBy(12.dp),
+        ) {
+            Text(
+                text = stringResource(R.string.organize_hint),
+                modifier = Modifier.weight(1f),
+                style = MaterialTheme.typography.bodyMedium,
+                color = scheme.onSurfaceVariant,
+                maxLines = 2,
+                overflow = TextOverflow.Ellipsis,
+            )
+            Button(onClick = onDone, modifier = Modifier.height(DeckBar.field)) { Text(stringResource(R.string.done)) }
+        }
+    }
+}
+
     }
 }
 
@@ -854,6 +899,7 @@ private fun DeckBottomBar(
     enabled: Boolean,
     canCloseAll: Boolean,
     tabCount: Int,
+    onOrganize: () -> Unit,
     incognito: Boolean,
     onCloseAll: () -> Unit,
     onNewTab: () -> Unit,
@@ -894,6 +940,16 @@ private fun DeckBottomBar(
                 contentPadding = PaddingValues(horizontal = 12.dp),
             ) {
                 Icon(Icons.Filled.Add, contentDescription = null, modifier = Modifier.size(ButtonDefaults.IconSize))
+            if (tabCount > 1) {
+                IconButton(onClick = onOrganize, enabled = enabled, modifier = Modifier.size(DeckBar.touchTarget)) {
+                    Icon(
+                        painterResource(R.drawable.ic_grid),
+                        contentDescription = stringResource(R.string.organize_tabs),
+                        tint = scheme.onSurfaceVariant,
+                        modifier = Modifier.size(22.dp),
+                    )
+                }
+            }
                 Spacer(Modifier.width(ButtonDefaults.IconSpacing))
                 Text(stringResource(R.string.new_tab), maxLines = 1, overflow = TextOverflow.Ellipsis)
             }

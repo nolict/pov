@@ -430,6 +430,13 @@ class BrowserController(private val activity: Activity, private val profile: Bro
         persistTabs()
     }
 
+    fun moveTab(id: Long, to: Int) {
+        val from = tabs.indexOfFirst { it.id == id }
+        if (from < 0 || from == to || to !in tabs.indices) return
+        tabs.add(to, tabs.removeAt(from))
+        persistTabs()
+    }
+
     fun togglePin(id: Long) {
         val index = tabs.indexOfFirst { it.id == id }
         if (index < 0) return
