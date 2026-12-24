@@ -13,7 +13,8 @@ data class HistoryEntry(
     val visits: Int = 1,
 )
 
-data class Bookmark(val url: String, val title: String)
+/** [added] is 0 for bookmarks from before the date was kept. */
+data class Bookmark(val url: String, val title: String, val added: Long = 0)
 
 data class StoredTab(
     val url: String,
@@ -147,13 +148,13 @@ class BrowserStore(context: Context, profileId: String) {
 
     fun loadBookmarks(): List<Bookmark> = parseArray(KEY_BOOKMARKS) { obj ->
         val url = obj.optString("url")
-        if (url.isEmpty()) null else Bookmark(url, obj.optString("title"))
+        if (url.isEmpty()) null else Bookmark(url, obj.optString("title"), obj.optLong("added"))
     }
 
     fun saveBookmarks(entries: List<Bookmark>) {
         val array = JSONArray()
         for (entry in entries) {
-            array.put(JSONObject().put("url", entry.url).put("title", entry.title))
+            array.put(JSONObject().put("url", entry.url).put("title", entry.title).put("added", entry.added))
         }
         prefs.edit().putString(KEY_BOOKMARKS, array.toString()).apply()
     }

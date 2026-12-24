@@ -127,6 +127,13 @@
     <string name="delete">Hapus</string>
     <string name="clear_all">Hapus semua</string>
     <string name="downloads_empty">Belum ada unduhan</string>
+    <string name="today">Hari ini</string>
+    <string name="yesterday">Kemarin</string>
+    <plurals name="visit_count">
+        <item quantity="other">%1$d kunjungan</item>
+    </plurals>
+    <string name="bookmark_added">Disimpan %1$s, %2$s</string>
+    <string name="remove_from_bookmarks">Hapus %1$s dari bookmark</string>
     <string name="history_empty">Belum ada riwayat</string>
     <string name="bookmarks_empty">Belum ada bookmark</string>
     <string name="download_started">Mengunduh: %1$s</string>

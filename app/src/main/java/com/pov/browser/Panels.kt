@@ -38,14 +38,11 @@ import androidx.compose.foundation.layout.padding
 import androidx.compose.foundation.layout.requiredSize
 import androidx.compose.foundation.layout.size
 import androidx.compose.foundation.layout.width
-import androidx.compose.foundation.lazy.LazyColumn
-import androidx.compose.foundation.lazy.items
 import androidx.compose.foundation.shape.CircleShape
 import androidx.compose.foundation.shape.RoundedCornerShape
 import androidx.compose.material.icons.Icons
 import androidx.compose.material.icons.filled.Add
 import androidx.compose.material.icons.filled.Close
-import androidx.compose.material.icons.filled.Delete
 import androidx.compose.material3.Button
 import androidx.compose.material3.ButtonDefaults
 import androidx.compose.material3.Icon
@@ -308,6 +305,9 @@ fun DeckChrome(controller: BrowserController, motion: TabMotion, onNewTab: () ->
                         .padding(bottom = DeckBar.inset + DeckBar.height + DeckBar.actionGap)
                         .padding(horizontal = DeckBar.edge)
                         .then(fade),
+                )
+            }
+        }
         val bar = (if (motion.open) Modifier else Modifier.clearAndSetSemantics { })
             .align(Alignment.BottomCenter)
             .fillMaxWidth()
@@ -319,17 +319,14 @@ fun DeckChrome(controller: BrowserController, motion: TabMotion, onNewTab: () ->
             OrganizeBar(onDone = motion::stopOrganizing, modifier = bar)
             return@Box
         }
-                )
-            }
-        }
         DeckBottomBar(
             enabled = motion.open,
             canCloseAll = !motion.closeAll && allTabs.any { !it.pinned && (allTabs.size > 1 || it.url != HOME_PAGE) },
             tabCount = allTabs.size,
-            onOrganize = { motion.organize() },
             incognito = controller.incognito,
             onCloseAll = { motion.closeAll = true },
             onNewTab = { if (motion.open) onNewTab() },
+            onOrganize = { motion.organize() },
             onBack = { motion.closeDeck() },
             modifier = bar,
         )
@@ -630,14 +627,14 @@ private fun DeckCard(
                 if (isHome) HomePreview(home, g.width, Modifier.fillMaxSize()) else TabPreview(controller, tab, Modifier.fillMaxSize())
             }
         }
+    }
+}
+
 @Composable
 internal fun tabTitle(tab: BrowserTab): String = if (tab.url == HOME_PAGE) {
     stringResource(R.string.home_title)
 } else {
     tab.title.ifBlank { tabHost(tab.url) }.ifBlank { stringResource(R.string.untitled_tab) }
-}
-
-    }
 }
 
 /** Last picture of a tab, or its icon and name when there is none. */
@@ -864,6 +861,9 @@ internal fun HomePreview(home: @Composable () -> Unit, pageWidth: Float, modifie
             },
         ) { home() }
         Box(Modifier.matchParentSize().pointerInput(Unit) { })
+    }
+}
+
 @Composable
 private fun OrganizeBar(onDone: () -> Unit, modifier: Modifier = Modifier) {
     val scheme = MaterialTheme.colorScheme
@@ -891,18 +891,15 @@ private fun OrganizeBar(onDone: () -> Unit, modifier: Modifier = Modifier) {
     }
 }
 
-    }
-}
-
 @Composable
 private fun DeckBottomBar(
     enabled: Boolean,
     canCloseAll: Boolean,
     tabCount: Int,
-    onOrganize: () -> Unit,
     incognito: Boolean,
     onCloseAll: () -> Unit,
     onNewTab: () -> Unit,
+    onOrganize: () -> Unit,
     onBack: () -> Unit,
     modifier: Modifier = Modifier,
 ) {
@@ -940,6 +937,9 @@ private fun DeckBottomBar(
                 contentPadding = PaddingValues(horizontal = 12.dp),
             ) {
                 Icon(Icons.Filled.Add, contentDescription = null, modifier = Modifier.size(ButtonDefaults.IconSize))
+                Spacer(Modifier.width(ButtonDefaults.IconSpacing))
+                Text(stringResource(R.string.new_tab), maxLines = 1, overflow = TextOverflow.Ellipsis)
+            }
             if (tabCount > 1) {
                 IconButton(onClick = onOrganize, enabled = enabled, modifier = Modifier.size(DeckBar.touchTarget)) {
                     Icon(
@@ -949,9 +949,6 @@ private fun DeckBottomBar(
                         modifier = Modifier.size(22.dp),
                     )
                 }
-            }
-                Spacer(Modifier.width(ButtonDefaults.IconSpacing))
-                Text(stringResource(R.string.new_tab), maxLines = 1, overflow = TextOverflow.Ellipsis)
             }
             Box(
                 modifier = Modifier
@@ -1002,121 +999,6 @@ private fun tabHost(url: String): String = runCatching { Uri.parse(url).host }
     ?.removePrefix("www.")
     ?.takeIf { it.isNotEmpty() }
     ?: url
-
-@Composable
-fun HistoryPanel(controller: BrowserController, onClose: () -> Unit, onOpen: (String) -> Unit) {
-    Column(Modifier.fillMaxSize()) {
-        PanelHeader(
-            title = stringResource(R.string.history),
-            onClose = onClose,
-            action = {
-                if (controller.history.isNotEmpty()) {
-                    TextButton(onClick = { controller.clearHistory() }) {
-                        Text(stringResource(R.string.clear_all))
-                    }
-                }
-            },
-        )
-        if (controller.history.isEmpty()) {
-            EmptyHint(stringResource(R.string.history_empty))
-        } else {
-            LazyColumn(
-                modifier = Modifier.fillMaxSize(),
-                contentPadding = PaddingValues(start = 16.dp, end = 16.dp, top = 4.dp, bottom = 24.dp),
-                verticalArrangement = Arrangement.spacedBy(10.dp),
-            ) {
-                items(controller.history, key = { it.url }) { entry ->
-                    UrlCard(
-                        title = entry.title.ifBlank { entry.url },
-                        url = entry.url,
-                        onClick = { onOpen(entry.url) },
-                    )
-                }
-            }
-        }
-    }
-}
-
-@Composable
-fun BookmarksPanel(controller: BrowserController, onClose: () -> Unit, onOpen: (String) -> Unit) {
-    Column(Modifier.fillMaxSize()) {
-        PanelHeader(title = stringResource(R.string.bookmarks), onClose = onClose)
-        if (controller.bookmarks.isEmpty()) {
-            EmptyHint(stringResource(R.string.bookmarks_empty))
-        } else {
-            LazyColumn(
-                modifier = Modifier.fillMaxSize(),
-                contentPadding = PaddingValues(start = 16.dp, end = 16.dp, top = 4.dp, bottom = 24.dp),
-                verticalArrangement = Arrangement.spacedBy(10.dp),
-            ) {
-                items(controller.bookmarks, key = { it.url }) { bookmark ->
-                    UrlCard(
-                        title = bookmark.title.ifBlank { bookmark.url },
-                        url = bookmark.url,
-                        onClick = { onOpen(bookmark.url) },
-                        onDelete = { controller.removeBookmark(bookmark.url) },
-                    )
-                }
-            }
-        }
-    }
-}
-
-@Composable
-private fun UrlCard(
-    title: String,
-    url: String,
-    onClick: () -> Unit,
-    onDelete: (() -> Unit)? = null,
-) {
-    Surface(
-        modifier = Modifier
-            .fillMaxWidth()
-            .clip(RoundedCornerShape(20.dp))
-            .clickable(onClick = onClick),
-        shape = RoundedCornerShape(20.dp),
-        color = MaterialTheme.colorScheme.surfaceContainer,
-        tonalElevation = 1.dp,
-    ) {
-        Row(
-            modifier = Modifier
-                .fillMaxWidth()
-                .padding(
-                    start = 16.dp,
-                    top = 12.dp,
-                    bottom = 12.dp,
-                    end = if (onDelete != null) 6.dp else 16.dp,
-                ),
-            verticalAlignment = Alignment.CenterVertically,
-        ) {
-            Column(Modifier.weight(1f)) {
-                Text(
-                    text = title,
-                    style = MaterialTheme.typography.titleMedium,
-                    maxLines = 1,
-                    overflow = TextOverflow.Ellipsis,
-                )
-                Spacer(Modifier.height(2.dp))
-                Text(
-                    text = url,
-                    style = MaterialTheme.typography.bodySmall,
-                    color = MaterialTheme.colorScheme.onSurfaceVariant,
-                    maxLines = 1,
-                    overflow = TextOverflow.Ellipsis,
-                )
-            }
-            if (onDelete != null) {
-                IconButton(onClick = onDelete) {
-                    Icon(
-                        Icons.Filled.Delete,
-                        contentDescription = stringResource(R.string.delete),
-                        modifier = Modifier.size(20.dp),
-                    )
-                }
-            }
-        }
-    }
-}
 
 @Composable
 fun EmptyHint(text: String) {

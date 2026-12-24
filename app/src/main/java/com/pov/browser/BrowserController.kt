@@ -685,7 +685,7 @@ class BrowserController(private val activity: Activity, private val profile: Bro
         if (index >= 0) {
             bookmarks.removeAt(index)
         } else {
-            bookmarks.add(0, Bookmark(url, tab.title.ifBlank { url }))
+            bookmarks.add(0, Bookmark(url, tab.title.ifBlank { url }, System.currentTimeMillis()))
         }
         store.saveBookmarks(bookmarks)
     }
