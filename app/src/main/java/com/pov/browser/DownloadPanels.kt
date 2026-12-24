@@ -12,6 +12,7 @@ import android.util.LruCache
 import android.util.Size
 import androidx.activity.compose.rememberLauncherForActivityResult
 import androidx.activity.result.contract.ActivityResultContracts
+import androidx.compose.animation.AnimatedVisibility
 import androidx.compose.foundation.Image
 import androidx.compose.foundation.background
 import androidx.compose.foundation.clickable
@@ -111,12 +112,15 @@ fun DownloadsPanel(controller: BrowserController, onClose: () -> Unit) {
                 }
             },
         )
-        if (!settings && days.isEmpty() && olderItems.isEmpty()) {
+        // Outside the list, which would add it above the visible rows and out of sight.
+        AnimatedVisibility(settings) {
+            Box(Modifier.padding(start = 16.dp, end = 16.dp, top = 4.dp, bottom = 8.dp)) { DownloadSettings(downloads) }
+        }
+        if (days.isEmpty() && olderItems.isEmpty()) {
             if (older != null) EmptyHint(stringResource(R.string.downloads_empty))
             return@Column
         }
         PageList {
-            if (settings) item(key = "settings") { DownloadSettings(downloads) }
             for ((day, records) in days) {
                 stickyHeader(key = day.toEpochDay(), contentType = "header") { DayHeader(day) }
                 itemsIndexed(records, key = { _, record -> record.id }, contentType = { _, _ -> "download" }) { index, record ->
