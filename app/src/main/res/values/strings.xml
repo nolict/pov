@@ -417,4 +417,20 @@
     <string name="install_window">Opens in its own window</string>
     <string name="install_tab">This site is not an app. It opens in Pov.</string>
     <string name="web_app_return">Back to the app</string>
+    <string name="error_retry">Try again</string>
+    <string name="error_try_https">Try with HTTPS</string>
+    <string name="error_offline">You are offline</string>
+    <string name="error_offline_hint">Check Wi-Fi or mobile data, then try again.</string>
+    <string name="error_not_found">Site not found</string>
+    <string name="error_not_found_hint">Check the spelling of the address.</string>
+    <string name="error_timeout">The site takes too long</string>
+    <string name="error_timeout_hint">It may be busy, or your connection is slow.</string>
+    <string name="error_refused">Cannot reach the site</string>
+    <string name="error_refused_hint">The site may be down. Try again later.</string>
+    <string name="error_certificate">Connection not secure</string>
+    <string name="error_certificate_hint">The site could not prove that it is genuine, so Pov did not open it.</string>
+    <string name="error_insecure">This link is not encrypted</string>
+    <string name="error_insecure_hint">Pov only opens encrypted sites. This one may also work with HTTPS.</string>
+    <string name="error_other">Page did not load</string>
+    <string name="error_other_hint">Try again in a moment.</string>
 </resources>

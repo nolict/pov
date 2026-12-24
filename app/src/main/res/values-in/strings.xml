@@ -413,4 +413,20 @@
     <string name="install_window">Terbuka di jendela sendiri</string>
     <string name="install_tab">Situs ini bukan aplikasi. Terbuka di Pov.</string>
     <string name="web_app_return">Kembali ke aplikasi</string>
+    <string name="error_retry">Coba lagi</string>
+    <string name="error_try_https">Coba dengan HTTPS</string>
+    <string name="error_offline">Kamu sedang offline</string>
+    <string name="error_offline_hint">Cek Wi-Fi atau data seluler, lalu coba lagi.</string>
+    <string name="error_not_found">Situs tidak ditemukan</string>
+    <string name="error_not_found_hint">Cek lagi ejaan alamatnya.</string>
+    <string name="error_timeout">Situs terlalu lama merespons</string>
+    <string name="error_timeout_hint">Situsnya mungkin sibuk, atau koneksimu lambat.</string>
+    <string name="error_refused">Situs tidak bisa dihubungi</string>
+    <string name="error_refused_hint">Situsnya mungkin sedang mati. Coba lagi nanti.</string>
+    <string name="error_certificate">Koneksi tidak aman</string>
+    <string name="error_certificate_hint">Situs ini tidak bisa membuktikan keasliannya, jadi Pov tidak membukanya.</string>
+    <string name="error_insecure">Tautan ini tidak terenkripsi</string>
+    <string name="error_insecure_hint">Pov hanya membuka situs terenkripsi. Situs ini mungkin bisa dibuka dengan HTTPS.</string>
+    <string name="error_other">Halaman gagal dimuat</string>
+    <string name="error_other_hint">Coba lagi sebentar lagi.</string>
 </resources>

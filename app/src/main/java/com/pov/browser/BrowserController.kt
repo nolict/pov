@@ -14,6 +14,7 @@ import android.graphics.Canvas
 import android.graphics.Color
 import android.graphics.Rect
 import android.net.Uri
+import android.net.http.SslError
 import android.os.Build
 import android.os.Bundle
 import android.os.Handler
@@ -29,6 +30,7 @@ import android.webkit.GeolocationPermissions
 import android.webkit.JavascriptInterface
 import android.webkit.PermissionRequest
 import android.webkit.RenderProcessGoneDetail
+import android.webkit.SslErrorHandler
 import android.webkit.ServiceWorkerClient
 import android.webkit.ServiceWorkerController
 import android.webkit.MimeTypeMap
@@ -185,6 +187,8 @@ class BrowserController(
     private val detectionGenerations = mutableMapOf<Long, Long>()
     private val baseUserAgents = mutableMapOf<Long, String>()
     private val mainFrameErrors = mutableSetOf<Long>()
+    /** Where the page of a tab last asked to go, which a redirect changes before the page is there. */
+    private val requestedUrls = mutableMapOf<Long, String>()
     @Volatile private var disposed = false
     private val tabPageUrls = ConcurrentHashMap<Long, String>()
     private val tabLoadGenerations = ConcurrentHashMap<Long, Long>()
@@ -1503,6 +1507,7 @@ class BrowserController(
                     return resolvePopup(tabId, popup, url)
                 }
                 if (!isWebUrl(url)) return false
+                requestedUrls[tabId] = url
                 val current = tabPageUrls[tabId]
                 if (request.hasGesture() && openInAllowedApp(url, current)) return true
                 val isGet = request.method.equals("GET", ignoreCase = true)
@@ -1553,7 +1558,8 @@ class BrowserController(
                 updateTab(tabId) {
                     it.copy(
                         url = current ?: it.url,
-                        loading = true,
+                        // The end of an error page is not always reported.
+                        loading = tabId !in mainFrameErrors,
                         progress = 0,
                         canGoBack = view.canGoBack(),
                         canGoForward = view.canGoForward(),
@@ -1629,33 +1635,27 @@ class BrowserController(
                 }
             }
 
+            /** Android cancels these too, but says nothing more and leaves the page empty. */
+            override fun onReceivedSslError(view: WebView, handler: SslErrorHandler, error: SslError) {
+                handler.cancel()
+                val failed = stripFragment(error.url)
+                // It does not tell whether this was the page or only a part of it.
+                if (listOf(tabPageUrls[tabId], requestedUrls[tabId], view.url).none { it != null && stripFragment(it) == failed }) return
+                val code = when (error.primaryError) {
+                    SslError.SSL_EXPIRED, SslError.SSL_NOTYETVALID, SslError.SSL_DATE_INVALID -> "ERR_CERT_DATE_INVALID"
+                    SslError.SSL_IDMISMATCH -> "ERR_CERT_COMMON_NAME_INVALID"
+                    SslError.SSL_UNTRUSTED -> "ERR_CERT_AUTHORITY_INVALID"
+                    else -> "ERR_CERT_INVALID"
+                }
+                showError(tabId, view, error.url, code)
+            }
+
             override fun onReceivedError(
                 view: WebView,
                 request: WebResourceRequest,
                 error: WebResourceError,
             ) {
-                if (!request.isForMainFrame) return
-                (view as? PullRefreshWebView)?.finishRefresh()
-                val failedUrl = request.url?.toString().orEmpty()
-                mainFrameErrors.add(tabId)
-                resetTranslation(tabId)
-                updateTab(tabId) {
-                    it.copy(
-                        url = failedUrl.ifEmpty { it.url },
-                        loading = false,
-                        progress = 0,
-                        canGoBack = view.canGoBack(),
-                        canGoForward = view.canGoForward(),
-                    )
-                }
-                view.loadDataWithBaseURL(
-                    "about:blank",
-                    errorPageHtml(failedUrl, error.description?.toString().orEmpty()),
-                    "text/html",
-                    "utf-8",
-                    null,
-                )
-                persistTabs()
+                if (request.isForMainFrame) showError(tabId, view, request.url?.toString().orEmpty(), error.description?.toString().orEmpty())
             }
         }
 
@@ -1755,6 +1755,23 @@ class BrowserController(
 
         webViews[tabId] = webView
         return webView
+    }
+
+    private fun showError(tabId: Long, view: WebView, url: String, code: String) {
+        (view as? PullRefreshWebView)?.finishRefresh()
+        mainFrameErrors.add(tabId)
+        resetTranslation(tabId)
+        updateTab(tabId) {
+            it.copy(
+                url = url.ifEmpty { it.url },
+                loading = false,
+                progress = 0,
+                canGoBack = view.canGoBack(),
+                canGoForward = view.canGoForward(),
+            )
+        }
+        view.loadDataWithBaseURL("about:blank", errorPageHtml(activity, url, code), "text/html", "utf-8", null)
+        persistTabs()
     }
 
     fun translationFor(tabId: Long?): TranslationUiState =
@@ -2381,6 +2398,7 @@ class BrowserController(
         if (fullscreen?.tabId == id) exitFullscreen()
         baseUserAgents.remove(id)
         mainFrameErrors.remove(id)
+        requestedUrls.remove(id)
         resetTranslation(id)
         tabLoadGenerations[id] = loadCounter.incrementAndGet()
         tabScriptlets.remove(id)
@@ -2540,35 +2558,6 @@ private fun pageInsetJs(insetDp: Float, widthDp: Float): String = """
       watch();
     })()
 """.trimIndent()
-
-private fun errorPageHtml(url: String, message: String): String {
-    val escapedUrl = escapeHtml(url)
-    val escapedMessage = escapeHtml(message)
-    return """
-        <!doctype html>
-        <html>
-        <head>
-        <meta charset="utf-8">
-        <meta name="viewport" content="width=device-width, initial-scale=1">
-        <style>
-        body { font-family: sans-serif; padding: 24px; line-height: 1.5; }
-        code { word-break: break-all; }
-        </style>
-        </head>
-        <body>
-        <h2>Halaman gagal dimuat</h2>
-        <p><code>$escapedUrl</code></p>
-        <p>$escapedMessage</p>
-        </body>
-        </html>
-    """.trimIndent()
-}
-
-private fun escapeHtml(value: String): String = value
-    .replace("&", "&amp;")
-    .replace("<", "&lt;")
-    .replace(">", "&gt;")
-    .replace("\"", "&quot;")
 
 private fun isWebUrl(url: String): Boolean =
     url.startsWith("http://") || url.startsWith("https://")

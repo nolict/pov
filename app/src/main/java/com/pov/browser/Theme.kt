@@ -1,5 +1,6 @@
 package com.pov.browser
 
+import android.content.Context
 import android.os.Build
 import androidx.compose.foundation.isSystemInDarkTheme
 import androidx.compose.material3.ColorScheme
@@ -49,13 +50,13 @@ private val PovTypography = Typography(
 @Composable
 fun systemColors(dark: Boolean): ColorScheme {
     val context = LocalContext.current
-    return remember(context, dark) {
-        when {
-            Build.VERSION.SDK_INT < Build.VERSION_CODES.S -> if (dark) darkColorScheme() else lightColorScheme()
-            dark -> dynamicDarkColorScheme(context)
-            else -> dynamicLightColorScheme(context)
-        }
-    }
+    return remember(context, dark) { systemColors(context, dark) }
+}
+
+fun systemColors(context: Context, dark: Boolean): ColorScheme = when {
+    Build.VERSION.SDK_INT < Build.VERSION_CODES.S -> if (dark) darkColorScheme() else lightColorScheme()
+    dark -> dynamicDarkColorScheme(context)
+    else -> dynamicLightColorScheme(context)
 }
 
 @Composable

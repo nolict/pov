@@ -97,7 +97,7 @@ internal fun readingMinutes(article: ReaderArticle): Int {
     return (article.textLength / perMinute).coerceAtLeast(1)
 }
 
-private fun escapeHtml(text: String): String =
+internal fun escapeHtml(text: String): String =
     text.replace("&", "&amp;").replace("<", "&lt;").replace(">", "&gt;").replace("\"", "&quot;")
 
 /** The article as a page of its own. The policy comes first, so nothing of the site can run, load frames or send forms. */
