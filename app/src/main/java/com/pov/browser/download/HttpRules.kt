@@ -1,6 +1,7 @@
 package com.pov.browser.download
 
 import java.net.URI
+import java.net.URLDecoder
 import java.text.SimpleDateFormat
 import java.util.Date
 import java.util.Locale
@@ -10,6 +11,35 @@ data class ContentRange(val start: Long, val end: Long, val total: Long)
 
 object HttpRules {
     private val contentRange = Regex("""bytes\s+(\d+)-(\d+)/(\d+)""", RegexOption.IGNORE_CASE)
+
+    private val extendedName = Regex("""(?:^|;)\s*filename\*\s*=\s*([^';]*)'[^']*'([^;]+)""", RegexOption.IGNORE_CASE)
+    private val plainName = Regex("""(?:^|;)\s*filename\s*=\s*(?:"((?:\\.|[^"\\])*)"|([^;]+))""", RegexOption.IGNORE_CASE)
+    private val extension = Regex("""\.(?=\w*[A-Za-z])\w{1,10}$""")
+    private val script = Regex("""\.(php\d?|aspx?|jsp|cgi)$""", RegexOption.IGNORE_CASE)
+
+    /**
+     * The name the server gives, or else the last part of the address. Android's `URLUtil.guessFileName` cuts
+     * names at their first dot when the type is not the one of the extension. [extensionOf] knows the usual
+     * extension of a type.
+     */
+    fun fileName(url: String, disposition: String?, mimeType: String?, extensionOf: (String) -> String?): String {
+        val given = disposition?.let { header ->
+            extendedName.find(header)?.destructured?.let { (charset, value) -> decode(value.trim(), charset) }
+                ?: plainName.find(header)?.let { match ->
+                    val quoted = match.groups[1]?.value?.replace(Regex("""\\(.)"""), "$1")
+                    decode(quoted ?: match.groupValues[2].trim())
+                }
+        }?.takeIf { it.isNotBlank() }
+        val path = url.substringBefore('#').substringBefore('?').substringAfter("://").substringAfter('/', "")
+        // The name of a script says nothing about the file it sends.
+        val name = given ?: decode(path.trimEnd('/').substringAfterLast('/')).replace(script, "").ifBlank { "download" }
+        if (extension.containsMatchIn(name)) return name
+        val type = mimeType?.substringBefore(';')?.trim()?.lowercase()?.takeIf { it != "application/octet-stream" }
+        return name + type?.let(extensionOf)?.let { ".$it" }.orEmpty()
+    }
+
+    private fun decode(value: String, charset: String = "UTF-8"): String =
+        runCatching { URLDecoder.decode(value.replace("+", "%2B"), charset.ifBlank { "UTF-8" }) }.getOrDefault(value)
 
     fun parseContentRange(value: String?): ContentRange? {
         val (start, end, total) = contentRange.matchEntire(value?.trim().orEmpty())?.destructured ?: return null

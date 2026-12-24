@@ -31,7 +31,7 @@ import android.webkit.PermissionRequest
 import android.webkit.RenderProcessGoneDetail
 import android.webkit.ServiceWorkerClient
 import android.webkit.ServiceWorkerController
-import android.webkit.URLUtil
+import android.webkit.MimeTypeMap
 import android.webkit.ValueCallback
 import android.webkit.WebChromeClient
 import android.webkit.WebResourceError
@@ -941,7 +941,7 @@ class BrowserController(private val activity: Activity, private val profile: Bro
         pendingDownload = PendingDownload(
             url = url,
             pageUrl = hold.pageUrl,
-            fileName = sanitizeFileName(URLUtil.guessFileName(url, info?.disposition, info?.mimeType)),
+            fileName = fileNameOf(url, info?.disposition, info?.mimeType),
             mimeType = info?.mimeType,
             userAgent = agent,
             size = info?.size ?: -1,
@@ -1082,7 +1082,7 @@ class BrowserController(private val activity: Activity, private val profile: Bro
         pendingDownload = PendingDownload(
             url = url,
             pageUrl = page,
-            fileName = sanitizeFileName(URLUtil.guessFileName(url, disposition, mimeType)),
+            fileName = fileNameOf(url, disposition, mimeType),
             mimeType = mimeType,
             userAgent = userAgent,
             size = size,
@@ -2405,6 +2405,9 @@ class BrowserController(private val activity: Activity, private val profile: Bro
         val activeIndex = tabs.indexOfFirst { it.id == activeTabId }.coerceAtLeast(0)
         store.saveTabs(tabs, activeIndex)
     }
+
+    private fun fileNameOf(url: String, disposition: String?, mimeType: String?): String =
+        sanitizeFileName(HttpRules.fileName(url, disposition, mimeType, MimeTypeMap.getSingleton()::getExtensionFromMimeType))
 
     private fun sanitizeFileName(name: String): String {
         val cleaned = name.replace(Regex("""[\\/:*?"<>|\p{Cntrl}]"""), "_").trim().trim('.')

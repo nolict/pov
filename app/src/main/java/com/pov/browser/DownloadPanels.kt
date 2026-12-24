@@ -19,6 +19,8 @@ import androidx.compose.foundation.layout.padding
 import androidx.compose.foundation.lazy.LazyColumn
 import androidx.compose.foundation.lazy.items
 import androidx.compose.foundation.shape.RoundedCornerShape
+import androidx.compose.foundation.text.KeyboardOptions
+import androidx.compose.foundation.text.input.TextFieldState
 import androidx.compose.material3.AlertDialog
 import androidx.compose.material3.Button
 import androidx.compose.material3.ExperimentalMaterial3Api
@@ -43,6 +45,7 @@ import androidx.compose.ui.Modifier
 import androidx.compose.ui.platform.LocalContext
 import androidx.compose.ui.res.pluralStringResource
 import androidx.compose.ui.res.stringResource
+import androidx.compose.ui.text.input.ImeAction
 import androidx.compose.ui.text.style.TextOverflow
 import androidx.compose.ui.unit.dp
 import com.pov.browser.adblock.SiteKey
@@ -314,7 +317,7 @@ private fun olderStatusText(status: Int): String = stringResource(
 @Composable
 fun DownloadSheet(controller: BrowserController, pending: PendingDownload) {
     val context = LocalContext.current
-    var name by remember(pending) { mutableStateOf(pending.fileName) }
+    val name = remember(pending) { TextFieldState(pending.fileName) }
     var resumeOld by remember(pending) { mutableStateOf(false) }
 
     fun start() {
@@ -322,7 +325,7 @@ fun DownloadSheet(controller: BrowserController, pending: PendingDownload) {
         if (resumeOld && old != null) {
             controller.continueDownload(old, pending)
         } else {
-            controller.startDownload(pending, name)
+            controller.startDownload(pending, name.text.toString())
         }
     }
 
@@ -363,11 +366,11 @@ fun DownloadSheet(controller: BrowserController, pending: PendingDownload) {
         ) {
             Text(stringResource(R.string.download_confirm_title), style = MaterialTheme.typography.titleLarge)
             OutlinedTextField(
-                value = name,
-                onValueChange = { name = it },
+                state = name,
                 modifier = Modifier.fillMaxWidth(),
                 label = { Text(stringResource(R.string.download_file_name)) },
-                singleLine = true,
+                // Long names wrap, so every part can be seen and reached with the cursor handle.
+                keyboardOptions = KeyboardOptions(imeAction = ImeAction.Done),
             )
             Text(
                 text = listOfNotNull(
@@ -392,7 +395,7 @@ fun DownloadSheet(controller: BrowserController, pending: PendingDownload) {
                 verticalAlignment = Alignment.CenterVertically,
             ) {
                 TextButton(onClick = controller::dismissDownload) { Text(stringResource(R.string.cancel)) }
-                Button(onClick = { confirm(false) }, enabled = name.isNotBlank()) {
+                Button(onClick = { confirm(false) }, enabled = name.text.isNotBlank()) {
                     Text(stringResource(R.string.download_start))
                 }
             }
