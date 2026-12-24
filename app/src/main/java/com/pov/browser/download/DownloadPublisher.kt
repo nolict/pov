@@ -24,12 +24,6 @@ class DownloadPublisher(private val context: Context) {
         }
     }
 
-    /** The extension wins: MediaStore renames files whose type does not match it. */
-    private fun mimeFor(name: String, mimeType: String?): String =
-        MimeTypeMap.getSingleton().getMimeTypeFromExtension(name.substringAfterLast('.', "").lowercase())
-            ?: mimeType?.substringBefore(';')?.trim()?.takeIf { it.contains('/') }
-            ?: "application/octet-stream"
-
     private fun publishToMediaStore(source: File, name: String, type: String): Uri {
         if (Build.VERSION.SDK_INT < Build.VERSION_CODES.Q) throw IOException("MediaStore.Downloads needs API 29")
         val resolver = context.contentResolver
@@ -81,3 +75,9 @@ class DownloadPublisher(private val context: Context) {
         const val COPY_BUFFER = 256 * 1024
     }
 }
+
+/** The extension wins: MediaStore renames files whose type does not match it. */
+internal fun mimeFor(name: String, mimeType: String?): String =
+    MimeTypeMap.getSingleton().getMimeTypeFromExtension(name.substringAfterLast('.', "").lowercase())
+        ?: mimeType?.substringBefore(';')?.trim()?.takeIf { it.contains('/') }
+        ?: "application/octet-stream"

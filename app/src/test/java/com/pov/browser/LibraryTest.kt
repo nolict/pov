@@ -20,6 +20,13 @@ class LibraryTest {
     }
 
     @Test
+    fun filesWithoutAPictureShowTheirType() {
+        assertEquals("GZ", fileLabel("tool-v0.3.0.tar.gz"))
+        assertEquals(null, fileLabel("LICENSE"))
+        assertEquals(null, fileLabel("notes.something"))
+    }
+
+    @Test
     fun addressKeepsThePathWithoutTheUsualParts() {
         assertEquals("example.com", shortUrl("https://www.example.com/"))
         assertEquals("example.com/a?u=http://b", shortUrl("https://example.com/a?u=http://b"))

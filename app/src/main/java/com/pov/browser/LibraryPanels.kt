@@ -30,6 +30,7 @@ import androidx.compose.runtime.getValue
 import androidx.compose.runtime.remember
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
+import androidx.compose.ui.graphics.Shape
 import androidx.compose.ui.platform.LocalContext
 import androidx.compose.ui.res.pluralStringResource
 import androidx.compose.ui.res.stringResource
@@ -48,7 +49,7 @@ import java.util.Locale
 @Composable
 internal fun appLocale(): Locale = Locale.forLanguageTag(stringResource(R.string.language_tag))
 
-private fun dateOf(time: Long, zone: ZoneId): LocalDate = Instant.ofEpochMilli(time).atZone(zone).toLocalDate()
+internal fun dateOf(time: Long, zone: ZoneId): LocalDate = Instant.ofEpochMilli(time).atZone(zone).toLocalDate()
 
 /** Entries come newest first and stay that way. */
 internal fun historyByDay(entries: List<HistoryEntry>, zone: ZoneId): Map<LocalDate, List<HistoryEntry>> =
@@ -143,7 +144,7 @@ fun BookmarksPanel(controller: BrowserController, onClose: () -> Unit, onOpen: (
 }
 
 @Composable
-private fun PageList(content: LazyListScope.() -> Unit) {
+internal fun PageList(content: LazyListScope.() -> Unit) {
     LazyColumn(
         modifier = Modifier.fillMaxSize(),
         contentPadding = PaddingValues(start = 16.dp, end = 16.dp, bottom = 24.dp),
@@ -152,15 +153,29 @@ private fun PageList(content: LazyListScope.() -> Unit) {
     )
 }
 
+/** The rows of one group look like one card. */
+internal fun rowShape(first: Boolean, last: Boolean): Shape {
+    val top = if (first) 20.dp else 4.dp
+    val bottom = if (last) 20.dp else 4.dp
+    return RoundedCornerShape(topStart = top, topEnd = top, bottomStart = bottom, bottomEnd = bottom)
+}
+
 @Composable
-private fun DayHeader(day: LocalDate) {
+internal fun DayHeader(day: LocalDate) {
     val today = LocalDate.now()
-    Text(
-        text = when (day) {
+    ListHeader(
+        when (day) {
             today -> stringResource(R.string.today)
             today.minusDays(1) -> stringResource(R.string.yesterday)
             else -> day.format(DateTimeFormatter.ofPattern("EEEE, d MMMM yyyy", appLocale()))
         },
+    )
+}
+
+@Composable
+internal fun ListHeader(text: String) {
+    Text(
+        text = text,
         modifier = Modifier
             .fillMaxWidth()
             .background(MaterialTheme.colorScheme.background)
@@ -190,12 +205,10 @@ private fun PageRow(
     val name = title.trim().takeIf { it.isNotEmpty() && it != url } ?: address
     // Only saved icons: looking up missing ones would tell the icon service which sites are in this list.
     LaunchedEffect(url) { controller.requestSiteIcon(url, fetch = false) }
-    val top = if (first) 20.dp else 4.dp
-    val bottom = if (last) 20.dp else 4.dp
     Surface(
         onClick = onClick,
         modifier = modifier.fillMaxWidth(),
-        shape = RoundedCornerShape(topStart = top, topEnd = top, bottomStart = bottom, bottomEnd = bottom),
+        shape = rowShape(first, last),
         color = scheme.surfaceContainer,
     ) {
         Row(

@@ -4,28 +4,43 @@ import android.Manifest
 import android.app.DownloadManager
 import android.content.Context
 import android.content.pm.PackageManager
+import android.graphics.Bitmap
+import android.net.Uri
 import android.os.Build
+import android.text.format.DateFormat
+import android.util.LruCache
+import android.util.Size
 import androidx.activity.compose.rememberLauncherForActivityResult
 import androidx.activity.result.contract.ActivityResultContracts
+import androidx.compose.foundation.Image
+import androidx.compose.foundation.background
+import androidx.compose.foundation.clickable
 import androidx.compose.foundation.layout.Arrangement
+import androidx.compose.foundation.layout.Box
 import androidx.compose.foundation.layout.Column
 import androidx.compose.foundation.layout.PaddingValues
 import androidx.compose.foundation.layout.Row
 import androidx.compose.foundation.layout.fillMaxSize
 import androidx.compose.foundation.layout.fillMaxWidth
+import androidx.compose.foundation.layout.heightIn
 import androidx.compose.foundation.layout.imePadding
 import androidx.compose.foundation.layout.navigationBarsPadding
 import androidx.compose.foundation.layout.padding
-import androidx.compose.foundation.lazy.LazyColumn
-import androidx.compose.foundation.lazy.items
+import androidx.compose.foundation.layout.size
+import androidx.compose.foundation.lazy.itemsIndexed
 import androidx.compose.foundation.shape.RoundedCornerShape
 import androidx.compose.foundation.text.KeyboardOptions
 import androidx.compose.foundation.text.input.TextFieldState
+import androidx.compose.material.icons.Icons
+import androidx.compose.material.icons.filled.Close
+import androidx.compose.material.icons.filled.PlayArrow
 import androidx.compose.material3.AlertDialog
 import androidx.compose.material3.Button
 import androidx.compose.material3.ExperimentalMaterial3Api
 import androidx.compose.material3.FilterChip
 import androidx.compose.material3.FilterChipDefaults
+import androidx.compose.material3.Icon
+import androidx.compose.material3.IconButton
 import androidx.compose.material3.LinearProgressIndicator
 import androidx.compose.material3.MaterialTheme
 import androidx.compose.material3.ModalBottomSheet
@@ -36,15 +51,25 @@ import androidx.compose.material3.Text
 import androidx.compose.material3.TextButton
 import androidx.compose.material3.rememberModalBottomSheetState
 import androidx.compose.runtime.Composable
+import androidx.compose.runtime.LaunchedEffect
 import androidx.compose.runtime.getValue
+import androidx.compose.runtime.mutableIntStateOf
 import androidx.compose.runtime.mutableStateOf
+import androidx.compose.runtime.produceState
 import androidx.compose.runtime.remember
 import androidx.compose.runtime.setValue
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
+import androidx.compose.ui.draw.clip
+import androidx.compose.ui.graphics.asImageBitmap
+import androidx.compose.ui.layout.ContentScale
 import androidx.compose.ui.platform.LocalContext
+import androidx.compose.ui.platform.LocalDensity
+import androidx.compose.ui.res.painterResource
 import androidx.compose.ui.res.pluralStringResource
 import androidx.compose.ui.res.stringResource
+import androidx.compose.ui.semantics.Role
+import androidx.compose.ui.semantics.clearAndSetSemantics
 import androidx.compose.ui.text.input.ImeAction
 import androidx.compose.ui.text.style.TextOverflow
 import androidx.compose.ui.unit.dp
@@ -54,13 +79,28 @@ import com.pov.browser.download.DownloadNotifications.Companion.formatBytes
 import com.pov.browser.download.DownloadRecord
 import com.pov.browser.download.DownloadState
 import com.pov.browser.download.Downloads
+import com.pov.browser.download.mimeFor
+import java.time.ZoneId
+import java.util.Date
+import java.util.Locale
+import kotlinx.coroutines.Dispatchers
+import kotlinx.coroutines.withContext
 
 @Composable
 fun DownloadsPanel(controller: BrowserController, onClose: () -> Unit) {
+    val context = LocalContext.current
     val downloads = controller.downloads
-    var older by remember { mutableStateOf(controller.listDownloads()) }
+    // Null until the system has answered.
+    var older by remember { mutableStateOf<List<DownloadItem>?>(null) }
+    var olderChanges by remember { mutableIntStateOf(0) }
+    LaunchedEffect(olderChanges) { older = withContext(Dispatchers.IO) { controller.listDownloads() } }
     var settings by remember { mutableStateOf(false) }
     var deleting by remember { mutableStateOf<DownloadRecord?>(null) }
+    val previews = remember { DownloadPreviews(context) }
+    val timeFormat = remember(context, appLocale()) { DateFormat.getTimeFormat(context) }
+    // The id is the time at which the download was added.
+    val days = remember(downloads.items) { downloads.items.groupBy { dateOf(it.id, ZoneId.systemDefault()) } }
+    val olderItems = older.orEmpty()
 
     Column(Modifier.fillMaxSize()) {
         PanelHeader(
@@ -72,44 +112,63 @@ fun DownloadsPanel(controller: BrowserController, onClose: () -> Unit) {
                 }
             },
         )
-        if (!settings && downloads.items.isEmpty() && older.isEmpty()) {
-            EmptyHint(stringResource(R.string.downloads_empty))
+        if (!settings && days.isEmpty() && olderItems.isEmpty()) {
+            if (older != null) EmptyHint(stringResource(R.string.downloads_empty))
             return@Column
         }
-        LazyColumn(
-            modifier = Modifier.fillMaxSize(),
-            contentPadding = PaddingValues(start = 16.dp, end = 16.dp, top = 4.dp, bottom = 24.dp),
-            verticalArrangement = Arrangement.spacedBy(10.dp),
-        ) {
+        PageList {
             if (settings) item(key = "settings") { DownloadSettings(downloads) }
-            items(downloads.items, key = { it.id }) { record ->
-                DownloadCard(
-                    record = record,
-                    onPause = { downloads.pause(record.id) },
-                    onResume = { downloads.resume(record.id) },
-                    onOpen = { controller.openDownload(record) },
-                    onRenew = {
-                        controller.renewLink(record)
-                        onClose()
-                    },
-                    onDelete = {
-                        if (record.state == DownloadState.COMPLETED) {
-                            deleting = record
-                        } else {
-                            downloads.remove(record.id, deleteFile = false)
-                        }
-                    },
-                )
+            for ((day, records) in days) {
+                stickyHeader(key = day.toEpochDay(), contentType = "header") { DayHeader(day) }
+                itemsIndexed(records, key = { _, record -> record.id }, contentType = { _, _ -> "download" }) { index, record ->
+                    DownloadRow(
+                        record = record,
+                        previews = previews,
+                        time = timeFormat.format(Date(record.id)),
+                        first = index == 0,
+                        last = index == records.lastIndex,
+                        onPause = { downloads.pause(record.id) },
+                        onResume = { downloads.resume(record.id) },
+                        onOpen = { controller.openDownload(record) },
+                        onRenew = {
+                            controller.renewLink(record)
+                            onClose()
+                        },
+                        onDelete = {
+                            if (record.state == DownloadState.COMPLETED) {
+                                deleting = record
+                            } else {
+                                downloads.remove(record.id, deleteFile = false)
+                            }
+                        },
+                        modifier = Modifier.animateItem(),
+                    )
+                }
             }
             // Files fetched by the system downloader before Pov had its own.
-            items(older, key = { "system-${it.id}" }) { item ->
-                OlderDownloadCard(
-                    item = item,
-                    onOpen = { controller.openDownload(item) },
+            if (olderItems.isNotEmpty()) {
+                stickyHeader(key = "older", contentType = "header") { ListHeader(stringResource(R.string.downloads_older)) }
+            }
+            itemsIndexed(olderItems, key = { _, item -> "system-${item.id}" }, contentType = { _, _ -> "download" }) { index, item ->
+                FileRow(
+                    name = item.title,
+                    status = olderStatusText(item.status),
+                    failed = item.status == DownloadManager.STATUS_FAILED,
+                    time = null,
+                    first = index == 0,
+                    last = index == olderItems.lastIndex,
+                    onOpen = if (item.status == DownloadManager.STATUS_SUCCESSFUL) {
+                        { controller.openDownload(item) }
+                    } else {
+                        null
+                    },
+                    deleteLabel = R.string.delete,
                     onDelete = {
                         controller.removeDownload(item.id)
-                        older = controller.listDownloads()
+                        olderChanges++
                     },
+                    preview = { FilePreview(previews, item.title, item.mimeType, item.contentUri) },
+                    modifier = Modifier.animateItem(),
                 )
             }
         }
@@ -136,15 +195,18 @@ fun DownloadsPanel(controller: BrowserController, onClose: () -> Unit) {
 
 @Composable
 private fun DownloadSettings(downloads: Downloads) {
-    Column(verticalArrangement = Arrangement.spacedBy(10.dp)) {
-        Card {
-            Text(stringResource(R.string.download_max_files), style = MaterialTheme.typography.titleMedium)
-            Choices((1..5).toList(), downloads.maxFiles, downloads::changeMaxFiles)
+    SettingGroup {
+        SettingRowFrame(Modifier) {
+            Column {
+                Text(stringResource(R.string.download_max_files), style = MaterialTheme.typography.bodyLarge)
+                Choices((1..5).toList(), downloads.maxFiles, downloads::changeMaxFiles)
+            }
         }
-        SwitchCard(
+        SettingRow(
             title = stringResource(R.string.download_wifi_only),
-            description = stringResource(R.string.download_wifi_only_desc),
+            value = stringResource(R.string.download_wifi_only_desc),
             checked = downloads.wifiOnly,
+            enabled = true,
             onCheckedChange = downloads::changeWifiOnly,
         )
     }
@@ -168,71 +230,160 @@ private fun Choices(values: List<Int>, selected: Int, onSelect: (Int) -> Unit) {
 }
 
 @Composable
-private fun Card(content: @Composable () -> Unit) {
-    Surface(
-        modifier = Modifier.fillMaxWidth(),
-        shape = RoundedCornerShape(20.dp),
-        color = MaterialTheme.colorScheme.surfaceContainer,
-        tonalElevation = 1.dp,
-    ) {
-        Column(Modifier.padding(start = 16.dp, top = 12.dp, end = 16.dp, bottom = 8.dp)) { content() }
-    }
-}
-
-@Composable
-private fun DownloadCard(
+private fun DownloadRow(
     record: DownloadRecord,
+    previews: DownloadPreviews,
+    time: String,
+    first: Boolean,
+    last: Boolean,
     onPause: () -> Unit,
     onResume: () -> Unit,
     onOpen: () -> Unit,
     onRenew: () -> Unit,
     onDelete: () -> Unit,
+    modifier: Modifier = Modifier,
 ) {
-    val context = LocalContext.current
-    Card {
-        Text(
-            text = record.fileName,
-            style = MaterialTheme.typography.titleMedium,
-            maxLines = 1,
-            overflow = TextOverflow.MiddleEllipsis,
-        )
-        Text(
-            text = statusText(context, record),
-            style = MaterialTheme.typography.bodySmall,
-            color = if (record.state == DownloadState.FAILED) {
-                MaterialTheme.colorScheme.error
-            } else {
-                MaterialTheme.colorScheme.onSurfaceVariant
-            },
-        )
+    val completed = record.state == DownloadState.COMPLETED
+    val stopped = record.state == DownloadState.PAUSED || record.state == DownloadState.FAILED
+    FileRow(
+        name = record.fileName,
+        status = statusText(LocalContext.current, record),
+        failed = record.state == DownloadState.FAILED,
+        time = time.takeIf { completed },
+        first = first,
+        last = last,
+        onOpen = onOpen.takeIf { completed },
+        deleteLabel = if (completed) R.string.delete else R.string.cancel,
+        onDelete = onDelete.takeIf { record.state != DownloadState.SAVING },
+        preview = { FilePreview(previews, record.fileName, record.mimeType, record.contentUri) },
+        modifier = modifier,
+        action = {
+            when (record.state) {
+                DownloadState.QUEUED, DownloadState.RUNNING, DownloadState.WAITING_NETWORK -> IconButton(onClick = onPause) {
+                    Icon(painterResource(R.drawable.ic_pause), stringResource(R.string.download_pause))
+                }
+                DownloadState.PAUSED, DownloadState.FAILED -> IconButton(onClick = onResume) {
+                    Icon(Icons.Filled.PlayArrow, stringResource(R.string.download_resume))
+                }
+                DownloadState.SAVING, DownloadState.COMPLETED -> Unit
+            }
+        },
+    ) {
         val bar = Modifier
             .fillMaxWidth()
             .padding(top = 8.dp)
         val fraction = record.fraction
         when {
-            record.state == DownloadState.COMPLETED -> Unit
+            completed -> Unit
             record.state == DownloadState.SAVING || (fraction == null && record.state == DownloadState.RUNNING) ->
                 LinearProgressIndicator(bar)
             fraction != null -> LinearProgressIndicator(progress = { fraction }, modifier = bar)
         }
-        Row(Modifier.fillMaxWidth(), horizontalArrangement = Arrangement.End) {
-            when (record.state) {
-                DownloadState.QUEUED, DownloadState.RUNNING, DownloadState.WAITING_NETWORK ->
-                    TextButton(onClick = onPause) { Text(stringResource(R.string.download_pause)) }
-                DownloadState.PAUSED, DownloadState.FAILED -> {
-                    if (record.pageUrl != null) {
-                        TextButton(onClick = onRenew) { Text(stringResource(R.string.download_renew_link)) }
-                    }
-                    TextButton(onClick = onResume) { Text(stringResource(R.string.download_resume)) }
-                }
-                DownloadState.COMPLETED -> TextButton(onClick = onOpen) { Text(stringResource(R.string.open)) }
-                DownloadState.SAVING -> Unit
+        if (stopped && record.pageUrl != null) {
+            TextButton(onClick = onRenew, contentPadding = PaddingValues(0.dp)) {
+                Text(stringResource(R.string.download_renew_link))
             }
-            if (record.state != DownloadState.SAVING) {
-                TextButton(onClick = onDelete) {
-                    Text(stringResource(if (record.state == DownloadState.COMPLETED) R.string.delete else R.string.cancel))
+        }
+    }
+}
+
+/** Looks like the rows of the history and the bookmarks. */
+@Composable
+private fun FileRow(
+    name: String,
+    status: String,
+    failed: Boolean,
+    time: String?,
+    first: Boolean,
+    last: Boolean,
+    onOpen: (() -> Unit)?,
+    deleteLabel: Int,
+    onDelete: (() -> Unit)?,
+    preview: @Composable () -> Unit,
+    modifier: Modifier = Modifier,
+    action: @Composable () -> Unit = {},
+    details: @Composable () -> Unit = {},
+) {
+    val scheme = MaterialTheme.colorScheme
+    Surface(modifier = modifier.fillMaxWidth(), shape = rowShape(first, last), color = scheme.surfaceContainer) {
+        Row(
+            modifier = Modifier
+                .then(if (onOpen == null) Modifier else Modifier.clickable(role = Role.Button, onClick = onOpen))
+                .heightIn(min = 68.dp)
+                .padding(start = 12.dp, top = 10.dp, bottom = 10.dp, end = 4.dp),
+            verticalAlignment = Alignment.CenterVertically,
+        ) {
+            preview()
+            Column(Modifier.weight(1f).padding(start = 14.dp, end = 8.dp)) {
+                Text(name, style = MaterialTheme.typography.bodyLarge, maxLines = 1, overflow = TextOverflow.MiddleEllipsis)
+                Text(status, style = MaterialTheme.typography.bodySmall, color = if (failed) scheme.error else scheme.onSurfaceVariant)
+                details()
+            }
+            if (time != null) Text(time, style = MaterialTheme.typography.labelMedium, color = scheme.onSurfaceVariant)
+            action()
+            if (onDelete != null) {
+                IconButton(onClick = onDelete) {
+                    Icon(
+                        Icons.Filled.Close,
+                        contentDescription = "${stringResource(deleteLabel)}: $name",
+                        tint = scheme.onSurfaceVariant,
+                        modifier = Modifier.size(18.dp),
+                    )
                 }
             }
+        }
+    }
+}
+
+/** Small pictures of finished files, made and kept on disk by Android. In memory only while the list is open. */
+private class DownloadPreviews(private val context: Context) {
+    private val loaded = object : LruCache<String, Bitmap>(4 shl 20) {
+        override fun sizeOf(key: String, value: Bitmap) = value.allocationByteCount
+    }
+
+    // Two at a time, so a fast scroll does not flood the system; rows that are gone again never start.
+    private val loader = Dispatchers.IO.limitedParallelism(2)
+
+    fun cached(uri: String?): Bitmap? = uri?.let(loaded::get)
+
+    /** Null when Android cannot show the file or it is gone. */
+    suspend fun load(uri: String, pixels: Int): Bitmap? {
+        if (Build.VERSION.SDK_INT < Build.VERSION_CODES.Q) return null
+        return withContext(loader) {
+            runCatching { context.contentResolver.loadThumbnail(Uri.parse(uri), Size(pixels, pixels), null) }.getOrNull()
+        }?.also { loaded.put(uri, it) }
+    }
+}
+
+/** The text on files without a picture. */
+internal fun fileLabel(name: String): String? =
+    name.substringAfterLast('.', "").takeIf { it.length in 1..4 && it.all(Char::isLetterOrDigit) }?.uppercase(Locale.ROOT)
+
+@Composable
+private fun FilePreview(previews: DownloadPreviews, name: String, mimeType: String?, contentUri: String?) {
+    val size = 48.dp
+    val pixels = with(LocalDensity.current) { size.roundToPx() }
+    val source = remember(name, mimeType, contentUri) {
+        contentUri?.takeIf { mimeFor(name, mimeType).let { type -> type.startsWith("image/") || type.startsWith("video/") } }
+    }
+    val picture by produceState(previews.cached(source), source) {
+        if (source != null && value == null) value = previews.load(source, pixels)
+    }
+    Box(
+        modifier = Modifier
+            .size(size)
+            .clip(RoundedCornerShape(12.dp))
+            .background(MaterialTheme.colorScheme.surfaceContainerHighest),
+        contentAlignment = Alignment.Center,
+    ) {
+        val shown = picture
+        val label = fileLabel(name)
+        val tint = MaterialTheme.colorScheme.onSurfaceVariant
+        when {
+            shown != null -> Image(shown.asImageBitmap(), null, Modifier.fillMaxSize(), contentScale = ContentScale.Crop)
+            // The name beside it already says this.
+            label != null -> Text(label, Modifier.clearAndSetSemantics {}, tint, style = MaterialTheme.typography.labelMedium, maxLines = 1)
+            else -> Icon(painterResource(R.drawable.ic_download), null, tint = tint)
         }
     }
 }
@@ -276,29 +427,6 @@ private fun statusText(context: Context, record: DownloadRecord): String {
         null
     }
     return listOfNotNull(state, size, lines).joinToString(" · ")
-}
-
-@Composable
-private fun OlderDownloadCard(item: DownloadItem, onOpen: () -> Unit, onDelete: () -> Unit) {
-    Card {
-        Text(
-            text = item.title,
-            style = MaterialTheme.typography.titleMedium,
-            maxLines = 1,
-            overflow = TextOverflow.MiddleEllipsis,
-        )
-        Text(
-            text = olderStatusText(item.status),
-            style = MaterialTheme.typography.bodySmall,
-            color = MaterialTheme.colorScheme.onSurfaceVariant,
-        )
-        Row(Modifier.fillMaxWidth(), horizontalArrangement = Arrangement.End) {
-            if (item.status == DownloadManager.STATUS_SUCCESSFUL) {
-                TextButton(onClick = onOpen) { Text(stringResource(R.string.open)) }
-            }
-            TextButton(onClick = onDelete) { Text(stringResource(R.string.delete)) }
-        }
-    }
 }
 
 @Composable

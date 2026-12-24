@@ -148,6 +148,7 @@
     <string name="open">Open</string>
     <string name="delete">Delete</string>
     <string name="clear_all">Clear all</string>
+    <string name="downloads_older">Older downloads</string>
     <string name="downloads_empty">No downloads yet</string>
     <string name="today">Today</string>
     <string name="yesterday">Yesterday</string>

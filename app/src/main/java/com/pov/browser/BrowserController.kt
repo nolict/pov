@@ -154,8 +154,8 @@ data class DownloadItem(
     val id: Long,
     val title: String,
     val status: Int,
-    val progress: Int,
     val mimeType: String?,
+    val contentUri: String?,
 )
 
 @SuppressLint("SetJavaScriptEnabled")
@@ -1148,7 +1148,7 @@ class BrowserController(private val activity: Activity, private val profile: Bro
         }
     }
 
-    /** Files from the system downloader, which Pov used before it had its own. */
+    /** Files from the system downloader, which Pov used before it had its own. Asks the system, so not for the main thread. */
     fun listDownloads(): List<DownloadItem> {
         val manager = activity.getSystemService(DownloadManager::class.java) ?: return emptyList()
         val cursor = manager.query(DownloadManager.Query()) ?: return emptyList()
@@ -1156,29 +1156,24 @@ class BrowserController(private val activity: Activity, private val profile: Bro
             val idCol = c.getColumnIndex(DownloadManager.COLUMN_ID)
             val titleCol = c.getColumnIndex(DownloadManager.COLUMN_TITLE)
             val statusCol = c.getColumnIndex(DownloadManager.COLUMN_STATUS)
-            val totalCol = c.getColumnIndex(DownloadManager.COLUMN_TOTAL_SIZE_BYTES)
-            val bytesCol = c.getColumnIndex(DownloadManager.COLUMN_BYTES_DOWNLOADED_SO_FAR)
             val mimeCol = c.getColumnIndex(DownloadManager.COLUMN_MEDIA_TYPE)
             buildList {
                 while (c.moveToNext()) {
                     val status = c.getInt(statusCol)
-                    val total = c.getLong(totalCol)
-                    val bytes = c.getLong(bytesCol)
-                    val progress = when {
-                        status == DownloadManager.STATUS_SUCCESSFUL -> 100
-                        status == DownloadManager.STATUS_RUNNING && total > 0 ->
-                            ((bytes * 100L) / total).toInt().coerceIn(0, 100)
-                        else -> -1
-                    }
+                    val id = c.getLong(idCol)
                     add(
                         DownloadItem(
-                            id = c.getLong(idCol),
+                            id = id,
                             title = c.getString(titleCol).orEmpty().ifBlank {
                                 activity.getString(R.string.downloads)
                             },
                             status = status,
-                            progress = progress,
                             mimeType = c.getString(mimeCol),
+                            contentUri = if (status == DownloadManager.STATUS_SUCCESSFUL) {
+                                manager.getUriForDownloadedFile(id)?.toString()
+                            } else {
+                                null
+                            },
                         ),
                     )
                 }

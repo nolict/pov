@@ -257,7 +257,7 @@ internal fun SettingRow(title: String, value: String, onClick: (() -> Unit)?) {
 }
 
 @Composable
-private fun SettingRow(title: String, value: String, checked: Boolean, enabled: Boolean, onCheckedChange: (Boolean) -> Unit) {
+internal fun SettingRow(title: String, value: String, checked: Boolean, enabled: Boolean, onCheckedChange: (Boolean) -> Unit) {
     SettingRowFrame(Modifier.toggleable(checked, enabled = enabled, role = Role.Switch, onValueChange = onCheckedChange)) {
         SettingText(title, value, Modifier.weight(1f))
         Spacer(Modifier.width(12.dp))
@@ -266,7 +266,7 @@ private fun SettingRow(title: String, value: String, checked: Boolean, enabled: 
 }
 
 @Composable
-private fun SettingRowFrame(action: Modifier, content: @Composable androidx.compose.foundation.layout.RowScope.() -> Unit) {
+internal fun SettingRowFrame(action: Modifier, content: @Composable androidx.compose.foundation.layout.RowScope.() -> Unit) {
     Surface(shape = RoundedCornerShape(4.dp), color = MaterialTheme.colorScheme.surfaceContainerHigh) {
         Row(
             modifier = action
