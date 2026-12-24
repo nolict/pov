@@ -4,6 +4,12 @@ import android.graphics.Bitmap
 import android.net.Uri
 import androidx.activity.compose.BackHandler
 import androidx.compose.animation.core.Animatable
+import androidx.compose.animation.core.AnimationVector1D
+import androidx.compose.animation.core.FastOutLinearInEasing
+import androidx.compose.animation.core.LinearEasing
+import androidx.compose.animation.core.LinearOutSlowInEasing
+import androidx.compose.animation.core.Spring
+import androidx.compose.animation.core.spring
 import androidx.compose.animation.core.tween
 import androidx.compose.foundation.Image
 import androidx.compose.foundation.background
@@ -28,6 +34,7 @@ import androidx.compose.foundation.layout.fillMaxWidth
 import androidx.compose.foundation.layout.height
 import androidx.compose.foundation.layout.imePadding
 import androidx.compose.foundation.layout.navigationBars
+import androidx.compose.foundation.layout.navigationBarsPadding
 import androidx.compose.foundation.layout.offset
 import androidx.compose.foundation.layout.padding
 import androidx.compose.foundation.layout.requiredSize
@@ -54,8 +61,8 @@ import androidx.compose.material3.Surface
 import androidx.compose.material3.Text
 import androidx.compose.material3.TextButton
 import androidx.compose.runtime.Composable
-import androidx.compose.runtime.DisposableEffect
 import androidx.compose.runtime.LaunchedEffect
+import androidx.compose.runtime.SideEffect
 import androidx.compose.runtime.derivedStateOf
 import androidx.compose.runtime.getValue
 import androidx.compose.runtime.key
@@ -63,6 +70,7 @@ import androidx.compose.runtime.mutableStateOf
 import androidx.compose.runtime.remember
 import androidx.compose.runtime.rememberCoroutineScope
 import androidx.compose.runtime.setValue
+import androidx.compose.runtime.withFrameNanos
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.draw.clip
@@ -70,36 +78,40 @@ import androidx.compose.ui.geometry.Offset
 import androidx.compose.ui.graphics.Brush
 import androidx.compose.ui.graphics.Color
 import androidx.compose.ui.graphics.SolidColor
-import androidx.compose.ui.graphics.vector.ImageVector
-import androidx.compose.ui.graphics.vector.addPathNodes
 import androidx.compose.ui.graphics.asImageBitmap
 import androidx.compose.ui.graphics.graphicsLayer
+import androidx.compose.ui.graphics.vector.ImageVector
+import androidx.compose.ui.graphics.vector.addPathNodes
+import androidx.compose.ui.input.pointer.PointerEventPass
 import androidx.compose.ui.input.pointer.pointerInput
 import androidx.compose.ui.input.pointer.positionChange
 import androidx.compose.ui.input.pointer.util.VelocityTracker
 import androidx.compose.ui.layout.ContentScale
 import androidx.compose.ui.layout.layout
 import androidx.compose.ui.platform.LocalDensity
+import androidx.compose.ui.platform.LocalFocusManager
 import androidx.compose.ui.res.pluralStringResource
 import androidx.compose.ui.res.stringResource
+import androidx.compose.ui.semantics.clearAndSetSemantics
 import androidx.compose.ui.text.font.FontWeight
 import androidx.compose.ui.text.input.ImeAction
 import androidx.compose.ui.text.style.TextAlign
 import androidx.compose.ui.text.style.TextOverflow
 import androidx.compose.ui.unit.Constraints
 import androidx.compose.ui.unit.Dp
-import androidx.compose.ui.unit.IntOffset
 import androidx.compose.ui.unit.dp
 import androidx.compose.ui.unit.sp
 import androidx.compose.ui.zIndex
-import kotlinx.coroutines.channels.Channel
-import kotlinx.coroutines.coroutineScope
-import kotlinx.coroutines.launch
+import kotlin.math.abs
 import kotlin.math.exp
+import kotlin.math.floor
 import kotlin.math.max
 import kotlin.math.min
 import kotlin.math.pow
 import kotlin.math.roundToInt
+import kotlinx.coroutines.channels.Channel
+import kotlinx.coroutines.coroutineScope
+import kotlinx.coroutines.launch
 
 @Composable
 fun PanelHeader(
@@ -164,7 +176,7 @@ private val PinIcon: ImageVector by lazy {
     ).build()
 }
 
-private data class DeckGeometry(
+data class DeckGeometry(
     val width: Float,
     val cardWidth: Float,
     val cardHeight: Float,
@@ -173,6 +185,13 @@ private data class DeckGeometry(
     val leftReach: Float,
     val cardTop: Float,
 ) {
+    /** Finger distance between page and deck: the bottom edge of the page stays under the finger. */
+    val travel: Float
+        get() = max(cardHeight * width / cardWidth - cardTop - cardHeight, cardHeight * 0.2f)
+
+    /** Keeps the cards after the current one off the screen until the deck opens. */
+    fun spread(progress: Float): Float = (1f - progress) * (cardWidth * 1.05f - spacing).coerceAtLeast(0f)
+
     fun leading(relative: Float): Float =
         if (relative < 0f) {
             focusLeading - leftReach * (1f - exp(relative * spacing / leftReach))
@@ -223,104 +242,102 @@ private data class DeckGeometry(
     }
 }
 
+/** The cards of the tab deck; stays composed below the page so that opening it costs nothing. */
 @Composable
-fun TabsPanel(controller: BrowserController, onClose: () -> Unit, onSelect: (Long) -> Unit) {
-    val allTabs = controller.tabs
-    var query by remember { mutableStateOf("") }
-    val keyword = query.trim()
-    val tabs = if (keyword.isEmpty()) {
-        allTabs
-    } else {
-        allTabs.filter {
-            it.title.contains(keyword, ignoreCase = true) || it.url.contains(keyword, ignoreCase = true)
-        }
-    }
+fun DeckLayer(controller: BrowserController, motion: TabMotion, onSelect: (Long) -> Unit, modifier: Modifier = Modifier) {
     val density = LocalDensity.current
     val navBottom = WindowInsets.navigationBars.getBottom(density).toFloat()
-
-    LaunchedEffect(Unit) { controller.captureActiveThumbnail() }
-    DisposableEffect(controller) { onDispose { controller.forgetClosedTabs() } }
-    BackHandler(enabled = query.isNotEmpty()) { query = "" }
-
-    Box(
-        modifier = Modifier
-            .fillMaxSize()
-            .background(MaterialTheme.colorScheme.background),
-    ) {
-        BoxWithConstraints(Modifier.fillMaxSize()) {
-            val width = with(density) { maxWidth.toPx() }
-            val height = with(density) { maxHeight.toPx() }
-            val bandTop = with(density) { (DeckBar.edge + 8.dp + 20.dp).toPx() }
-            val bandBottom = height - with(density) { (DeckBar.inset + DeckBar.height + DeckBar.touchTarget + DeckBar.actionGap * 2).toPx() }
-            val g = remember(width, height, navBottom, bandTop, bandBottom, density.density) {
+    BoxWithConstraints(modifier) {
+        val width = with(density) { maxWidth.toPx() }
+        val height = with(density) { maxHeight.toPx() }
+        val g = remember(width, height, navBottom, density.density) {
+            with(density) {
                 DeckGeometry.of(
                     width = width,
-                    height = height + navBottom,
-                    bandTop = bandTop,
-                    bandBottom = bandBottom,
+                    height = height,
+                    bandTop = (DeckBar.edge + 8.dp + 20.dp).toPx(),
+                    bandBottom = height - navBottom -
+                        (DeckBar.inset + DeckBar.height + DeckBar.touchTarget + DeckBar.actionGap * 2).toPx(),
                     statusHeight = 0f,
                     density = density.density,
                 )
             }
-            if (tabs.isEmpty()) {
-                Text(
-                    text = stringResource(R.string.no_matching_tabs),
-                    style = MaterialTheme.typography.bodyMedium,
-                    color = MaterialTheme.colorScheme.onSurfaceVariant,
-                    modifier = Modifier
-                        .align(Alignment.Center)
-                        .padding(horizontal = 24.dp),
+        }
+        SideEffect { motion.geometry = g }
+        val hidden = if (motion.open) Modifier else Modifier.clearAndSetSemantics { }
+        if (motion.tabs.isEmpty()) {
+            Text(
+                text = stringResource(R.string.no_matching_tabs),
+                style = MaterialTheme.typography.bodyMedium,
+                color = MaterialTheme.colorScheme.onSurfaceVariant,
+                modifier = hidden
+                    .align(Alignment.Center)
+                    .padding(horizontal = 24.dp),
+            )
+        } else {
+            DeckCards(controller = controller, motion = motion, g = g, onSelect = onSelect, modifier = hidden)
+        }
+    }
+}
+
+/** The controls of the tab deck, fading over the address bar. */
+@Composable
+fun DeckChrome(controller: BrowserController, motion: TabMotion, onNewTab: () -> Unit, modifier: Modifier = Modifier) {
+    val allTabs = controller.tabs
+    val focusManager = LocalFocusManager.current
+    BackHandler(enabled = motion.open && motion.query.isNotEmpty()) { motion.query = "" }
+    LaunchedEffect(motion.open) {
+        if (!motion.open) {
+            focusManager.clearFocus()
+            controller.forgetClosedTabs()
+        }
+    }
+    // On each control, not the whole screen: fading a layer that large is slow.
+    val fade = Modifier.graphicsLayer { alpha = ((motion.chrome - 0.45f) / 0.55f).coerceIn(0f, 1f) }
+    Box(modifier) {
+        if (motion.deckVisible) {
+            val closed = controller.closedTabs
+            val canCloseAll = allTabs.any { !it.pinned && (allTabs.size > 1 || it.url != HOME_PAGE) }
+            val actionSlot = Modifier
+                .align(Alignment.BottomCenter)
+                .navigationBarsPadding()
+                .padding(bottom = DeckBar.inset + DeckBar.height + DeckBar.actionGap)
+            if (closed != null) {
+                ActionBar(
+                    id = closed.activeId,
+                    text = pluralStringResource(R.plurals.tabs_closed, closed.tabs.size, closed.tabs.size),
+                    action = stringResource(R.string.undo),
+                    onAction = { motion.undoCloseAll = true },
+                    onTimeout = controller::forgetClosedTabs,
+                    modifier = actionSlot.padding(horizontal = DeckBar.edge).then(fade),
                 )
-            } else {
-                key(keyword) {
-                    DeckCards(
-                        controller = controller,
-                        tabs = tabs,
-                        g = g,
-                        onSelect = onSelect,
-                    )
+            } else if (canCloseAll && motion.query.isBlank()) {
+                FilledTonalButton(
+                    onClick = { motion.closeAll = true },
+                    enabled = motion.open && !motion.closeAll,
+                    modifier = actionSlot.then(fade).height(DeckBar.touchTarget),
+                    contentPadding = ButtonDefaults.ButtonWithIconContentPadding,
+                ) {
+                    Icon(Icons.Filled.Close, contentDescription = null, modifier = Modifier.size(ButtonDefaults.IconSize))
+                    Spacer(Modifier.width(ButtonDefaults.IconSpacing))
+                    Text(stringResource(R.string.close_all_tabs))
                 }
             }
         }
-        val closed = controller.closedTabs
-        val canCloseAll = allTabs.any { !it.pinned && (allTabs.size > 1 || it.url != HOME_PAGE) }
-        val actionSlot = Modifier
-            .align(Alignment.BottomCenter)
-            .padding(bottom = DeckBar.inset + DeckBar.height + DeckBar.actionGap)
-        if (closed != null) {
-            ActionBar(
-                id = closed.activeId,
-                text = pluralStringResource(R.plurals.tabs_closed, closed.tabs.size, closed.tabs.size),
-                action = stringResource(R.string.undo),
-                onAction = controller::undoCloseAllTabs,
-                onTimeout = controller::forgetClosedTabs,
-                modifier = actionSlot.padding(horizontal = DeckBar.edge),
-            )
-        } else if (canCloseAll && keyword.isEmpty()) {
-            FilledTonalButton(
-                onClick = controller::closeAllTabs,
-                modifier = actionSlot.height(DeckBar.touchTarget),
-                contentPadding = ButtonDefaults.ButtonWithIconContentPadding,
-            ) {
-                Icon(Icons.Filled.Close, contentDescription = null, modifier = Modifier.size(ButtonDefaults.IconSize))
-                Spacer(Modifier.width(ButtonDefaults.IconSpacing))
-                Text(stringResource(R.string.close_all_tabs))
-            }
-        }
         DeckBottomBar(
+            enabled = motion.open,
             tabCount = allTabs.size,
-            query = query,
-            onQueryChange = { query = it },
-            onNewTab = {
-                controller.newTab()
-                onClose()
-            },
-            modifier = Modifier
+            query = motion.query,
+            onQueryChange = { motion.query = it },
+            onNewTab = onNewTab,
+            modifier = (if (motion.open) Modifier else Modifier.clearAndSetSemantics { })
                 .align(Alignment.BottomCenter)
                 .fillMaxWidth()
                 .padding(start = DeckBar.edge, end = DeckBar.edge)
+                .navigationBarsPadding()
                 .imePadding()
-                .padding(bottom = DeckBar.inset),
+                .padding(bottom = DeckBar.inset)
+                .then(fade),
         )
     }
 }
@@ -328,37 +345,61 @@ fun TabsPanel(controller: BrowserController, onClose: () -> Unit, onSelect: (Lon
 @Composable
 private fun DeckCards(
     controller: BrowserController,
-    tabs: List<BrowserTab>,
+    motion: TabMotion,
     g: DeckGeometry,
     onSelect: (Long) -> Unit,
+    modifier: Modifier = Modifier,
 ) {
+    val tabs = motion.tabs
     val count = tabs.size
-    val last = (count - 1).coerceAtLeast(0)
-    val selectedIndex = tabs.indexOfFirst { it.id == controller.activeTabId }.takeIf { it >= 0 } ?: last
-    val scroll = remember { Animatable(selectedIndex.toFloat()) }
-    var shownCount by remember { mutableStateOf(count) }
+    val scroll = motion.scroll
+    val keyword = motion.query.trim()
+    LaunchedEffect(keyword) {
+        if (motion.open) scroll.snapTo(motion.currentIndex.toFloat())
+    }
     LaunchedEffect(count) {
-        // Tabs only come back here through undo, so return to the active one.
-        if (count > shownCount) scroll.snapTo(selectedIndex.toFloat())
-        if (scroll.value > last) scroll.snapTo(last.toFloat())
-        shownCount = count
+        val last = (count - 1).coerceAtLeast(0).toFloat()
+        if (scroll.targetValue > last) scroll.animateTo(last, DeckGlide)
+    }
+    // Cards further away are fully covered or off the screen.
+    val center by remember { derivedStateOf { scroll.value.roundToInt() } }
+    val fly = remember { Animatable(0f) }
+    val away = -(g.cardTop + g.cardHeight) * 1.1f
+    LaunchedEffect(motion.closeAll) {
+        if (!motion.closeAll) return@LaunchedEffect
+        fly.animateTo(away, tween(260, easing = FastOutLinearInEasing))
+        controller.closeAllTabs()
+        withFrameNanos { }
+        fly.snapTo(0f)
+        motion.closeAll = false
+    }
+    LaunchedEffect(motion.undoCloseAll) {
+        if (!motion.undoCloseAll) return@LaunchedEffect
+        fly.snapTo(away)
+        controller.undoCloseAllTabs()
+        scroll.snapTo(motion.currentIndex.toFloat())
+        // Building the cards takes a long frame; start moving after it.
+        repeat(2) { withFrameNanos { } }
+        fly.animateTo(0f, tween(260, easing = LinearOutSlowInEasing))
+        motion.undoCloseAll = false
     }
     Box(
-        modifier = Modifier
+        modifier = modifier
             .fillMaxSize()
-            .deckScroll(scroll, g, count),
+            .deckScroll(scroll, g, count)
+            .graphicsLayer(motion::deckLayer),
     ) {
-        for (index in tabs.indices) {
+        for (index in (center - 3).coerceAtLeast(0)..(center + 2).coerceAtMost(count - 1)) {
             val tab = tabs[index]
-            val relative = remember(index, scroll) { { index - scroll.value } }
             key(tab.id) {
                 DeckCard(
                     controller = controller,
+                    motion = motion,
                     tab = tab,
                     g = g,
                     index = index,
                     isLast = index == count - 1,
-                    relative = relative,
+                    fly = { if (tab.pinned) 0f else fly.value },
                     onSelect = { onSelect(tab.id) },
                     onClose = { controller.closeTab(tab.id) },
                 )
@@ -367,39 +408,59 @@ private fun DeckCards(
     }
 }
 
-private fun Modifier.deckScroll(
-    scroll: Animatable<Float, *>,
+private val DeckGlide = spring(Spring.DampingRatioNoBouncy, stiffness = 380f, visibilityThreshold = 0.001f)
+
+/** Horizontal deck gesture; a touch stops a moving deck and the release keeps its speed. */
+internal fun Modifier.deckScroll(
+    scroll: Animatable<Float, AnimationVector1D>,
     g: DeckGeometry,
     count: Int,
 ): Modifier = pointerInput(count, g) {
     coroutineScope {
+        fun settle(velocity: Float) = launch {
+            val (target, stiffness) = deckSettle(scroll.value, velocity, count)
+            scroll.animateTo(
+                target.toFloat(),
+                spring(Spring.DampingRatioNoBouncy, stiffness, visibilityThreshold = 0.001f),
+                velocity,
+            )
+        }
         awaitEachGesture {
-            val down = awaitFirstDown(requireUnconsumed = false)
+            val down = awaitFirstDown(requireUnconsumed = false, pass = PointerEventPass.Initial)
+            val caught = scroll.isRunning && abs(scroll.targetValue - scroll.value) > 0.03f
+            if (caught) {
+                down.consume()
+                launch { scroll.stop() }
+            }
+            // The card consumes this touch in the main pass; the slop detector would take that for a cancellation.
+            awaitPointerEvent()
             var dx = 0f
             val drag = awaitHorizontalTouchSlopOrCancellation(down.id) { change, over ->
                 change.consume()
                 dx = over
-            } ?: return@awaitEachGesture
+            }
+            if (drag == null) {
+                if (caught) settle(0f)
+                return@awaitEachGesture
+            }
             val from = scroll.value
             val tracker = VelocityTracker()
             val targets = Channel<Float>(Channel.CONFLATED)
             val follower = launch { for (target in targets) scroll.snapTo(target) }
-            tracker.addPosition(down.uptimeMillis, Offset.Zero)
-            tracker.addPosition(drag.uptimeMillis, Offset(dx, 0f))
+            tracker.addPosition(down.uptimeMillis, down.position)
+            tracker.addPosition(drag.uptimeMillis, drag.position)
             targets.trySend(deckScrollDuringDrag(from, dx, g.spacing, count))
             val finished = horizontalDrag(drag.id) { change ->
-                val step = change.positionChange().x
+                dx += change.positionChange().x
                 change.consume()
-                dx += step
-                tracker.addPosition(change.uptimeMillis, Offset(dx, 0f))
+                tracker.addPosition(change.uptimeMillis, change.position)
                 targets.trySend(deckScrollDuringDrag(from, dx, g.spacing, count))
             }
             targets.close()
-            val velocity = if (finished) tracker.calculateVelocity().x else 0f
+            val velocity = if (finished) -tracker.calculateVelocity().x / g.spacing else 0f
             launch {
                 follower.join()
-                val target = deckSettleTarget(scroll.value, from, velocity, g.spacing, count).toFloat()
-                scroll.animateTo(target, tween(240))
+                settle(velocity)
             }
         }
     }
@@ -417,35 +478,25 @@ private fun deckRubberBand(scroll: Float, count: Int): Float {
 private fun deckScrollDuringDrag(start: Float, dx: Float, spacing: Float, count: Int): Float =
     deckRubberBand(start - dx / max(spacing, 1f), count)
 
-private fun deckSettleTarget(scroll: Float, start: Float, velocity: Float, spacing: Float, count: Int): Int {
-    if (count <= 0) return 0
-    val last = count - 1
-    val base = start.roundToInt().coerceIn(0, last)
-    val nearest = scroll.roundToInt().coerceIn(0, last)
-    if (nearest != base) return nearest
-    val threshold = max(spacing, 1f) * 1.4f
-    val direction = when {
-        velocity <= -threshold -> 1
-        velocity >= threshold -> -1
-        else -> 0
-    }
-    return (base + direction).coerceIn(0, last)
-}
-
 @Composable
 private fun DeckCard(
     controller: BrowserController,
+    motion: TabMotion,
     tab: BrowserTab,
     g: DeckGeometry,
     index: Int,
     isLast: Boolean,
-    relative: () -> Float,
+    fly: () -> Float,
     onSelect: () -> Unit,
     onClose: () -> Unit,
 ) {
     val scheme = MaterialTheme.colorScheme
     val density = LocalDensity.current
     val edge = with(density) { 16.dp.toPx() }
+    // Glides into the gap when another tab closes.
+    val place = remember { Animatable(index.toFloat()) }
+    LaunchedEffect(index) { place.animateTo(index.toFloat(), DeckGlide) }
+    val relative = { place.value - motion.scroll.value }
     val visible = {
         relative().let { r ->
             min(g.visible(r, isLast), max(0f, g.width - g.leading(r) - edge))
@@ -456,7 +507,7 @@ private fun DeckCard(
     val headerHeight = 20.dp
     val headerGap = 8.dp
     val headerLift = with(density) { (headerHeight + headerGap).roundToPx() }
-    val cardShape = RoundedCornerShape(16.dp)
+    val cardShape = RoundedCornerShape(DECK_CORNER)
     val isHome = tab.url == HOME_PAGE
     val title = if (isHome) {
         stringResource(R.string.home_title)
@@ -464,31 +515,40 @@ private fun DeckCard(
         tab.title.ifBlank { tabHost(tab.url) }.ifBlank { stringResource(R.string.untitled_tab) }
     }
     val scope = rememberCoroutineScope()
-    val lift = remember(tab.id) { Animatable(0f) }
     val exitDistance = g.cardTop + g.cardHeight
+    val lift = remember(tab.id) { Animatable(0f) }
+    val flingVelocity = with(density) { 700.dp.toPx() }
     val closeThreshold = g.cardHeight * 0.22f
     val pinThreshold = g.cardHeight * 0.12f
     var closing by remember(tab.id) { mutableStateOf(false) }
-    val closeAnimated = {
+    val closeAnimated = { velocity: Float ->
         if (!closing) {
             closing = true
             scope.launch {
-                lift.animateTo(-exitDistance, tween(240))
+                // Leave at least as fast as the finger did.
+                val duration = (exitDistance / max(-velocity, 1f) * 1000f).toInt().coerceIn(110, 200)
+                lift.animateTo(-exitDistance, tween(duration, easing = if (velocity < 0f) LinearEasing else FastOutLinearInEasing))
                 onClose()
             }
         }
+    }
+    val restore = { velocity: Float ->
+        scope.launch { lift.animateTo(0f, spring(Spring.DampingRatioNoBouncy, 500f, 0.5f), velocity) }
         Unit
     }
     Box(
         modifier = Modifier
-            .offset {
-                IntOffset(
-                    g.leading(relative()).roundToInt(),
-                    (g.cardTop + lift.value).roundToInt() - headerLift,
-                )
-            }
             .zIndex(index.toFloat())
-            .graphicsLayer { alpha = (1f + lift.value / exitDistance).coerceIn(0f, 1f) },
+            .graphicsLayer {
+                val offset = lift.value + fly()
+                val after = if (index > motion.currentIndex) g.spread(motion.overview.value) else 0f
+                val position = relative()
+                translationX = g.leading(position) + after
+                translationY = g.cardTop + offset - headerLift
+                // Skip cards past the right edge or fully covered in the left stack; drawing them is what drops frames.
+                val shown = position > -1.9f && translationX < g.width
+                alpha = if (shown) (1f + offset / exitDistance).coerceIn(0f, 1f) else 0f
+            },
     ) {
         Column {
             DeckHeader(
@@ -498,66 +558,74 @@ private fun DeckCard(
                 visible = visible,
                 width = cardWidth,
                 height = headerHeight,
-                onClose = closeAnimated,
+                chrome = { motion.overview.value },
+                onClose = { closeAnimated(0f) },
             )
             Spacer(Modifier.height(headerGap))
             Box(
                 modifier = Modifier
                     .size(cardWidth, cardHeight)
                     .graphicsLayer {
+                        // The page itself is drawn in this place while it covers the card.
+                        if (motion.pageCovers(tab.id)) alpha = 0f
                         shadowElevation = 10.dp.toPx()
                         shape = cardShape
                         clip = true
                     }
-                    .background(scheme.surfaceContainerLow)
                     .clickable(enabled = !closing, onClick = onSelect)
                     .pointerInput(tab.id, tab.pinned, g, closing) {
                         if (closing) return@pointerInput
+                        val tracker = VelocityTracker()
                         detectVerticalDragGestures(
+                            onDragStart = { tracker.resetTracking() },
                             onDragEnd = {
+                                val velocity = tracker.calculateVelocity().y
                                 val value = lift.value
-                                scope.launch {
-                                    when {
-                                        value < -closeThreshold -> {
-                                            if (tab.pinned) {
-                                                lift.animateTo(0f, tween(180))
-                                            } else {
-                                                closeAnimated()
-                                            }
-                                        }
-                                        value > pinThreshold -> {
-                                            controller.togglePin(tab.id)
-                                            lift.animateTo(0f, tween(180))
-                                        }
-                                        else -> lift.animateTo(0f, tween(180))
+                                val away = velocity < -flingVelocity || (value < -closeThreshold && velocity < flingVelocity)
+                                when {
+                                    value < 0f && away && !tab.pinned -> closeAnimated(velocity)
+                                    else -> {
+                                        if (value > pinThreshold) controller.togglePin(tab.id)
+                                        restore(velocity)
                                     }
                                 }
                             },
-                            onDragCancel = {
-                                scope.launch { lift.animateTo(0f, tween(180)) }
-                            },
+                            onDragCancel = { restore(0f) },
                             onVerticalDrag = { change, amount ->
                                 change.consume()
+                                // The card itself moves, so track the finger relative to the screen.
+                                tracker.addPosition(change.uptimeMillis, change.position + Offset(0f, lift.value))
                                 val next = lift.value + if (amount > 0f) amount * 0.6f else amount
                                 scope.launch { lift.snapTo(next) }
                             },
                         )
                     },
             ) {
-                val thumbnail = controller.thumbnailFor(tab.id)?.takeIf { !it.isRecycled }
-                when {
-                    thumbnail != null -> Image(
-                        bitmap = thumbnail.asImageBitmap(),
-                        contentDescription = null,
-                        contentScale = ContentScale.Crop,
-                        alignment = Alignment.TopCenter,
-                        modifier = Modifier.fillMaxSize(),
-                    )
-                    isHome -> HomePreview(controller, Modifier.fillMaxSize())
-                    else -> TabFace(controller, tab, title, Modifier.fillMaxSize())
-                }
+                TabPreview(controller, tab, Modifier.fillMaxSize())
             }
         }
+    }
+}
+
+/** Last picture of a tab, or its icon and name when there is none. */
+@Composable
+fun TabPreview(controller: BrowserController, tab: BrowserTab, modifier: Modifier = Modifier) {
+    val thumbnail = controller.thumbnailFor(tab.id)?.takeIf { !it.isRecycled }
+    when {
+        tab.url == HOME_PAGE -> HomePreview(controller, modifier)
+        thumbnail != null -> Image(
+            bitmap = remember(thumbnail) { thumbnail.asImageBitmap() },
+            contentDescription = null,
+            contentScale = ContentScale.Crop,
+            alignment = Alignment.TopCenter,
+            modifier = modifier,
+        )
+        else -> TabFace(
+            controller = controller,
+            tab = tab,
+            title = tab.title.ifBlank { tabHost(tab.url) }.ifBlank { stringResource(R.string.untitled_tab) },
+            modifier = modifier,
+        )
     }
 }
 
@@ -569,6 +637,7 @@ private fun DeckHeader(
     visible: () -> Float,
     width: Dp,
     height: Dp,
+    chrome: () -> Float,
     onClose: () -> Unit,
 ) {
     val scheme = MaterialTheme.colorScheme
@@ -579,17 +648,21 @@ private fun DeckHeader(
     val actionShown by remember(closeFrom, visible) {
         derivedStateOf { visible() >= closeFrom }
     }
+    // In steps, so that the title is not measured again on every frame.
+    val step = with(density) { 20.dp.toPx() }
+    val shownWidth by remember(visible, step) { derivedStateOf { floor(visible() / step) * step } }
     val isHome = tab.url == HOME_PAGE
     val icon = tabIcon(controller, tab)
     Box(
         modifier = Modifier
             .width(width)
             .height(height)
+            .graphicsLayer { alpha = ((chrome() - 0.4f) / 0.6f).coerceIn(0f, 1f) }
             .zIndex(1f),
     ) {
         Row(
             modifier = Modifier
-                .layoutWidth { visible() }
+                .layoutWidth { shownWidth }
                 .height(height)
                 .padding(start = 4.dp),
             verticalAlignment = Alignment.CenterVertically,
@@ -617,7 +690,7 @@ private fun DeckHeader(
             Box(
                 modifier = Modifier
                     .align(Alignment.CenterStart)
-                    .offset { IntOffset((visible() - touch).roundToInt(), 0) }
+                    .graphicsLayer { translationX = visible() - touch }
                     .requiredSize(DeckBar.touchTarget)
                     .clip(CircleShape)
                     .clickable(enabled = !tab.pinned, onClick = onClose),
@@ -826,6 +899,7 @@ private fun HomePreview(controller: BrowserController, modifier: Modifier = Modi
 
 @Composable
 private fun DeckBottomBar(
+    enabled: Boolean,
     tabCount: Int,
     query: String,
     onQueryChange: (String) -> Unit,
@@ -876,6 +950,7 @@ private fun DeckBottomBar(
                     }
                     BasicTextField(
                         value = query,
+                        enabled = enabled,
                         onValueChange = onQueryChange,
                         singleLine = true,
                         textStyle = MaterialTheme.typography.bodyLarge.copy(color = scheme.onSurface),
@@ -901,6 +976,7 @@ private fun DeckBottomBar(
             }
             IconButton(
                 onClick = onNewTab,
+                enabled = enabled,
                 modifier = Modifier.size(DeckBar.touchTarget),
             ) {
                 Icon(

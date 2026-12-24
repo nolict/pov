@@ -11,8 +11,10 @@ import android.graphics.BitmapFactory
 import android.graphics.Canvas
 import android.graphics.Color
 import android.net.Uri
-import android.util.Base64
+import android.os.Handler
+import android.os.Looper
 import android.os.Message
+import android.util.Base64
 import android.view.View
 import android.view.ViewGroup
 import android.webkit.CookieManager
@@ -306,7 +308,23 @@ class BrowserController(private val activity: Activity) {
         CookieManager.getInstance().flush()
     }
 
+    /** While the deck covers the page, the WebView of a newly active tab is attached only when it closes. */
+    var deckOpen = false
+
+    fun isPageAttached(id: Long): Boolean {
+        val tab = tabs.firstOrNull { it.id == id } ?: return false
+        return if (tab.url == HOME_PAGE) id == activeTabId else webViews[id]?.let { it.parent === host } == true
+    }
+
+    fun afterPageDraw(id: Long, action: () -> Unit) {
+        val webView = webViews[id] ?: return action()
+        webView.postVisualStateCallback(id, object : WebView.VisualStateCallback() {
+            override fun onComplete(requestId: Long) = action()
+        })
+    }
+
     private fun showActiveTab() {
+        if (deckOpen) return
         if (fullscreen?.tabId != activeTabId) exitFullscreen()
         val container = host ?: return
         val tab = activeTab
@@ -337,22 +355,15 @@ class BrowserController(private val activity: Activity) {
         }
     }
 
-    fun selectTab(id: Long) {
+    fun selectTab(id: Long, capture: Boolean = true) {
         if (tabs.none { it.id == id }) return
         val previousId = activeTabId
-        if (previousId != id) {
+        if (capture && previousId != id) {
             webViews[previousId]?.let { captureThumbnail(previousId, it) }
         }
         activeTabId = id
         showActiveTab()
         persistTabs()
-    }
-
-    fun switchTab(delta: Int) {
-        if (tabs.size < 2) return
-        val index = tabs.indexOfFirst { it.id == activeTabId }
-        if (index < 0) return
-        selectTab(tabs[(index + delta).mod(tabs.size)].id)
     }
 
     fun newTab(url: String = HOME_PAGE, select: Boolean = true) {
@@ -368,7 +379,8 @@ class BrowserController(private val activity: Activity) {
     fun closeTab(id: Long) {
         val index = tabs.indexOfFirst { it.id == id }
         if (index < 0 || tabs[index].pinned) return
-        destroyWebView(id)
+        // Destroying blocks the main thread, so let the other cards glide into the gap first.
+        destroyWebView(id, delayMs = 500)
         tabs.removeAt(index)
         if (tabs.isEmpty()) {
             newTab()
@@ -1602,7 +1614,8 @@ class BrowserController(private val activity: Activity) {
         return true
     }
 
-    private fun destroyWebView(id: Long) {
+    /** Delay only for tabs that are gone for good: late callbacks would otherwise update the tab with this [id]. */
+    private fun destroyWebView(id: Long, delayMs: Long = 0) {
         if (fullscreen?.tabId == id) exitFullscreen()
         thumbnails.remove(id)
         tabIcons.remove(id)
@@ -1617,7 +1630,12 @@ class BrowserController(private val activity: Activity) {
         webView.removeJavascriptInterface(BRIDGE_NAME)
         (webView.parent as? ViewGroup)?.removeView(webView)
         webView.stopLoading()
-        webView.destroy()
+        if (delayMs == 0L) {
+            webView.destroy()
+        } else {
+            webView.onPause()
+            Handler(Looper.getMainLooper()).postDelayed(webView::destroy, delayMs)
+        }
     }
 
     private fun persistTabs() {

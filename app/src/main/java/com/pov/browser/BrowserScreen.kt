@@ -7,6 +7,14 @@ import android.graphics.Bitmap
 import android.view.View
 import android.widget.FrameLayout
 import androidx.activity.compose.BackHandler
+import androidx.compose.animation.AnimatedVisibility
+import androidx.compose.animation.core.FastOutLinearInEasing
+import androidx.compose.animation.core.LinearOutSlowInEasing
+import androidx.compose.animation.core.tween
+import androidx.compose.animation.fadeIn
+import androidx.compose.animation.fadeOut
+import androidx.compose.animation.slideInVertically
+import androidx.compose.animation.slideOutVertically
 import androidx.compose.foundation.background
 import androidx.compose.foundation.border
 import androidx.compose.foundation.clickable
@@ -56,7 +64,7 @@ import androidx.compose.runtime.derivedStateOf
 import androidx.compose.runtime.getValue
 import androidx.compose.runtime.mutableStateOf
 import androidx.compose.runtime.remember
-import androidx.compose.runtime.rememberUpdatedState
+import androidx.compose.runtime.rememberCoroutineScope
 import androidx.compose.runtime.setValue
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
@@ -71,6 +79,7 @@ import androidx.compose.ui.geometry.Size
 import androidx.compose.ui.graphics.SolidColor
 import androidx.compose.ui.graphics.graphicsLayer
 import androidx.compose.ui.input.pointer.pointerInput
+import androidx.compose.ui.input.pointer.util.VelocityTracker
 import androidx.compose.ui.platform.LocalContext
 import androidx.compose.ui.platform.LocalFocusManager
 import androidx.compose.ui.platform.LocalSoftwareKeyboardController
@@ -82,12 +91,13 @@ import androidx.compose.ui.text.input.TextFieldValue
 import androidx.compose.ui.text.style.TextOverflow
 import androidx.compose.ui.unit.dp
 import androidx.compose.ui.viewinterop.AndroidView
+import androidx.compose.ui.zIndex
 import com.pov.browser.adblock.SiteKey
 import com.pov.browser.core.PovCore
 import kotlin.math.abs
 import kotlinx.coroutines.delay
 
-private enum class Panel { Tabs, Downloads, History, Bookmarks, Site, Adblock }
+private enum class Panel { Downloads, History, Bookmarks, Site, Adblock }
 
 @Composable
 fun BrowserScreen() {
@@ -103,15 +113,18 @@ fun BrowserScreen() {
     var editing by remember { mutableStateOf(false) }
     val focusManager = LocalFocusManager.current
     val keyboard = LocalSoftwareKeyboardController.current
+    val scope = rememberCoroutineScope()
+    val motion = remember { TabMotion(controller, scope) }
     val activeTab = controller.activeTab
+    val barTab = motion.currentTab
     val homeSites by remember(controller) { derivedStateOf { controller.frequentlyVisited() } }
 
     DisposableEffect(controller) {
         onDispose { controller.dispose() }
     }
 
-    LaunchedEffect(activeTab?.id, activeTab?.url) {
-        if (!editing) address = displayAddress(activeTab)
+    LaunchedEffect(barTab?.id, barTab?.url) {
+        if (!editing) address = displayAddress(barTab)
     }
 
     fun clearInput() {
@@ -139,24 +152,24 @@ fun BrowserScreen() {
     val onHomeOpen: (String) -> Unit = remember { { url: String -> openUrl(url) } }
 
     fun selectTab(id: Long) {
-        controller.selectTab(id)
+        motion.closeDeck(id)
         clearInput()
-        panel = null
     }
 
     fun switchTab(delta: Int) {
-        controller.switchTab(delta)
+        motion.slideBy(delta)
         clearInput()
     }
 
     fun newTab() {
-        controller.newTab()
+        motion.openNewTab()
         clearInput()
     }
 
-    BackHandler(enabled = panel == null && activeTab?.canGoBack == true) {
+    BackHandler(enabled = panel == null && !motion.open && activeTab?.canGoBack == true) {
         controller.goBack()
     }
+    BackHandler(enabled = motion.open) { motion.closeDeck() }
     BackHandler(enabled = panel != null) {
         panel = null
     }
@@ -191,16 +204,7 @@ fun BrowserScreen() {
                     .fillMaxWidth()
                     .weight(1f),
             ) {
-                AndroidView(
-                    modifier = Modifier.fillMaxSize(),
-                    factory = { ctx ->
-                        FrameLayout(ctx).also { container ->
-                            controller.attachHost(container)
-                            pageHost = container
-                        }
-                    },
-                )
-                if (currentUrl == HOME_PAGE) {
+                val home: @Composable () -> Unit = {
                     HomePage(
                         sites = homeSites,
                         iconFor = { url -> controller.siteIconFor(url) },
@@ -210,45 +214,87 @@ fun BrowserScreen() {
                         modifier = Modifier.fillMaxSize(),
                     )
                 }
-                if (showTranslationBanner) {
-                    TranslationBanner(
-                        state = translation,
-                        targetLanguage = translationTarget,
-                        onTranslate = { controller.translateActiveTab() },
-                        onRetry = { controller.retryTranslation() },
-                        onRestore = { controller.restoreActiveTranslation() },
-                        onDismiss = { controller.dismissTranslationBanner() },
-                        modifier = Modifier
-                            .align(Alignment.BottomCenter)
-                            .windowInsetsPadding(WindowInsets.navigationBars.only(WindowInsetsSides.Bottom))
-                            .padding(bottom = BOTTOM_BAR_DP.dp)
-                            .padding(horizontal = 12.dp, vertical = 8.dp)
-                            .fillMaxWidth(),
-                    )
+                val picture: @Composable (BrowserTab) -> Unit = { tab ->
+                    if (tab.url == HOME_PAGE) home() else TabPreview(controller, tab, Modifier.fillMaxSize())
                 }
-                if (showTranslationNotice) {
-                    TranslationNoticeBar(
-                        targetLanguage = translationTarget,
-                        onShowOriginal = { controller.restoreActiveTranslation() },
-                        onChangeLanguage = {
-                            languagePickerOnSelect = { code -> controller.translateActiveTab(code) }
-                            languagePickerOpen = true
+                // Above the invisible page once the deck is at rest, or the page would take its touches.
+                val deckOnTop = motion.open && !motion.pageVisible
+                DeckLayer(
+                    controller = controller,
+                    motion = motion,
+                    onSelect = ::selectTab,
+                    modifier = Modifier.fillMaxSize().zIndex(if (deckOnTop) 1f else 0f),
+                )
+                motion.neighbour?.let { tab ->
+                    Box(Modifier.fillMaxSize().graphicsLayer(motion::neighbourLayer)) { picture(tab) }
+                }
+                if (motion.deckVisible && motion.pageVisible) {
+                    // The page is still drawn over the deck: touches belong to the deck already.
+                    Box(Modifier.fillMaxSize().zIndex(1f).deckShield(motion))
+                }
+                Box(Modifier.fillMaxSize().graphicsLayer(motion::pageLayer)) {
+                    AndroidView(
+                        modifier = Modifier.fillMaxSize(),
+                        factory = { ctx ->
+                            FrameLayout(ctx).also { container ->
+                                controller.attachHost(container)
+                                pageHost = container
+                            }
                         },
-                        modifier = Modifier
-                            .align(Alignment.TopCenter)
-                            .padding(horizontal = 12.dp, vertical = 8.dp)
-                            .fillMaxWidth(),
                     )
+                    if (currentUrl == HOME_PAGE) {
+                        home()
+                    }
+                    if (showTranslationBanner) {
+                        TranslationBanner(
+                            state = translation,
+                            targetLanguage = translationTarget,
+                            onTranslate = { controller.translateActiveTab() },
+                            onRetry = { controller.retryTranslation() },
+                            onRestore = { controller.restoreActiveTranslation() },
+                            onDismiss = { controller.dismissTranslationBanner() },
+                            modifier = Modifier
+                                .align(Alignment.BottomCenter)
+                                .windowInsetsPadding(WindowInsets.navigationBars.only(WindowInsetsSides.Bottom))
+                                .padding(bottom = BOTTOM_BAR_DP.dp)
+                                .padding(horizontal = 12.dp, vertical = 8.dp)
+                                .fillMaxWidth(),
+                        )
+                    }
+                    if (showTranslationNotice) {
+                        TranslationNoticeBar(
+                            targetLanguage = translationTarget,
+                            onShowOriginal = { controller.restoreActiveTranslation() },
+                            onChangeLanguage = {
+                                languagePickerOnSelect = { code -> controller.translateActiveTab(code) }
+                                languagePickerOpen = true
+                            },
+                            modifier = Modifier
+                                .align(Alignment.TopCenter)
+                                .padding(horizontal = 12.dp, vertical = 8.dp)
+                                .fillMaxWidth(),
+                        )
+                    }
+                    motion.cover?.let { tab ->
+                        Box(Modifier.fillMaxSize().graphicsLayer(motion::coverLayer)) { picture(tab) }
+                    }
                 }
             }
         }
-        val pageShown = panel == null && !languagePickerOpen && !controller.isFullscreen && currentUrl != HOME_PAGE
+        val pageShown = panel == null && !motion.deckVisible && !languagePickerOpen && !controller.isFullscreen && currentUrl != HOME_PAGE
         StatusBarBackground(activity.window, pageHost.takeIf { pageShown })
+        DeckChrome(
+            controller = controller,
+            motion = motion,
+            onNewTab = ::newTab,
+            modifier = Modifier.fillMaxSize().zIndex(if (motion.open) 1f else 0f),
+        )
         BrowserBar(
+            motion = motion,
             modifier = Modifier.fillMaxSize(),
             tabCount = controller.tabs.size,
             address = address,
-            favicon = controller.siteIconFor(currentUrl),
+            favicon = controller.siteIconFor(barTab?.url.orEmpty()),
             onAddressChange = { address = it },
             onAddressFocus = { focused ->
                 if (focused) {
@@ -263,9 +309,8 @@ fun BrowserScreen() {
             loading = activeTab?.loading == true,
             onTabs = {
                 clearInput()
-                panel = Panel.Tabs
+                motion.openDeck()
             },
-            onSwitchTab = ::switchTab,
             onNewTab = { newTab() },
             onMenuOpen = {
                 clearInput()
@@ -298,8 +343,7 @@ fun BrowserScreen() {
                 modifier = blockedBar,
             )
         }
-        val currentPanel = panel
-        if (currentPanel != null) {
+        SlidingPanel(panel) { currentPanel ->
             Surface(
                 modifier = Modifier.fillMaxSize(),
                 color = MaterialTheme.colorScheme.background,
@@ -310,11 +354,6 @@ fun BrowserScreen() {
                         .windowInsetsPadding(WindowInsets.safeDrawing),
                 ) {
                     when (currentPanel) {
-                        Panel.Tabs -> TabsPanel(
-                            controller = controller,
-                            onClose = { panel = null },
-                            onSelect = { id -> selectTab(id) },
-                        )
                         Panel.Downloads -> DownloadsPanel(controller, onClose = { panel = null })
                         Panel.History -> HistoryPanel(
                             controller = controller,
@@ -352,7 +391,7 @@ fun BrowserScreen() {
                 onClose = { menuOpen = false },
             )
         }
-        if (languagePickerOpen) {
+        SlidingPanel(Unit.takeIf { languagePickerOpen }) {
             Surface(
                 modifier = Modifier.fillMaxSize(),
                 color = MaterialTheme.colorScheme.background,
@@ -424,8 +463,31 @@ fun ActionBar(
     }
 }
 
-private val SWIPE_TO_TABS = 28.dp
-private val SWIPE_TO_SWITCH = 48.dp
+/** Lets [content] slide in and out; the last value stays on screen while it leaves. */
+@Composable
+private fun <T : Any> SlidingPanel(value: T?, content: @Composable (T) -> Unit) {
+    val last = remember { arrayOfNulls<Any>(1) }
+    if (value != null) last[0] = value
+    AnimatedVisibility(
+        visible = value != null,
+        enter = fadeIn(tween(140)) + slideInVertically(tween(240, easing = LinearOutSlowInEasing)) { it / 10 },
+        exit = fadeOut(tween(140)) + slideOutVertically(tween(180, easing = FastOutLinearInEasing)) { it / 10 },
+    ) {
+        @Suppress("UNCHECKED_CAST")
+        content(last[0] as T)
+    }
+}
+
+private fun Modifier.deckShield(motion: TabMotion): Modifier {
+    val g = motion.geometry
+    return if (motion.open && g != null) {
+        deckScroll(motion.scroll, g, motion.tabs.size)
+    } else {
+        pointerInput(Unit) { awaitPointerEventScope { while (true) awaitPointerEvent().changes.forEach { it.consume() } } }
+    }
+}
+
+private val SLIDE_FLING = 350.dp
 private const val ACTION_BAR_VISIBLE_MS = 6_000L
 
 @Composable
@@ -439,14 +501,12 @@ private fun BrowserBar(
     progress: Int,
     loading: Boolean,
     onTabs: () -> Unit,
-    onSwitchTab: (Int) -> Unit,
     onNewTab: () -> Unit,
     onMenuOpen: () -> Unit,
+    motion: TabMotion,
     modifier: Modifier = Modifier,
 ) {
     val scheme = MaterialTheme.colorScheme
-    val currentOnTabs by rememberUpdatedState(onTabs)
-    val currentOnSwitchTab by rememberUpdatedState(onSwitchTab)
     val imeInsets = WindowInsets.ime
     val navInsets = WindowInsets.navigationBars
     var fieldValue by remember { mutableStateOf(TextFieldValue(address)) }
@@ -472,6 +532,8 @@ private fun BrowserBar(
                     val ime = imeInsets.getBottom(this)
                     val nav = navInsets.getBottom(this)
                     translationY = -(ime - nav).coerceAtLeast(0).toFloat()
+                    // On the bar only: fading a layer as large as the screen is slow.
+                    alpha = (1f - motion.chrome / 0.45f).coerceIn(0f, 1f)
                 }
                 .padding(horizontal = 8.dp, vertical = 6.dp),
         ) {
@@ -481,25 +543,30 @@ private fun BrowserBar(
                     .height(56.dp)
                     .pointerInput(addressFocused) {
                         if (addressFocused) return@pointerInput
-                        var dragged = Offset.Zero
-                        var handled = false
+                        val tracker = VelocityTracker()
+                        var sideways: Boolean? = null
+                        fun release(velocity: Offset) {
+                            when (sideways) {
+                                true -> motion.endSlideDrag(velocity.x, SLIDE_FLING.toPx())
+                                false -> motion.endOverviewDrag(velocity.y)
+                                null -> Unit
+                            }
+                        }
                         detectDragGestures(
                             onDragStart = {
-                                dragged = Offset.Zero
-                                handled = false
+                                tracker.resetTracking()
+                                sideways = null
                             },
+                            onDragEnd = { release(tracker.calculateVelocity().let { Offset(it.x, it.y) }) },
+                            onDragCancel = { release(Offset.Zero) },
                         ) { change, amount ->
                             change.consume()
-                            dragged += amount
-                            if (handled) return@detectDragGestures
-                            val sideways = abs(dragged.x) > abs(dragged.y)
-                            if (sideways && abs(dragged.x) >= SWIPE_TO_SWITCH.toPx()) {
-                                handled = true
-                                currentOnSwitchTab(if (dragged.x < 0f) 1 else -1)
-                            } else if (!sideways && dragged.y <= -SWIPE_TO_TABS.toPx()) {
-                                handled = true
-                                currentOnTabs()
+                            tracker.addPosition(change.uptimeMillis, change.position)
+                            val axis = sideways ?: (abs(amount.x) > abs(amount.y)).also {
+                                sideways = it
+                                if (it) motion.startSlideDrag() else motion.startOverviewDrag()
                             }
+                            if (axis) motion.dragSlide(amount.x) else motion.dragOverview(amount.y)
                         }
                     },
                 shape = CircleShape,
