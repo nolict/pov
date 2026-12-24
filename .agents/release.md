@@ -1,6 +1,6 @@
 # Release
 
-Workflow: `.github/workflows/release.yml` (`workflow_dispatch`).
+Workflow: `.github/workflows/release.yml` (`workflow_dispatch`). Hanya jalan dari branch `main`; run dari branch lain di-skip.
 
 ## Cara rilis
 1. GitHub -> Actions -> **Release** -> Run workflow.
