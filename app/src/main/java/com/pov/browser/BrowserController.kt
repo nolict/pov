@@ -5,12 +5,15 @@ import android.app.Activity
 import android.app.DownloadManager
 import android.content.ActivityNotFoundException
 import android.content.Intent
+import android.content.pm.ActivityInfo
 import android.graphics.Bitmap
 import android.graphics.BitmapFactory
 import android.graphics.Canvas
+import android.graphics.Color
 import android.net.Uri
 import android.util.Base64
 import android.os.Message
+import android.view.View
 import android.view.ViewGroup
 import android.webkit.CookieManager
 import android.webkit.JavascriptInterface
@@ -33,6 +36,9 @@ import androidx.compose.runtime.mutableStateListOf
 import androidx.compose.runtime.mutableStateMapOf
 import androidx.compose.runtime.mutableStateOf
 import androidx.compose.runtime.setValue
+import androidx.core.view.WindowCompat
+import androidx.core.view.WindowInsetsCompat
+import androidx.core.view.WindowInsetsControllerCompat
 import androidx.webkit.ScriptHandler
 import androidx.webkit.WebViewCompat
 import androidx.webkit.WebViewFeature
@@ -149,6 +155,8 @@ class BrowserController(private val activity: Activity) {
         private set
     private var renewingId: Long? = null
     private val popupOpeners = mutableMapOf<Long, String>()
+    private var fullscreen by mutableStateOf<Fullscreen?>(null)
+    val isFullscreen: Boolean get() = fullscreen != null
     var blockedPopup by mutableStateOf<BlockedPopup?>(null)
         private set
 
@@ -194,6 +202,58 @@ class BrowserController(private val activity: Activity) {
         showActiveTab()
     }
 
+    private class Fullscreen(
+        val tabId: Long,
+        val view: View,
+        val callback: WebChromeClient.CustomViewCallback,
+    )
+
+    private fun enterFullscreen(
+        tabId: Long,
+        webView: WebView,
+        view: View,
+        callback: WebChromeClient.CustomViewCallback,
+    ) {
+        if (tabId != activeTabId || fullscreen != null) {
+            callback.onCustomViewHidden()
+            return
+        }
+        val entered = Fullscreen(tabId, view, callback)
+        fullscreen = entered
+        view.setBackgroundColor(Color.BLACK)
+        // WebView itself keeps the screen on only while a video plays, not while it is paused.
+        view.keepScreenOn = true
+        (activity.window.decorView as ViewGroup).addView(
+            view,
+            FrameLayout.LayoutParams(
+                ViewGroup.LayoutParams.MATCH_PARENT,
+                ViewGroup.LayoutParams.MATCH_PARENT,
+            ),
+        )
+        systemBars().apply {
+            systemBarsBehavior = WindowInsetsControllerCompat.BEHAVIOR_SHOW_TRANSIENT_BARS_BY_SWIPE
+            hide(WindowInsetsCompat.Type.systemBars())
+        }
+        // Portrait videos such as Shorts keep the current orientation.
+        webView.evaluateJavascript(PORTRAIT_VIDEO_JS) { portrait ->
+            if (fullscreen === entered && portrait != "true") {
+                activity.requestedOrientation = ActivityInfo.SCREEN_ORIENTATION_SENSOR_LANDSCAPE
+            }
+        }
+    }
+
+    fun exitFullscreen() {
+        val current = fullscreen ?: return
+        fullscreen = null
+        (current.view.parent as? ViewGroup)?.removeView(current.view)
+        systemBars().show(WindowInsetsCompat.Type.systemBars())
+        activity.requestedOrientation = ActivityInfo.SCREEN_ORIENTATION_UNSPECIFIED
+        current.callback.onCustomViewHidden()
+    }
+
+    private fun systemBars(): WindowInsetsControllerCompat =
+        WindowCompat.getInsetsController(activity.window, activity.window.decorView)
+
     private fun detachHost() {
         host?.removeAllViews()
         host = null
@@ -201,6 +261,7 @@ class BrowserController(private val activity: Activity) {
 
     fun dispose() {
         disposed = true
+        exitFullscreen()
         detachHost()
         for (webView in webViews.values) {
             (webView.parent as? ViewGroup)?.removeView(webView)
@@ -223,6 +284,7 @@ class BrowserController(private val activity: Activity) {
     }
 
     private fun showActiveTab() {
+        if (fullscreen?.tabId != activeTabId) exitFullscreen()
         val container = host ?: return
         val tab = activeTab
         if (tab == null || tab.url == HOME_PAGE) {
@@ -873,6 +935,13 @@ class BrowserController(private val activity: Activity) {
                 }
             }
 
+            override fun onShowCustomView(view: View, callback: CustomViewCallback) =
+                enterFullscreen(tabId, webView, view, callback)
+
+            override fun onHideCustomView() {
+                if (fullscreen?.tabId == tabId) exitFullscreen()
+            }
+
             override fun onCreateWindow(
                 view: WebView,
                 isDialog: Boolean,
@@ -1487,6 +1556,7 @@ class BrowserController(private val activity: Activity) {
     }
 
     private fun destroyWebView(id: Long) {
+        if (fullscreen?.tabId == id) exitFullscreen()
         thumbnails.remove(id)
         tabIcons.remove(id)
         baseUserAgents.remove(id)
@@ -1531,6 +1601,9 @@ class BrowserController(private val activity: Activity) {
         const val PICTURE_PIXEL_BUDGET = 1_200_000
         const val BRIDGE_NAME = "PovTranslate"
         const val MAX_SCRIPTLET_ORIGINS = 40
+        const val PORTRAIT_VIDEO_JS = "(function(){var e=document.fullscreenElement;" +
+            "var v=e&&(e.matches('video')?e:e.querySelector('video'));" +
+            "return !!v&&v.videoHeight>v.videoWidth})()"
     }
 }
 

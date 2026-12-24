@@ -444,6 +444,7 @@ fun BrowserScreen() {
             languagePickerOpen = false
             languagePickerOnSelect = null
         }
+        BackHandler(enabled = controller.isFullscreen) { controller.exitFullscreen() }
     }
 }
 
