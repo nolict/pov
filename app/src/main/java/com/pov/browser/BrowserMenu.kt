@@ -290,8 +290,7 @@ private fun SwitchTile(
             horizontalAlignment = Alignment.CenterHorizontally,
             verticalArrangement = Arrangement.spacedBy(4.dp, Alignment.CenterVertically),
         ) {
-            Icon(painterResource(iconRes), contentDescription = null, modifier = Modifier.size(22.dp))
-            Text(label, style = MaterialTheme.typography.labelSmall, maxLines = 1, overflow = TextOverflow.Ellipsis)
+            Icon(painterResource(iconRes), contentDescription = label, modifier = Modifier.size(22.dp))
             Text(
                 text = stringResource(if (active) R.string.active else R.string.inactive),
                 style = MaterialTheme.typography.labelSmall,
