@@ -54,25 +54,26 @@ import kotlinx.coroutines.withContext
 @Composable
 fun rememberSuggestionIndex(controller: BrowserController, active: Boolean): State<SuggestionIndex?> =
     produceState<SuggestionIndex?>(null, controller, active) {
+        val engine = controller.searchSuggestions.engine
         if (!active) {
             value = null
             return@produceState
         }
         snapshotFlow { controller.history.toList() to controller.bookmarks.toList() }.collectLatest { (history, bookmarks) ->
-            value = withContext(Dispatchers.Default) { SuggestionIndex(history, bookmarks, System.currentTimeMillis()) }
+            value = withContext(Dispatchers.Default) { SuggestionIndex(history, bookmarks, System.currentTimeMillis(), engine) }
         }
     }
 
-/** What Google suggests for [typed]. Until the answer is here, the older rows that still fit stay. */
+/** What the search engine suggests for [typed]. Until the answer is here, the older rows that still fit stay. */
 @Composable
-fun rememberGoogleSuggestions(google: GoogleSuggestions, typed: String, active: Boolean): List<String> {
+fun rememberSearchSuggestions(search: SearchSuggestions, typed: String, active: Boolean): List<String> {
     val query = typed.trim()
     var answer by remember { mutableStateOf("" to emptyList<String>()) }
-    val ask = active && google.enabled && mayAskGoogle(query)
+    val ask = active && search.enabled && search.available && maySuggest(query)
     LaunchedEffect(query, ask) {
         if (!ask) return@LaunchedEffect
         delay(TYPING_PAUSE_MS)
-        google.fetch(query)?.let { answer = query to it }
+        search.fetch(query)?.let { answer = query to it }
     }
     return when {
         !ask -> emptyList()

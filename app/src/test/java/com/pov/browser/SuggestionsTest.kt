@@ -26,7 +26,7 @@ class SuggestionsTest {
     )
 
     private fun rows(typed: String, google: List<String> = emptyList(), tabs: Map<String, Long> = emptyMap()) =
-        index.match(typed, if ('.' in typed) "https://$typed" else searchUrl(typed), index.completionFor(typed), google, tabs)
+        index.match(typed, if ('.' in typed) "https://$typed" else SearchEngine.GOOGLE.searchUrl(typed), index.completionFor(typed), google, tabs)
 
     @Test
     fun completesTheSiteVisitedMost() {
@@ -43,7 +43,7 @@ class SuggestionsTest {
     @Test
     fun firstRowIsWhatGoOpens() {
         assertEquals("https://www.google.com/", rows("goo").first().url)
-        assertEquals(Suggestion(SuggestionKind.SEARCH, "speed", searchUrl("speed")), rows("speed").first())
+        assertEquals(Suggestion(SuggestionKind.SEARCH, "speed", SearchEngine.GOOGLE.searchUrl("speed")), rows("speed").first())
         assertEquals(SuggestionKind.PAGE, rows("unknown.dev").first().kind)
     }
 
@@ -88,18 +88,18 @@ class SuggestionsTest {
 
     @Test
     fun readsSearchWords() {
-        assertEquals("a b&c", searchQuery("https://www.google.co.id/search?hl=id&q=a+b%26c#top"))
-        assertEquals("a b&c", searchQuery(searchUrl("a b&c")))
-        assertNull(searchQuery("https://www.google.com/maps?q=x"))
-        assertNull(searchQuery("https://evil.com/https://www.google.com/search?q=x"))
+        assertEquals("a b&c", SearchEngine.queryOf("https://www.google.co.id/search?hl=id&q=a+b%26c#top"))
+        assertEquals("a b&c", SearchEngine.queryOf(SearchEngine.GOOGLE.searchUrl("a b&c")))
+        assertNull(SearchEngine.queryOf("https://www.google.com/maps?q=x"))
+        assertNull(SearchEngine.queryOf("https://evil.com/https://www.google.com/search?q=x"))
     }
 
     @Test
     fun addressesStayPrivate() {
-        assertTrue(mayAskGoogle("cuaca bandung"))
-        assertFalse(mayAskGoogle("https://bank.example/reset?token=1"))
-        assertFalse(mayAskGoogle("bank.example/reset"))
-        assertFalse(mayAskGoogle(" "))
-        assertFalse(mayAskGoogle("x".repeat(101)))
+        assertTrue(maySuggest("cuaca bandung"))
+        assertFalse(maySuggest("https://bank.example/reset?token=1"))
+        assertFalse(maySuggest("bank.example/reset"))
+        assertFalse(maySuggest(" "))
+        assertFalse(maySuggest("x".repeat(101)))
     }
 }

@@ -1,7 +1,5 @@
 package com.pov.browser
 
-import java.net.URLDecoder
-import java.net.URLEncoder
 import java.util.Locale
 import kotlin.math.ln
 
@@ -21,7 +19,12 @@ data class Suggestion(
 )
 
 /** The history and bookmarks of one profile, prepared once so that every key press is cheap. */
-class SuggestionIndex(history: List<HistoryEntry>, bookmarks: List<Bookmark>, now: Long) {
+class SuggestionIndex(
+    history: List<HistoryEntry>,
+    bookmarks: List<Bookmark>,
+    now: Long,
+    private val engine: SearchEngine = SearchEngine.GOOGLE,
+) {
     private class Page(val url: String, val title: String, val weight: Double, val inHistory: Boolean) {
         val address = shortAddress(url)
         val host = address.substringBefore('/').substringBefore('?')
@@ -38,11 +41,11 @@ class SuggestionIndex(history: List<HistoryEntry>, bookmarks: List<Bookmark>, no
     private val hosts: List<Host>
 
     init {
-        val (searched, visited) = history.partition { searchQuery(it.url) != null }
-        searches = searched.groupBy { searchQuery(it.url).orEmpty().lowercase(Locale.ROOT) }.values.map { same ->
+        val (searched, visited) = history.partition { SearchEngine.queryOf(it.url) != null }
+        searches = searched.groupBy { SearchEngine.queryOf(it.url).orEmpty().lowercase(Locale.ROOT) }.values.map { same ->
             val last = same.maxBy { it.timestamp }
             PastSearch(
-                query = searchQuery(last.url).orEmpty(),
+                query = SearchEngine.queryOf(last.url).orEmpty(),
                 weight = same.sumOf { weight(it, now) },
                 lastUsed = last.timestamp,
                 urls = same.map { it.url },
@@ -97,13 +100,13 @@ class SuggestionIndex(history: List<HistoryEntry>, bookmarks: List<Bookmark>, no
         typed: String,
         typedUrl: String,
         completion: Suggestion?,
-        google: List<String>,
+        suggested: List<String>,
         openTabs: Map<String, Long>,
     ): List<Suggestion> {
         val text = typed.trim()
         if (text.isEmpty()) return emptyList()
         val words = text.lowercase(Locale.ROOT).split(' ').filter { it.isNotEmpty() }
-        val query = searchQuery(typedUrl)
+        val query = SearchEngine.queryOf(typedUrl)
         val own = if (query != null) {
             Suggestion(SuggestionKind.SEARCH, text, typedUrl)
         } else {
@@ -116,7 +119,7 @@ class SuggestionIndex(history: List<HistoryEntry>, bookmarks: List<Bookmark>, no
             past.sortedByDescending { it.first }.map { it.second }.distinctBy(::rowKey)
                 .filter { row -> rowKey(row) != completion?.let(::rowKey) && rowKey(row) != rowKey(own) }
                 .take(MAX_FROM_HISTORY) +
-            google.map { Suggestion(SuggestionKind.SEARCH, it, searchUrl(it)) }
+            suggested.map { Suggestion(SuggestionKind.SEARCH, it, engine.searchUrl(it)) }
         return rows.distinctBy(::rowKey).take(MAX_ROWS)
     }
 
@@ -159,7 +162,7 @@ class SuggestionIndex(history: List<HistoryEntry>, bookmarks: List<Bookmark>, no
     )
 
     private fun PastSearch.toSuggestion() =
-        Suggestion(SuggestionKind.SEARCH, query, searchUrl(query), historyUrls = urls)
+        Suggestion(SuggestionKind.SEARCH, query, engine.searchUrl(query), historyUrls = urls)
 
     private fun rowKey(row: Suggestion): String =
         if (row.kind == SuggestionKind.SEARCH) "?" + row.text.lowercase(Locale.ROOT) else shortAddress(row.url)
@@ -188,17 +191,5 @@ class SuggestionIndex(history: List<HistoryEntry>, bookmarks: List<Bookmark>, no
 internal fun shortAddress(url: String): String =
     url.substringAfter("://").removePrefix("www.").substringBefore('#').removeSuffix("/")
 
-private const val SEARCH_URL = "https://www.google.com/search?q="
-private val GOOGLE_SEARCH = Regex("""https://(www\.)?google\.[a-z.]{2,6}/search\?(.*)""")
-
-internal fun searchUrl(query: String): String = SEARCH_URL + URLEncoder.encode(query, "UTF-8")
-
-/** The words searched for when [url] is a page of Google results. */
-internal fun searchQuery(url: String): String? {
-    val params = GOOGLE_SEARCH.matchEntire(url.substringBefore('#'))?.groupValues?.get(2) ?: return null
-    val raw = params.split('&').firstOrNull { it.startsWith("q=") }?.substring(2) ?: return null
-    return runCatching { URLDecoder.decode(raw, "UTF-8") }.getOrNull()?.trim()?.takeIf { it.isNotEmpty() }
-}
-
-/** Addresses can hold private data, so only text that may be a search goes to Google. */
-internal fun mayAskGoogle(typed: String): Boolean = typed.isNotBlank() && typed.length <= 100 && '/' !in typed
+/** Addresses can hold private data, so only text that may be a search goes to the search engine. */
+internal fun maySuggest(typed: String): Boolean = typed.isNotBlank() && typed.length <= 100 && '/' !in typed

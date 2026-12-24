@@ -22,6 +22,18 @@ data class StoredTab(
     val desktopMode: Boolean = false,
 )
 
+/** What "clear browsing data" deletes. */
+data class ClearChoice(
+    val history: Boolean = true,
+    val webData: Boolean = true,
+    val tabs: Boolean = true,
+    val bookmarks: Boolean = false,
+    val downloads: Boolean = false,
+    val allProfiles: Boolean = false,
+) {
+    val any: Boolean get() = history || webData || tabs || bookmarks || downloads
+}
+
 class BrowserStore(context: Context, profileId: String) {
     private val prefs = context.getSharedPreferences(Profiles.storeName(profileId), Context.MODE_PRIVATE)
 
@@ -119,6 +131,18 @@ class BrowserStore(context: Context, profileId: String) {
             )
         }
         prefs.edit().putString(KEY_HISTORY, array.toString()).apply()
+    }
+
+    /** For a profile that is not open; the open one empties its own lists. */
+    fun clear(choice: ClearChoice) {
+        // In line with the history that is still being written.
+        writer.execute {
+            prefs.edit().apply {
+                if (choice.history) remove(KEY_HISTORY)
+                if (choice.tabs) remove(KEY_TABS).remove(KEY_ACTIVE_TAB)
+                if (choice.bookmarks) remove(KEY_BOOKMARKS)
+            }.apply()
+        }
     }
 
     fun loadBookmarks(): List<Bookmark> = parseArray(KEY_BOOKMARKS) { obj ->

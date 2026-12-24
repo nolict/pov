@@ -107,17 +107,27 @@ import androidx.compose.ui.unit.dp
 import androidx.compose.ui.viewinterop.AndroidView
 import androidx.compose.ui.zIndex
 import com.pov.browser.adblock.SiteKey
-import com.pov.browser.core.PovCore
 import kotlin.math.abs
 import kotlinx.coroutines.delay
 import kotlinx.coroutines.flow.first
 
-private enum class Panel { Downloads, History, Bookmarks, Site, Adblock }
+private enum class Panel(val parent: Panel? = null) {
+    Downloads,
+    History,
+    Bookmarks,
+    Site,
+    Settings,
+    Adblock(Settings),
+    ClearData(Settings),
+    Licenses(Settings),
+}
 
 @Composable
 fun BrowserScreen(
     profiles: Profiles,
     profile: BrowserProfile,
+    link: String?,
+    onLinkOpened: () -> Unit,
     onSwitchProfile: (BrowserProfile, () -> Unit) -> Unit,
 ) {
     val context = LocalContext.current
@@ -166,7 +176,7 @@ fun BrowserScreen(
 
     fun navigate(input: String) {
         val trimmed = input.trim()
-        openUrl(if (trimmed.isEmpty()) HOME_PAGE else PovCore.resolveAddress(trimmed))
+        openUrl(if (trimmed.isEmpty()) HOME_PAGE else controller.resolve(trimmed))
     }
 
     val addressFocus = remember { FocusRequester() }
@@ -182,12 +192,26 @@ fun BrowserScreen(
         clearInput()
     }
 
+    // A link that another app sent.
+    LaunchedEffect(link) {
+        if (link == null) return@LaunchedEffect
+        controller.exitFullscreen()
+        controller.closeReader()
+        controller.newTab(link)
+        if (motion.open) motion.closeDeck(controller.activeTabId)
+        panel = null
+        menuOpen = false
+        profilesOpen = false
+        clearInput()
+        onLinkOpened()
+    }
+
     BackHandler(enabled = panel == null && !motion.open && activeTab?.canGoBack == true) {
         controller.goBack()
     }
     BackHandler(enabled = motion.open) { motion.closeDeck() }
     BackHandler(enabled = panel != null) {
-        panel = null
+        panel = panel?.parent
     }
 
     val currentUrl = activeTab?.url.orEmpty()
@@ -404,10 +428,29 @@ fun BrowserScreen(
                             onClearData = { siteToClear = it },
                             onClose = { panel = null },
                         )
-                        Panel.Adblock -> AdblockPanel(
+                        Panel.Settings -> SettingsPanel(
                             controller = controller,
+                            onAdblock = { panel = Panel.Adblock },
+                            onClearData = { panel = Panel.ClearData },
+                            onLicenses = { panel = Panel.Licenses },
                             onClose = { panel = null },
                         )
+                        Panel.Adblock -> AdblockPanel(
+                            controller = controller,
+                            onClose = { panel = Panel.Settings },
+                        )
+                        Panel.ClearData -> {
+                            val done = stringResource(R.string.clear_data_done)
+                            ClearDataPanel(
+                                profiles = profiles,
+                                onClear = { choice ->
+                                    controller.clearData(choice, profiles) { Toast.makeText(context, done, Toast.LENGTH_SHORT).show() }
+                                    panel = null
+                                },
+                                onClose = { panel = Panel.Settings },
+                            )
+                        }
+                        Panel.Licenses -> LicensesPanel(onClose = { panel = Panel.Settings })
                     }
                 }
             }
@@ -438,7 +481,7 @@ fun BrowserScreen(
                 onDownloads = { panel = Panel.Downloads },
                 onHistory = { panel = Panel.History },
                 onBookmarks = { panel = Panel.Bookmarks },
-                onAdblock = { panel = Panel.Adblock },
+                onSettings = { panel = Panel.Settings },
                 onClose = { menuOpen = false },
             )
         }
@@ -630,10 +673,10 @@ private fun BrowserBar(
     var edited by remember { mutableStateOf(false) }
     var completion by remember { mutableStateOf<Suggestion?>(null) }
     val index by rememberSuggestionIndex(controller, addressFocused)
-    val google = rememberGoogleSuggestions(controller.googleSuggestions, typed, addressFocused && edited)
+    val suggested = rememberSearchSuggestions(controller.searchSuggestions, typed, addressFocused && edited)
     val clipboardLabel = stringResource(R.string.clipboard_open)
     var clipboardLink by remember { mutableStateOf(false) }
-    val rows = remember(index, typed, edited, completion, google, clipboardLink) {
+    val rows = remember(index, typed, edited, completion, suggested, clipboardLink) {
         val openTabs = controller.tabs.filter { it.id != controller.activeTabId && it.url != HOME_PAGE }
             .associate { shortAddress(it.url) to it.id }
         when {
@@ -642,7 +685,7 @@ private fun BrowserBar(
                 val offer = Suggestion(SuggestionKind.CLIPBOARD, clipboardLabel, url = "").takeIf { clipboardLink && !edited }
                 listOfNotNull(offer) + index?.start(controller.activeTab?.url.orEmpty(), openTabs).orEmpty()
             }
-            else -> index?.match(typed, PovCore.resolveAddress(typed.trim()), completion, google, openTabs).orEmpty()
+            else -> index?.match(typed, controller.resolve(typed), completion, suggested, openTabs).orEmpty()
         }
     }
 
@@ -682,7 +725,7 @@ private fun BrowserBar(
 
     fun pasteLink(open: Boolean) {
         val text = controller.links.read()
-        val link = linkIn(text, PovCore::resolveAddress)
+        val link = linkIn(text, controller::resolve)
         if (open && link != null) onSuggestion(Suggestion(SuggestionKind.PAGE, link, link)) else fill(link ?: text.trim())
     }
 

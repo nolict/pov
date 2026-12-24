@@ -29,7 +29,7 @@ class ReaderTest {
 
     @Test
     fun findsTheLinkInCopiedText() {
-        val resolve = { text: String -> if ('.' in text) "https://$text" else searchUrl(text) }
+        val resolve = { text: String -> if ('.' in text) "https://$text" else SearchEngine.GOOGLE.searchUrl(text) }
         assertEquals("https://a.com/x?y=1", linkIn(" https://a.com/x?y=1\n", resolve))
         assertEquals("http://a.com/b", linkIn("Lihat ini: (http://a.com/b).", resolve))
         assertEquals("https://example.com", linkIn("example.com", resolve))

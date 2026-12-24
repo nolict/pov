@@ -70,7 +70,7 @@ import kotlinx.coroutines.launch
 
 /** Shows the browser of the active profile and covers the change from one profile to another. */
 @Composable
-fun BrowserApp() {
+fun BrowserApp(link: String? = null, onLinkOpened: () -> Unit = {}) {
     val context = LocalContext.current
     val profiles = remember { Profiles.get(context) }
     var switchingTo by remember { mutableStateOf<BrowserProfile?>(null) }
@@ -82,6 +82,8 @@ fun BrowserApp() {
             BrowserScreen(
                 profiles = profiles,
                 profile = active,
+                link = link,
+                onLinkOpened = onLinkOpened,
                 onSwitchProfile = { target, then ->
                     if (switchingTo == null) {
                         afterSwitch = then

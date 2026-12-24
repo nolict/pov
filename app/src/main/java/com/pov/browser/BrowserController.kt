@@ -173,7 +173,7 @@ class BrowserController(private val activity: Activity, private val profile: Bro
     private val requestedSiteIcons = mutableSetOf<String>()
     val downloads: Downloads = Downloads.getInstance(activity)
     val externalApps = ExternalApps(activity)
-    val googleSuggestions = GoogleSuggestions(activity)
+    val searchSuggestions = SearchSuggestions(activity)
     val links = PageLinks(activity)
     val readerSettings = ReaderSettings(activity)
 
@@ -595,6 +595,51 @@ class BrowserController(private val activity: Activity, private val profile: Bro
 
     fun removeHistory(urls: List<String>) {
         if (history.removeAll { it.url in urls }) store.saveHistory(history)
+    }
+
+    /** The address that typed text opens. */
+    fun resolve(input: String): String = searchSuggestions.engine.address(input, PovCore::resolveAddress)
+
+    /** Deletes what the user chose in the open profile and, when asked, in all others. */
+    fun clearData(choice: ClearChoice, profiles: Profiles, onDone: () -> Unit) {
+        if (choice.tabs) {
+            for (tab in tabs.toList()) destroyWebView(tab.id)
+            tabs.clear()
+            openPlaceholder()
+        }
+        if (choice.tabs || choice.history) closedTabs = null
+        if (choice.history) {
+            clearHistory()
+            siteIcons.clear()
+            requestedSiteIcons.clear()
+        }
+        if (choice.bookmarks) {
+            bookmarks.clear()
+            store.saveBookmarks(bookmarks)
+        }
+        if (choice.downloads) {
+            val ended = setOf(DownloadState.COMPLETED, DownloadState.FAILED)
+            for (item in downloads.items.filter { it.state in ended }) downloads.remove(item.id, deleteFile = false)
+        }
+        val targets = if (choice.allProfiles) profiles.list.profiles else listOf(profile)
+        for (target in targets) {
+            if (target.id != profile.id) BrowserStore(activity, target.id).clear(choice)
+            // The icons tell which sites were visited.
+            if (choice.history) Profiles.iconDir(activity, target.id).deleteRecursively()
+        }
+        if (!choice.webData) {
+            onDone()
+            return
+        }
+        var left = targets.size
+        for (target in targets) {
+            profiles.clearWebData(target) {
+                if (--left > 0 || disposed) return@clearWebData
+                // Pages that stay open must not go on with the deleted login.
+                reload()
+                onDone()
+            }
+        }
     }
 
     fun clearHistory() {

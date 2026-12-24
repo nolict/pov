@@ -15,7 +15,7 @@ internal fun linkIn(text: String, resolve: (String) -> String): String? {
     WEB_LINK.find(text)?.let { return it.value.trimEnd('.', ',', ';', ')', ']', '\'') }
     val word = text.trim()
     if (word.isEmpty() || word.any { it.isWhitespace() }) return null
-    return resolve(word).takeIf { searchQuery(it) == null }
+    return resolve(word).takeIf { SearchEngine.queryOf(it) == null }
 }
 
 /** Copies, shares and offers links. The content of the clipboard is read only when the user asks for it. */
@@ -50,7 +50,7 @@ class PageLinks(private val context: Context) {
             return clip.classificationStatus == ClipDescription.CLASSIFICATION_COMPLETE &&
                 clip.getConfidenceScore(TextClassifier.TYPE_URL) > 0.5f
         }
-        return linkIn(read()) { searchUrl(it) } != null
+        return linkIn(read()) { SearchEngine.GOOGLE.searchUrl(it) } != null
     }
 
     fun read(): String {

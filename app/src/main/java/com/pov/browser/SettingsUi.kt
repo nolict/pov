@@ -1,0 +1,400 @@
+package com.pov.browser
+
+import android.app.role.RoleManager
+import android.content.ActivityNotFoundException
+import android.content.Context
+import android.content.Intent
+import android.content.pm.PackageManager
+import android.net.ConnectivityManager
+import android.net.Uri
+import android.os.Build
+import android.os.SystemClock
+import android.provider.Settings
+import androidx.activity.compose.rememberLauncherForActivityResult
+import androidx.activity.result.contract.ActivityResultContracts
+import androidx.compose.foundation.clickable
+import androidx.compose.foundation.layout.Arrangement
+import androidx.compose.foundation.layout.Column
+import androidx.compose.foundation.layout.PaddingValues
+import androidx.compose.foundation.layout.Row
+import androidx.compose.foundation.layout.Spacer
+import androidx.compose.foundation.layout.fillMaxSize
+import androidx.compose.foundation.layout.fillMaxWidth
+import androidx.compose.foundation.layout.heightIn
+import androidx.compose.foundation.layout.padding
+import androidx.compose.foundation.layout.width
+import androidx.compose.foundation.lazy.LazyColumn
+import androidx.compose.foundation.lazy.items
+import androidx.compose.foundation.rememberScrollState
+import androidx.compose.foundation.selection.selectable
+import androidx.compose.foundation.selection.toggleable
+import androidx.compose.foundation.shape.RoundedCornerShape
+import androidx.compose.foundation.verticalScroll
+import androidx.compose.material3.AlertDialog
+import androidx.compose.material3.Button
+import androidx.compose.material3.ButtonDefaults
+import androidx.compose.material3.Checkbox
+import androidx.compose.material3.MaterialTheme
+import androidx.compose.material3.RadioButton
+import androidx.compose.material3.Surface
+import androidx.compose.material3.Switch
+import androidx.compose.material3.Text
+import androidx.compose.material3.TextButton
+import androidx.compose.runtime.Composable
+import androidx.compose.runtime.getValue
+import androidx.compose.runtime.mutableIntStateOf
+import androidx.compose.runtime.mutableLongStateOf
+import androidx.compose.runtime.mutableStateOf
+import androidx.compose.runtime.remember
+import androidx.compose.runtime.setValue
+import androidx.compose.ui.Alignment
+import androidx.compose.ui.Modifier
+import androidx.compose.ui.draw.clip
+import androidx.compose.ui.platform.LocalContext
+import androidx.compose.ui.res.stringResource
+import androidx.compose.ui.semantics.Role
+import androidx.compose.ui.text.style.TextOverflow
+import androidx.compose.ui.unit.dp
+import androidx.lifecycle.compose.LifecycleResumeEffect
+
+@Composable
+fun SettingsPanel(
+    controller: BrowserController,
+    onAdblock: () -> Unit,
+    onClearData: () -> Unit,
+    onLicenses: () -> Unit,
+    onClose: () -> Unit,
+) {
+    val context = LocalContext.current
+    val search = controller.searchSuggestions
+    var pickingEngine by remember { mutableStateOf(false) }
+    // These belong to Android and may have changed whenever the user comes back.
+    var visits by remember { mutableIntStateOf(0) }
+    LifecycleResumeEffect(Unit) {
+        visits++
+        onPauseOrDispose { }
+    }
+    val defaultBrowser = remember(visits) { defaultBrowserName(context) }
+    val dns = remember(visits) { privateDns(context) }
+    val askDefault = rememberDefaultBrowserRequest(context)
+
+    Column(Modifier.fillMaxSize()) {
+        PanelHeader(title = stringResource(R.string.settings), onClose = onClose)
+        Column(
+            modifier = Modifier
+                .verticalScroll(rememberScrollState())
+                .padding(start = 16.dp, end = 16.dp, bottom = 24.dp),
+            verticalArrangement = Arrangement.spacedBy(10.dp),
+        ) {
+            SectionTitle(stringResource(R.string.settings_general))
+            SettingGroup {
+                SettingRow(stringResource(R.string.default_browser), defaultBrowser ?: stringResource(R.string.default_browser_none), askDefault)
+                SettingRow(stringResource(R.string.search_engine), search.engine.label, { pickingEngine = true })
+            }
+            SectionTitle(stringResource(R.string.settings_privacy))
+            SettingGroup {
+                SettingRow(
+                    stringResource(R.string.adblock_title),
+                    stringResource(if (controller.adblock.policy.globalEnabled) R.string.active else R.string.inactive),
+                    onAdblock,
+                )
+                SettingRow(
+                    title = stringResource(R.string.search_suggestions),
+                    value = if (search.available) {
+                        stringResource(R.string.search_suggestions_desc, search.engine.label)
+                    } else {
+                        stringResource(R.string.search_suggestions_unavailable, search.engine.label)
+                    },
+                    checked = search.enabled && search.available,
+                    enabled = search.available,
+                    onCheckedChange = search::enable,
+                )
+                SettingRow(
+                    stringResource(R.string.dns),
+                    when (dns) {
+                        null -> stringResource(R.string.dns_network)
+                        "" -> stringResource(R.string.dns_automatic)
+                        else -> dns
+                    },
+                    { open(context, Settings.ACTION_WIRELESS_SETTINGS) },
+                )
+                SettingRow(stringResource(R.string.clear_data), stringResource(R.string.clear_data_desc), onClearData)
+            }
+            SectionTitle(stringResource(R.string.settings_about))
+            SettingGroup {
+                SettingRow(stringResource(R.string.version), remember { appVersion(context) }, onClick = null)
+                SettingRow(stringResource(R.string.licenses), stringResource(R.string.licenses_desc), onLicenses)
+            }
+        }
+    }
+    if (pickingEngine) {
+        EnginePicker(search.engine, onPick = { search.pick(it); pickingEngine = false }, onDismiss = { pickingEngine = false })
+    }
+}
+
+/** Asks Android to make Pov the default browser; opens the system settings when it cannot ask. */
+@Composable
+private fun rememberDefaultBrowserRequest(context: Context): () -> Unit {
+    var askedAt by remember { mutableLongStateOf(0L) }
+    val launcher = rememberLauncherForActivityResult(ActivityResultContracts.StartActivityForResult()) {
+        // Android refuses without showing anything after the user declined twice.
+        val refusedAtOnce = SystemClock.elapsedRealtime() - askedAt < 500
+        if (refusedAtOnce && !isDefaultBrowser(context)) open(context, Settings.ACTION_MANAGE_DEFAULT_APPS_SETTINGS)
+    }
+    return {
+        val request = if (Build.VERSION.SDK_INT >= Build.VERSION_CODES.Q && !isDefaultBrowser(context)) {
+            context.getSystemService(RoleManager::class.java)
+                ?.takeIf { it.isRoleAvailable(RoleManager.ROLE_BROWSER) }
+                ?.createRequestRoleIntent(RoleManager.ROLE_BROWSER)
+        } else {
+            null
+        }
+        if (request == null) {
+            open(context, Settings.ACTION_MANAGE_DEFAULT_APPS_SETTINGS)
+        } else {
+            askedAt = SystemClock.elapsedRealtime()
+            launcher.launch(request)
+        }
+    }
+}
+
+private fun open(context: Context, action: String) {
+    try {
+        context.startActivity(Intent(action))
+    } catch (_: ActivityNotFoundException) {
+        context.startActivity(Intent(Settings.ACTION_SETTINGS))
+    }
+}
+
+private fun defaultBrowser(context: Context) = context.packageManager.resolveActivity(
+    Intent(Intent.ACTION_VIEW, Uri.parse("https://unclaimed.invalid/")).addCategory(Intent.CATEGORY_BROWSABLE),
+    PackageManager.MATCH_DEFAULT_ONLY,
+)
+
+private fun isDefaultBrowser(context: Context): Boolean =
+    defaultBrowser(context)?.activityInfo?.packageName == context.packageName
+
+/** Null when Android would ask which app to use. */
+private fun defaultBrowserName(context: Context): String? {
+    val info = defaultBrowser(context) ?: return null
+    if (context.packageManager.getLaunchIntentForPackage(info.activityInfo.packageName) == null) return null
+    return info.activityInfo.applicationInfo.loadLabel(context.packageManager).toString()
+}
+
+/** The server of Android's Private DNS, empty when Android found one by itself, null when names are looked up openly. */
+private fun privateDns(context: Context): String? {
+    if (Build.VERSION.SDK_INT < Build.VERSION_CODES.P) return null
+    val network = context.getSystemService(ConnectivityManager::class.java)
+    val link = network.getLinkProperties(network.activeNetwork) ?: return null
+    return link.privateDnsServerName ?: "".takeIf { link.isPrivateDnsActive }
+}
+
+private fun appVersion(context: Context): String =
+    context.packageManager.getPackageInfo(context.packageName, 0).versionName.orEmpty()
+
+@Composable
+private fun SettingGroup(content: @Composable () -> Unit) {
+    Column(
+        modifier = Modifier.clip(RoundedCornerShape(20.dp)),
+        verticalArrangement = Arrangement.spacedBy(2.dp),
+    ) { content() }
+}
+
+@Composable
+private fun SettingRow(title: String, value: String, onClick: (() -> Unit)?) {
+    SettingRowFrame(if (onClick == null) Modifier else Modifier.clickable(role = Role.Button, onClick = onClick)) {
+        SettingText(title, value, Modifier.weight(1f))
+    }
+}
+
+@Composable
+private fun SettingRow(title: String, value: String, checked: Boolean, enabled: Boolean, onCheckedChange: (Boolean) -> Unit) {
+    SettingRowFrame(Modifier.toggleable(checked, enabled = enabled, role = Role.Switch, onValueChange = onCheckedChange)) {
+        SettingText(title, value, Modifier.weight(1f))
+        Spacer(Modifier.width(12.dp))
+        Switch(checked = checked, onCheckedChange = null, enabled = enabled)
+    }
+}
+
+@Composable
+private fun SettingRowFrame(action: Modifier, content: @Composable androidx.compose.foundation.layout.RowScope.() -> Unit) {
+    Surface(shape = RoundedCornerShape(4.dp), color = MaterialTheme.colorScheme.surfaceContainerHigh) {
+        Row(
+            modifier = action
+                .fillMaxWidth()
+                .heightIn(min = 64.dp)
+                .padding(horizontal = 16.dp, vertical = 10.dp),
+            verticalAlignment = Alignment.CenterVertically,
+            content = content,
+        )
+    }
+}
+
+@Composable
+private fun SettingText(title: String, value: String, modifier: Modifier) {
+    Column(modifier) {
+        Text(title, style = MaterialTheme.typography.bodyLarge)
+        Text(
+            text = value,
+            style = MaterialTheme.typography.bodySmall,
+            color = MaterialTheme.colorScheme.onSurfaceVariant,
+            maxLines = 3,
+            overflow = TextOverflow.Ellipsis,
+        )
+    }
+}
+
+@Composable
+private fun EnginePicker(current: SearchEngine, onPick: (SearchEngine) -> Unit, onDismiss: () -> Unit) {
+    AlertDialog(
+        onDismissRequest = onDismiss,
+        title = { Text(stringResource(R.string.search_engine)) },
+        text = {
+            Column(Modifier.verticalScroll(rememberScrollState())) {
+                for (engine in SearchEngine.entries) {
+                    Row(
+                        modifier = Modifier
+                            .fillMaxWidth()
+                            .heightIn(min = 48.dp)
+                            .selectable(engine == current, role = Role.RadioButton) { onPick(engine) },
+                        verticalAlignment = Alignment.CenterVertically,
+                    ) {
+                        RadioButton(selected = engine == current, onClick = null)
+                        Spacer(Modifier.width(14.dp))
+                        Text(engine.label, style = MaterialTheme.typography.bodyLarge)
+                    }
+                }
+            }
+        },
+        confirmButton = { TextButton(onClick = onDismiss) { Text(stringResource(R.string.cancel)) } },
+    )
+}
+
+@Composable
+fun ClearDataPanel(profiles: Profiles, onClear: (ClearChoice) -> Unit, onClose: () -> Unit) {
+    var choice by remember { mutableStateOf(ClearChoice()) }
+    var confirming by remember { mutableStateOf(false) }
+    val several = profiles.list.profiles.size > 1
+    Column(Modifier.fillMaxSize()) {
+        PanelHeader(title = stringResource(R.string.clear_data), onClose = onClose)
+        Column(
+            modifier = Modifier
+                .verticalScroll(rememberScrollState())
+                .padding(start = 16.dp, end = 16.dp, bottom = 24.dp),
+            verticalArrangement = Arrangement.spacedBy(12.dp),
+        ) {
+            SettingGroup {
+                CheckRow(R.string.clear_history, null, choice.history) { choice = choice.copy(history = it) }
+                CheckRow(R.string.clear_web_data, R.string.clear_web_data_desc, choice.webData) { choice = choice.copy(webData = it) }
+                CheckRow(R.string.clear_tabs, null, choice.tabs) { choice = choice.copy(tabs = it) }
+                CheckRow(R.string.clear_bookmarks, null, choice.bookmarks) { choice = choice.copy(bookmarks = it) }
+                CheckRow(R.string.clear_downloads, R.string.clear_downloads_desc, choice.downloads) { choice = choice.copy(downloads = it) }
+            }
+            if (several) {
+                SettingGroup {
+                    SettingRow(
+                        title = stringResource(R.string.clear_all_profiles),
+                        value = if (choice.allProfiles) {
+                            profiles.list.profiles.joinToString { it.name }
+                        } else {
+                            stringResource(R.string.clear_one_profile, profiles.list.active.name)
+                        },
+                        checked = choice.allProfiles,
+                        enabled = true,
+                        onCheckedChange = { choice = choice.copy(allProfiles = it) },
+                    )
+                }
+            }
+            Button(
+                onClick = { confirming = true },
+                enabled = choice.any,
+                modifier = Modifier.fillMaxWidth(),
+                colors = ButtonDefaults.buttonColors(
+                    containerColor = MaterialTheme.colorScheme.error,
+                    contentColor = MaterialTheme.colorScheme.onError,
+                ),
+            ) { Text(stringResource(R.string.clear_data_button)) }
+        }
+    }
+    if (confirming) {
+        val names = if (choice.allProfiles) profiles.list.profiles else listOf(profiles.list.active)
+        val lost = listOfNotNull(
+            R.string.clear_history.takeIf { choice.history },
+            R.string.clear_web_data.takeIf { choice.webData },
+            R.string.clear_tabs.takeIf { choice.tabs },
+            R.string.clear_bookmarks.takeIf { choice.bookmarks },
+            R.string.clear_downloads.takeIf { choice.downloads },
+        ).map { stringResource(it) }
+        AlertDialog(
+            onDismissRequest = { confirming = false },
+            title = { Text(stringResource(R.string.clear_data_title)) },
+            text = {
+                Text(
+                    stringResource(R.string.clear_data_text, names.joinToString { it.name }) +
+                        lost.joinToString("") { "\n- $it" } + "\n\n" + stringResource(R.string.clear_data_final),
+                )
+            },
+            confirmButton = {
+                TextButton(onClick = {
+                    confirming = false
+                    onClear(choice)
+                }) { Text(stringResource(R.string.delete), color = MaterialTheme.colorScheme.error) }
+            },
+            dismissButton = { TextButton(onClick = { confirming = false }) { Text(stringResource(R.string.cancel)) } },
+        )
+    }
+}
+
+@Composable
+private fun CheckRow(title: Int, detail: Int?, checked: Boolean, onChange: (Boolean) -> Unit) {
+    SettingRowFrame(Modifier.toggleable(checked, role = Role.Checkbox, onValueChange = onChange)) {
+        Checkbox(checked = checked, onCheckedChange = null)
+        Spacer(Modifier.width(16.dp))
+        if (detail == null) {
+            Text(stringResource(title), style = MaterialTheme.typography.bodyLarge)
+        } else {
+            SettingText(stringResource(title), stringResource(detail), Modifier.weight(1f))
+        }
+    }
+}
+
+/** One row of the tables in the NOTICE files. */
+internal data class License(val component: String, val source: String, val license: String)
+
+internal fun parseLicenses(notice: String): List<License> = notice.lineSequence()
+    .filter { it.startsWith("| ") && !it.startsWith("| Component ") }
+    .map { line -> line.trim('|', ' ').split(" | ").map { it.replace("`", "").trim() } }
+    .filter { it.size == 3 }
+    .map { (component, source, license) -> License(component, source, license) }
+    .toList()
+
+@Composable
+fun LicensesPanel(onClose: () -> Unit) {
+    val context = LocalContext.current
+    val licenses = remember {
+        listOf("adblock/NOTICE.md", "reader/NOTICE.md").flatMap { file ->
+            parseLicenses(context.assets.open(file).bufferedReader().use { it.readText() })
+        }
+    }
+    Column(Modifier.fillMaxSize()) {
+        PanelHeader(title = stringResource(R.string.licenses), onClose = onClose)
+        LazyColumn(
+            contentPadding = PaddingValues(start = 16.dp, end = 16.dp, bottom = 24.dp),
+            verticalArrangement = Arrangement.spacedBy(10.dp),
+        ) {
+            items(licenses) { item ->
+                Surface(
+                    modifier = Modifier.fillMaxWidth(),
+                    shape = RoundedCornerShape(20.dp),
+                    color = MaterialTheme.colorScheme.surfaceContainerHigh,
+                ) {
+                    Column(Modifier.padding(16.dp), verticalArrangement = Arrangement.spacedBy(4.dp)) {
+                        Text(item.component, style = MaterialTheme.typography.bodyMedium)
+                        Text(item.license, style = MaterialTheme.typography.bodySmall, color = MaterialTheme.colorScheme.primary)
+                        Text(item.source, style = MaterialTheme.typography.bodySmall, color = MaterialTheme.colorScheme.onSurfaceVariant)
+                    }
+                }
+            }
+        }
+    }
+}

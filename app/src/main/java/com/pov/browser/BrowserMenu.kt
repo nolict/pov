@@ -52,7 +52,7 @@ fun BrowserMenu(
     onDownloads: () -> Unit,
     onHistory: () -> Unit,
     onBookmarks: () -> Unit,
-    onAdblock: () -> Unit,
+    onSettings: () -> Unit,
     onClose: () -> Unit,
 ) {
     val sheetState = rememberModalBottomSheetState(skipPartiallyExpanded = true)
@@ -79,7 +79,7 @@ fun BrowserMenu(
                 ActionTile(R.drawable.ic_history, stringResource(R.string.history), run(onHistory), Modifier.weight(1f))
                 ActionTile(R.drawable.ic_bookmarks, stringResource(R.string.bookmarks), run(onBookmarks), Modifier.weight(1f))
                 ActionTile(R.drawable.ic_download, stringResource(R.string.downloads), run(onDownloads), Modifier.weight(1f))
-                ActionTile(R.drawable.ic_shield, stringResource(R.string.menu_adblock), run(onAdblock), Modifier.weight(1f))
+                ActionTile(R.drawable.ic_settings, stringResource(R.string.settings), run(onSettings), Modifier.weight(1f))
             }
         }
     }

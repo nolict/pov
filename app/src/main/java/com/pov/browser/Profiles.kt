@@ -5,6 +5,7 @@ import android.os.Handler
 import android.os.Looper
 import android.webkit.CookieManager
 import android.webkit.WebStorage
+import android.webkit.WebView
 import androidx.annotation.MainThread
 import androidx.annotation.WorkerThread
 import androidx.compose.runtime.getValue
@@ -145,6 +146,12 @@ class Profiles private constructor(private val context: Context) {
         clearWebData(CookieManager.getInstance(), WebStorage.getInstance(), done)
     }
 
+    /** Deletes cookies, cache and site storage of [profile]. */
+    fun clearWebData(profile: BrowserProfile, onDone: () -> Unit) {
+        val web = webProfile(profile)
+        clearWebData(web?.cookieManager ?: CookieManager.getInstance(), web?.webStorage ?: WebStorage.getInstance(), onDone)
+    }
+
     private fun clearWebData(cookies: CookieManager, storage: WebStorage, onDone: () -> Unit) {
         cookies.removeAllCookies(null)
         cookies.flush()
@@ -152,6 +159,10 @@ class Profiles private constructor(private val context: Context) {
             WebStorageCompat.deleteBrowsingData(storage) { onDone() }
         } else {
             storage.deleteAllData()
+            WebView(context).run {
+                clearCache(true)
+                destroy()
+            }
             onDone()
         }
     }
