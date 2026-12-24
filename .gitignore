@@ -18,3 +18,8 @@ dist/
 
 # OS
 .DS_Store
+
+# Local machine rules and sandbox scripts
+AGENTS.local.md
+/tools/sbx.sh
+/tools/remote.sh

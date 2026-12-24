@@ -50,7 +50,6 @@ flowchart LR
 | `app/src/main/java/com/pov/browser/core/PovCore.kt` | Deklarasi `external fun resolveAddress` + `System.loadLibrary("pov_core")` |
 | `core/src/omnibox.rs` | Pure function `resolve_address(input)` + konstanta homepage/search; unit test |
 | `core/src/jni_bridge.rs` | Simbol JNI `Java_com_pov_browser_core_PovCore_resolveAddress` |
-| `tools/sbx.sh` | Sinkron repo + build/test di sandbox `vps/abib` |
 
 ## Aliran data
 1. Saat pertama kali buka atau buat tab baru, tab berisi URL internal `pov://home`; Compose menampilkan `HomePage` (maskot profil + "Riwayat terbaru") tanpa membuat WebView. Input kosong di omnibox juga kembali ke beranda.
@@ -118,12 +117,11 @@ Latar belakang pilihan: `.agents/research/adm-download.md`.
 - Build output (`.so`, APK) tidak di-commit.
 
 ## Build
-- Semua kompilasi di sandbox `vps/abib` (Ubuntu x86_64, Android SDK 37, JDK 21, NDK r25c).
-- `tools/sbx.sh build`: salin repo ke `/home/agent/pov`, `cargo build --release --target aarch64-linux-android`, salin `.so` ke `app/src/main/jniLibs/arm64-v8a/`, `./gradlew :app:assembleRelease` ditandatangani keystore sandbox `/home/agent/pov-release.keystore` (dibuat otomatis bila belum ada), APK di `/home/agent/pov/dist/pov-browser-release.apk`, lalu otomatis disalin ke `/mnt/sdcard/pov-browser-release.apk`.
-- Tidak ada toolchain/build di mesin lokal.
+- Kompilasi lokal atau CI memakai JDK 17+, Android SDK 37, NDK, dan Rust dengan target `aarch64-linux-android`.
+- Build release: `cargo build --release --target aarch64-linux-android --manifest-path core/Cargo.toml`, salin `libpov_core.so` ke `app/src/main/jniLibs/arm64-v8a/`, lalu `./gradlew :app:assembleRelease`. APK di `app/build/outputs/apk/release/`.
 
 ## Strategi uji
-- Unit test Rust untuk `resolve_address` (`cargo test` di sandbox).
+- Unit test Rust untuk `resolve_address` (`cargo test`).
 - `cargo clippy -D warnings`, `cargo fmt --check`.
 - Build APK release + cek isi APK (`libpov_core.so`).
-- Uji runtime di perangkat Android nyata: manual (di luar sandbox) untuk tab, unduhan, riwayat, bookmark, persistensi, terjemahan (prompt, pilih bahasa, toggle asli, kegagalan jaringan), dan mode desktop (toggle + reload + restore tab).
+- Uji runtime di perangkat Android nyata: manual untuk tab, unduhan, riwayat, bookmark, persistensi, terjemahan (prompt, pilih bahasa, toggle asli, kegagalan jaringan), dan mode desktop (toggle + reload + restore tab).

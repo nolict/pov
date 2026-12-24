@@ -38,7 +38,7 @@ Browser Android milik sendiri: UI Jetpack Compose (Kotlin), engine Chromium dari
 - Mode privat, pengaturan, sync, ekstensi, tab restore WebView state penuh (hanya URL/judul).
 - Fork/build Chromium sendiri, CEF, desktop/iOS.
 - Notifikasi situs, panggilan di background, upload folder, autofill.
-- Publikasi rilis GitHub dari mesin lokal (dilakukan via GitHub Actions; build lokal sandbox memakai keystore sementara).
+- Publikasi rilis GitHub lewat GitHub Actions; build lokal memakai keystore sementara.
 - Terjemahan konten dinamis/SPA berkelanjutan, aturan "selalu/jangan terjemahkan" per situs atau bahasa, spoof client hints/header untuk mode desktop.
 
 ## Asumsi
@@ -47,32 +47,31 @@ Browser Android milik sendiri: UI Jetpack Compose (Kotlin), engine Chromium dari
 - Beranda default: halaman internal `pov://home` (maskot profil + "Riwayat terbaru"); mesin pencari default Google (`https://www.google.com/search?q=`), konstanta di `core/src/omnibox.rs`.
 - Engine Chromium = Android System WebView di perangkat (versi mengikuti perangkat).
 - Unduhan selesai disimpan di folder `Download` publik; izin penyimpanan hanya di API 26-28.
-- Semua build/uji di sandbox `vps/abib` lewat `tools/sbx.sh`; lokal hanya edit file.
+- Semua build/uji memakai toolchain standar (lihat `README.md`).
 
 ## Stack
 | Component | Version | Evidence |
 |---|---|---|
-| Kotlin (built-in AGP) + Compose plugin | 2.3.21 | `phinime` sandbox (`build.gradle.kts`), sama-sama AGP 9.3.0 |
-| Android Gradle Plugin | 9.3.0 | `~/phinime/build.gradle.kts` di sandbox |
-| Gradle | 9.5.0 | `~/phinime/gradle/wrapper/gradle-wrapper.properties`, cache `~/.gradle/wrapper/dists/gradle-9.5.0-bin` |
-| Compose BOM | 2026.08.00 | `~/phinime/app/build.gradle.kts` |
-| activity-compose | 1.13.0 | idem |
-| JDK | 21.0.13.1 | `~/jdk21/bin/java -version` di sandbox |
-| Android SDK | platform `android-37.0`, build-tools 37.0.0 | `~/Android/sdk` di sandbox |
-| Android NDK | r25c | `~/workspace/ndk/android-ndk-r25c` di sandbox |
-| Rust | 1.100.1 (rustup stable) | `rustc --version` di sandbox setelah `tools/sbx.sh setup` |
-| crate `jni` | 0.21 | `core/Cargo.lock` |
+| Kotlin (built-in AGP) + Compose plugin | 2.3.21 | `build.gradle.kts` |
+| Android Gradle Plugin | 9.3.0 | `build.gradle.kts` |
+| Gradle | 9.5.0 | `gradle/wrapper/gradle-wrapper.properties` |
+| Compose BOM | 2026.08.00 | `app/build.gradle.kts` |
+| activity-compose | 1.13.0 | `app/build.gradle.kts` |
+| JDK | 17+ | `app/build.gradle.kts` |
+| Android SDK | `compileSdk 37` | `app/build.gradle.kts` |
+| Android NDK | linker `aarch64-linux-android26-clang` (r25c lokal, 27.0.12077973 di CI) | `README.md`, `.github/workflows/release.yml` |
+| Rust | stable, target `aarch64-linux-android` | `.github/workflows/release.yml` |
+| crate `jni` | 0.21 | `core/Cargo.toml` |
 
 ## Rencana implementasi
 - `core/`: crate `pov-core` (`cdylib` + `rlib`): `omnibox.rs` (pure, unit test), `jni_bridge.rs` (fungsi JNI `resolveAddress`).
 - `app/`: manifest, resource minimal, `MainActivity.kt`, `Theme.kt` (Material 3 + warna dinamis Android), `BrowserScreen.kt` (Compose, pill bar gaya Ardia, panel overlay, host WebView), `BrowserController.kt` (state tab, WebView per tab, DownloadManager, riwayat/bookmark, terjemahan halaman, mode desktop), `BrowserStore.kt` (persistensi `SharedPreferences` + migrasi home lama), `Panels.kt` (panel Tab/Unduhan/Riwayat/Bookmark), `Translation.kt` (daftar bahasa, deteksi lokal, klien Google Translate, skrip JS translator), `TranslationUi.kt` (banner prompt, bar notifikasi atas dengan aksi asli/gear, pemilih bahasa dengan pencarian), `core/PovCore.kt` (wrapper JNI).
 - Root Gradle: `settings.gradle.kts`, `build.gradle.kts`, `gradle.properties`, wrapper Gradle 9.5.0.
-- `tools/sbx.sh`: `setup | test | build | pull` -> semua eksekusi di sandbox `vps/abib`, repo disalin ke `/home/agent/pov`.
 - Docs: root `README.md` (gambaran publik: fitur, benchmark, cara build), `AGENTS.md` (entry agen), detail di `.agents/` (`plan.md`, `architecture.md`, `adr/`).
 
 ## Verifikasi
-Dijalankan di sandbox setelah edit terakhir:
-- `bash tools/sbx.sh test` -> `cargo fmt --check`, `cargo clippy --all-targets -- -D warnings`, `cargo test` (7 unit test omnibox lulus).
-- `bash tools/sbx.sh build` -> `cargo build --release --target aarch64-linux-android`, `./gradlew :app:assembleRelease` -> `BUILD SUCCESSFUL`; APK di `/home/agent/pov/dist/pov-browser-release.apk` dan `/mnt/sdcard/pov-browser-release.apk`, berisi `classes.dex`, `classes2.dex`, `lib/arm64-v8a/libpov_core.so`.
+Dijalankan setelah edit terakhir:
+- `cargo fmt --check`, `cargo clippy --all-targets -- -D warnings`, `cargo test` (7 unit test omnibox lulus).
+- `cargo build --release --target aarch64-linux-android` + `./gradlew :app:assembleRelease` -> `BUILD SUCCESSFUL`; APK berisi `classes.dex`, `classes2.dex`, `lib/arm64-v8a/libpov_core.so`.
 - Sinkronisasi JS translator dicek dengan parser JS; endpoint `clients5.google.com` diuji (`Hello world` -> `Halo dunia`).
-- Tidak terverifikasi: runtime di perangkat Android nyata (tidak ada perangkat/emulator di sandbox) untuk multi-tab, unduhan, riwayat, bookmark, persistensi, terjemahan, dan mode desktop.
+- Tidak terverifikasi: runtime di perangkat Android nyata (tidak ada perangkat/emulator) untuk multi-tab, unduhan, riwayat, bookmark, persistensi, terjemahan, dan mode desktop.

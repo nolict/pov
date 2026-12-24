@@ -2,15 +2,16 @@
   <img src=".agents/logo/pov-icon.svg" width="112" alt="Pov Browser">
 </p>
 
-<h1 align="center">Pov Browser</h1>
+<h1 align="center">Pov</h1>
 
-<p align="center">Browser Android dengan UI Jetpack Compose, engine Chromium dari Android System WebView, dan logika inti Rust <code>pov-core</code> lewat JNI.</p>
-
-Pov Browser ditujukan untuk pemilik perangkat Android (arm64-v8a) yang mau browser ringan dengan adblock, unduhan tersegmentasi, profil terpisah, dan default privasi ketat. Targetnya hanya Android; tidak ada build desktop atau iOS.
+<p align="center">
+  Browser Android ringan dengan adblock, unduhan tersegmentasi, dan profil terpisah.<br>
+  UI Jetpack Compose, engine Chromium dari Android System WebView, logika inti Rust lewat JNI.
+</p>
 
 ## Benchmark
 
-![Benchmark Pov Browser](.agents/benchmark.png)
+![Benchmark Pov](.agents/benchmark.png)
 
 ## Fitur
 
@@ -26,35 +27,33 @@ Pov Browser ditujukan untuk pemilik perangkat Android (arm64-v8a) yang mau brows
 
 Default keamanan WebView: akses file/content mati, mixed content diblokir, Safe Browsing aktif, dan hanya http/https yang dibuka.
 
-## Prasyarat
+## Build sendiri
 
-Semua build dan pengujian berjalan di sandbox `vps/abib` lewat `tools/sbx.sh`. Mesin lokal hanya untuk edit file.
+Prasyarat:
 
-`bash tools/sbx.sh setup` memasang toolchain di sandbox: JDK 21, Android SDK 37, NDK r25c, dan Rust stable dengan target `aarch64-linux-android`.
-
-## Mulai
+- JDK 17+
+- Android SDK platform 37 dan build-tools 37.0.0
+- Android NDK r25c
+- Rust stable dengan target `aarch64-linux-android` (`rustup target add aarch64-linux-android`)
 
 ```bash
-bash tools/sbx.sh setup   # sekali saja
-bash tools/sbx.sh test    # cargo fmt + clippy + test
-bash tools/sbx.sh build   # APK release -> dist/ dan /mnt/sdcard/pov-browser-release.apk
-bash tools/sbx.sh pull    # ambil APK ke dist/
+# uji logika inti Rust
+cd core
+cargo fmt -- --check
+cargo clippy --all-targets -- -D warnings
+cargo test
+cd ..
+
+# bangun library Rust untuk arm64-v8a
+export CARGO_TARGET_AARCH64_LINUX_ANDROID_LINKER="$ANDROID_NDK_HOME/toolchains/llvm/prebuilt/linux-x86_64/bin/aarch64-linux-android26-clang"
+cargo build --release --target aarch64-linux-android --manifest-path core/Cargo.toml
+mkdir -p app/src/main/jniLibs/arm64-v8a
+cp core/target/aarch64-linux-android/release/libpov_core.so app/src/main/jniLibs/arm64-v8a/libpov_core.so
+
+# bangun APK release
+./gradlew :app:assembleRelease
 ```
 
+APK release ada di `app/build/outputs/apk/release/`. Untuk menandatangani APK, kirim properti `-PRELEASE_STORE_FILE`, `-PRELEASE_STORE_PASSWORD`, `-PRELEASE_KEY_ALIAS`, dan `-PRELEASE_KEY_PASSWORD` ke `./gradlew`.
+
 Aplikasi memakai `minSdk 26`, `targetSdk 37`, ABI `arm64-v8a`, dan package `com.pov.browser`.
-
-## Struktur proyek
-
-- `app/` - modul Android: `MainActivity.kt`, `BrowserScreen.kt`, `BrowserController.kt`, `BrowserStore.kt`, `Panels.kt`, `HomePage.kt`, `Profiles.kt`, `Reader.kt`, `Translation.kt`, `core/PovCore.kt`
-- `core/` - crate Rust `pov-core`: `omnibox.rs` (normalisasi alamat dan pencarian), `adblock.rs`, `jni_bridge.rs`
-- `tools/sbx.sh` - satu-satunya jalan sync/build/test ke sandbox
-- `.agents/` - dokumentasi proyek dan aset (logo, maskot profil, benchmark)
-- `.github/workflows/release.yml` - rilis lewat GitHub Actions (bump versi, build APK, GitHub Release)
-
-## Dokumentasi
-
-- [AGENTS.md](AGENTS.md) - pintu masuk aturan agen dan perintah
-- [.agents/plan.md](.agents/plan.md) - lingkup, asumsi, dan non-goals
-- [.agents/architecture.md](.agents/architecture.md) - batas modul, alur data, dan detail fitur
-- [.agents/adr/0001-android-webview-rust-core.md](.agents/adr/0001-android-webview-rust-core.md) - keputusan WebView + Rust core
-- [.agents/release.md](.agents/release.md) - cara rilis
