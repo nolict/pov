@@ -1,0 +1,18 @@
+<svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 480 256" width="480" height="256" role="img" aria-labelledby="title">
+  <title id="title">Pov — Prism O lockup (Verdigris)</title>
+  <g transform="translate(66.5 0)">
+    <g id="wordmark" fill="#062E35">
+      <path fill-rule="evenodd" d="M9 78H35V83.55A51 51 0 1 1 35 172.45V197A13 13 0 0 1 9 197ZM60 103A25 25 0 1 0 60 153A25 25 0 1 0 60 103Z"/>
+      <path d="M254 78H282L300 118L318 78H346L300 180Z"/>
+    </g>
+    <g id="symbol" transform="translate(112.76 53.76) scale(.58)">
+      <path fill="#BDF4E6" d="M128 38L50 83L86 103.77L128 79.54Z"/>
+      <path fill="#5ED9C2" d="M128 38L206 83L170 103.77L128 79.54Z"/>
+      <path fill="#0E9A8C" d="M206 83V173L170 152.23V103.77Z"/>
+      <path fill="#075E63" d="M206 173L128 218V176.46L170 152.23Z"/>
+      <path fill="#075E63" d="M128 218L50 173L86 152.23L128 176.46Z"/>
+      <path fill="#0E9A8C" d="M50 173V83L86 103.77V152.23Z"/>
+      <path fill="#062E35" d="M128 79.54L170 103.77V152.23L128 176.46L86 152.23V103.77Z"/>
+    </g>
+  </g>
+</svg>
