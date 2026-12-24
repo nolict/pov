@@ -427,6 +427,26 @@
     <string name="error_certificate_hint">Situs ini tidak bisa membuktikan keasliannya, jadi Pov tidak membukanya.</string>
     <string name="error_insecure">Tautan ini tidak terenkripsi</string>
     <string name="error_insecure_hint">Pov hanya membuka situs terenkripsi. Situs ini mungkin bisa dibuka dengan HTTPS.</string>
+    <string name="error_login">Perlu masuk dulu</string>
+    <string name="error_login_hint">Halaman ini hanya terbuka dengan nama pengguna dan kata sandi.</string>
     <string name="error_other">Halaman gagal dimuat</string>
     <string name="error_other_hint">Coba lagi sebentar lagi.</string>
+    <string name="find_in_page">Cari di halaman</string>
+    <string name="find_position">%1$d dari %2$d hasil</string>
+    <string name="find_previous">Hasil sebelumnya</string>
+    <string name="find_next">Hasil berikutnya</string>
+    <string name="login_title">Masuk ke %1$s</string>
+    <string name="login_name">Nama pengguna</string>
+    <string name="login_password">Kata sandi</string>
+    <string name="login_confirm">Masuk</string>
+    <string name="login_refused">Nama pengguna atau kata sandi salah</string>
+    <string name="bookmarks_import">Impor</string>
+    <string name="bookmarks_export">Ekspor</string>
+    <string name="bookmarks_exported">Bookmark diekspor</string>
+    <string name="bookmarks_export_failed">Gagal menulis file</string>
+    <string name="bookmarks_import_failed">Gagal membaca file</string>
+    <string name="bookmarks_import_none">Tidak ada bookmark di file ini</string>
+    <plurals name="bookmarks_imported">
+        <item quantity="other">%1$d bookmark baru</item>
+    </plurals>
 </resources>

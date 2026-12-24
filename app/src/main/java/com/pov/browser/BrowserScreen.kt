@@ -130,6 +130,7 @@ private enum class Panel(val parent: Panel? = null) {
     Licenses(Settings),
 }
 
+@OptIn(ExperimentalLayoutApi::class)
 @Composable
 fun BrowserScreen(
     profiles: Profiles,
@@ -238,6 +239,7 @@ fun BrowserScreen(
     BackHandler(enabled = panel == null && !motion.open && controller.canStepBack()) {
         controller.goBack()
     }
+    BackHandler(enabled = controller.find != null) { controller.closeFind() }
     BackHandler(enabled = motion.open) { if (motion.organizing) motion.stopOrganizing() else motion.closeDeck() }
     BackHandler(enabled = panel != null) {
         panel = panel?.parent
@@ -272,7 +274,9 @@ fun BrowserScreen(
             Box(
                 modifier = Modifier
                     .fillMaxWidth()
-                    .weight(1f),
+                    .weight(1f)
+                    // Matches must not end up behind the keyboard. The target, as resizing a page on every frame is slow.
+                    .then(if (controller.find != null) Modifier.windowInsetsPadding(WindowInsets.imeAnimationTarget) else Modifier),
             ) {
                 val home: @Composable () -> Unit = {
                     HomePage(
@@ -365,7 +369,9 @@ fun BrowserScreen(
             onNewTab = ::newTab,
             modifier = Modifier.fillMaxSize().zIndex(if (motion.open) 1f else 0f),
         )
-        BrowserBar(
+        val find = controller.find
+        if (find != null && !controller.isFullscreen) FindBar(controller, find, Modifier.align(Alignment.BottomCenter))
+        if (find == null) BrowserBar(
             controller = controller,
             focusRequester = addressFocus,
             onSuggestion = { row ->
@@ -647,6 +653,7 @@ internal fun PageNotices(controller: BrowserController, modifier: Modifier) {
 @Composable
 internal fun PageDialogs(controller: BrowserController, onOpenInIncognito: ((String) -> Unit)?) {
     controller.pageHold?.let { key(it) { PageHoldSheet(controller, it, onOpenInIncognito) } }
+    controller.httpLogin?.let { key(it) { HttpLoginDialog(controller, it) } }
     controller.permissionPrompt?.let { key(it) { PermissionPromptDialog(controller, it) } }
     controller.fileRequest?.let { key(it) { FilePicker(controller, it) } }
     controller.pendingDownload?.let { DownloadSheet(controller, it) }

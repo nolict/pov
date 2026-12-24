@@ -95,7 +95,8 @@ fun BrowserMenu(
                 onClick = run(controller::askInstall),
                 enabled = controller.activeTab?.url.orEmpty().startsWith("https://"),
             )
-            TileGroup(pageActions(controller, ::run), if (canInstall) switches + install else switches)
+            val actions = pageActions(controller, ::run)
+            TileGroup(actions.take(3), if (canInstall) actions.drop(3) + install else actions.drop(3), switches)
             TileGroup(
                 listOfNotNull(
                     Tile(R.drawable.ic_history, stringResource(R.string.history), run(onHistory)).takeIf { !controller.incognito },
@@ -188,6 +189,7 @@ private fun pageActions(controller: BrowserController, run: (() -> Unit) -> () -
         else -> R.string.translate
     }
     return listOf(
+        Tile(R.drawable.ic_find, stringResource(R.string.find_in_page), run(controller::openFind), isPage),
         Tile(R.drawable.ic_article, stringResource(R.string.reader_mode), run(controller::openReader), isPage),
         Tile(
             iconRes = R.drawable.ic_translate,

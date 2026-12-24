@@ -27,6 +27,7 @@ import android.view.View
 import android.view.ViewGroup
 import android.webkit.CookieManager
 import android.webkit.GeolocationPermissions
+import android.webkit.HttpAuthHandler
 import android.webkit.JavascriptInterface
 import android.webkit.PermissionRequest
 import android.webkit.RenderProcessGoneDetail
@@ -89,6 +90,7 @@ import java.util.concurrent.CompletableFuture
 import java.util.concurrent.ConcurrentHashMap
 import java.util.concurrent.Executors
 import java.util.concurrent.atomic.AtomicLong
+import kotlin.concurrent.thread
 import kotlin.math.sqrt
 
 const val HOME_PAGE = "pov://home"
@@ -187,6 +189,7 @@ class BrowserController(
     private val detectionGenerations = mutableMapOf<Long, Long>()
     private val baseUserAgents = mutableMapOf<Long, String>()
     private val mainFrameErrors = mutableSetOf<Long>()
+    private val httpErrors = mutableMapOf<Long, Int>()
     /** Where the page of a tab last asked to go, which a redirect changes before the page is there. */
     private val requestedUrls = mutableMapOf<Long, String>()
     @Volatile private var disposed = false
@@ -281,6 +284,12 @@ class BrowserController(
 
     /** Pages in other tabs wait until the user looks at them. */
     val permissionPrompt: PermissionPrompt? get() = permissionPrompts.firstOrNull { it.tabId == activeTabId }
+
+    private val httpLogins = mutableStateListOf<HttpLogin>()
+    val httpLogin: HttpLogin? get() = httpLogins.firstOrNull { it.tabId == activeTabId }
+
+    private var search by mutableStateOf<FindInPage?>(null)
+    val find: FindInPage? get() = search?.takeIf { it.tabId == activeTabId }
 
     /** The page the user wants on the home screen. */
     var installRequest by mutableStateOf<InstallRequest?>(null)
@@ -475,7 +484,47 @@ class BrowserController(
         })
     }
 
+    fun openFind() {
+        val tab = activeTab ?: return
+        val webView = webViews[tab.id] ?: return
+        closeFind()
+        val find = FindInPage(tab.id)
+        webView.setFindListener { active, count, _ ->
+            if (search !== find || find.query.isEmpty()) return@setFindListener
+            find.count = count
+            find.current = if (count == 0) 0 else active + 1
+        }
+        search = find
+    }
+
+    fun findInPage(query: String) {
+        val find = search ?: return
+        val webView = webViews[find.tabId] ?: return
+        find.query = query
+        if (query.isEmpty()) {
+            find.current = 0
+            find.count = 0
+            webView.clearMatches()
+        } else {
+            webView.findAllAsync(query)
+        }
+    }
+
+    fun findNext(forward: Boolean) {
+        search?.let { webViews[it.tabId]?.findNext(forward) }
+    }
+
+    fun closeFind() {
+        val find = search ?: return
+        search = null
+        webViews[find.tabId]?.run {
+            setFindListener(null)
+            clearMatches()
+        }
+    }
+
     private fun showActiveTab() {
+        if (search?.tabId != activeTabId) closeFind()
         if (deckOpen || !visible) return
         if (fullscreen?.tabId != activeTabId) exitFullscreen()
         val container = host ?: return
@@ -774,6 +823,16 @@ class BrowserController(
         }
         resubmitPermissions(prompt.tabId)
     }
+
+    fun answerLogin(login: HttpLogin, name: String, password: String) {
+        if (httpLogins.remove(login)) login.handler.proceed(name, password)
+    }
+
+    fun cancelLogin(login: HttpLogin) {
+        if (httpLogins.remove(login)) login.handler.cancel()
+    }
+
+    private fun cancelLogins(tabId: Long) = httpLogins.filter { it.tabId == tabId }.forEach(::cancelLogin)
 
     /** The answer just given may also settle what the same page asked next. */
     private fun resubmitPermissions(tabId: Long) {
@@ -1124,6 +1183,38 @@ class BrowserController(
     fun removeBookmark(url: String) {
         if (bookmarks.removeAll { it.url == url }) {
             store.saveBookmarks(bookmarks)
+        }
+    }
+
+    fun exportBookmarks(file: Uri) {
+        val html = bookmarksHtml(bookmarks)
+        thread {
+            val done = runCatching {
+                checkNotNull(activity.contentResolver.openOutputStream(file, "wt")).use { it.write(html.toByteArray()) }
+            }.isSuccess
+            activity.runOnUiThread { toast(if (done) R.string.bookmarks_exported else R.string.bookmarks_export_failed) }
+        }
+    }
+
+    /** Adds the bookmarks in [file] behind the ones that are there. */
+    fun importBookmarks(file: Uri) {
+        thread {
+            val read = runCatching {
+                val bytes = checkNotNull(activity.contentResolver.openInputStream(file)).use { it.readBytes() }
+                parseBookmarks(bytes.decodeToString())
+            }.getOrNull()
+            activity.runOnUiThread {
+                if (disposed) return@runOnUiThread
+                if (read.isNullOrEmpty()) {
+                    toast(if (read == null) R.string.bookmarks_import_failed else R.string.bookmarks_import_none)
+                    return@runOnUiThread
+                }
+                val known = bookmarks.mapTo(mutableSetOf()) { it.url }
+                val new = read.filter { it.url !in known }
+                bookmarks.addAll(new)
+                store.saveBookmarks(bookmarks)
+                toast(activity.resources.getQuantityString(R.plurals.bookmarks_imported, new.size, new.size))
+            }
         }
     }
 
@@ -1540,6 +1631,8 @@ class BrowserController(
                     }
                 }
                 if (current != null) mainFrameErrors.remove(tabId)
+                if (search?.tabId == tabId) closeFind()
+                cancelLogins(tabId)
                 resetTranslation(tabId)
                 if (favicon != null) {
                     tabIcons[tabId] = favicon
@@ -1581,6 +1674,11 @@ class BrowserController(
 
             override fun onPageFinished(view: WebView, url: String?) {
                 (view as? PullRefreshWebView)?.finishRefresh()
+                httpErrors.remove(tabId)?.let { status ->
+                    view.evaluateJavascript("location.protocol") { protocol ->
+                        if (webViews[tabId] === view && protocol == "\"chrome-error:\"") showError(tabId, view, url.orEmpty(), "HTTP $status")
+                    }
+                }
                 val current = url?.takeIf { it.isNotEmpty() && it != "about:blank" }
                 if (current != null && isWebUrl(current)) {
                     tabPageUrls[tabId] = current
@@ -1635,6 +1733,13 @@ class BrowserController(
                 }
             }
 
+            override fun onReceivedHttpAuthRequest(view: WebView, handler: HttpAuthHandler, host: String, realm: String) {
+                val addresses = listOf(tabPageUrls[tabId], requestedUrls[tabId], tabs.firstOrNull { it.id == tabId }?.url)
+                // Not for a part from elsewhere, such as a picture: the user would think that the page asks.
+                if (addresses.none { it != null && Uri.parse(it).host.equals(host, ignoreCase = true) }) return handler.cancel()
+                httpLogins += HttpLogin(tabId, host, refused = !handler.useHttpAuthUsernamePassword(), handler)
+            }
+
             /** Android cancels these too, but says nothing more and leaves the page empty. */
             override fun onReceivedSslError(view: WebView, handler: SslErrorHandler, error: SslError) {
                 handler.cancel()
@@ -1648,6 +1753,11 @@ class BrowserController(
                     else -> "ERR_CERT_INVALID"
                 }
                 showError(tabId, view, error.url, code)
+            }
+
+            /** Without content of its own such an answer becomes Android's error page, which onReceivedError does not report. */
+            override fun onReceivedHttpError(view: WebView, request: WebResourceRequest, response: WebResourceResponse) {
+                if (request.isForMainFrame) httpErrors[tabId] = response.statusCode
             }
 
             override fun onReceivedError(
@@ -2399,11 +2509,14 @@ class BrowserController(
         baseUserAgents.remove(id)
         mainFrameErrors.remove(id)
         requestedUrls.remove(id)
+        httpErrors.remove(id)
         resetTranslation(id)
         tabLoadGenerations[id] = loadCounter.incrementAndGet()
         tabScriptlets.remove(id)
         tabPageUrls.remove(id)
         permissionPrompts.removeAll { it.tabId == id }
+        cancelLogins(id)
+        if (search?.tabId == id) closeFind()
         if (fileRequest?.tabId == id) fileRequest = null
         val webView = webViews.remove(id) ?: return
         webView.removeJavascriptInterface(BRIDGE_NAME)

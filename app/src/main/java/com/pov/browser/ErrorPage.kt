@@ -25,6 +25,7 @@ internal enum class PageError(@StringRes val title: Int, @StringRes val hint: In
     REFUSED(R.string.error_refused, R.string.error_refused_hint, ICON_ALERT),
     CERTIFICATE(R.string.error_certificate, R.string.error_certificate_hint, ICON_UNLOCKED),
     INSECURE(R.string.error_insecure, R.string.error_insecure_hint, ICON_UNLOCKED),
+    LOGIN(R.string.error_login, R.string.error_login_hint, ICON_UNLOCKED),
     OTHER(R.string.error_other, R.string.error_other_hint, ICON_ALERT);
 
     companion object {
@@ -36,6 +37,7 @@ internal enum class PageError(@StringRes val title: Int, @StringRes val hint: In
             "ERR_CERT" in code || "ERR_SSL" in code -> CERTIFICATE
             "CLEARTEXT" in code -> INSECURE
             "ERR_CONNECTION" in code || "UNREACHABLE" in code || "EMPTY_RESPONSE" in code -> REFUSED
+            code == "HTTP 401" -> LOGIN
             else -> OTHER
         }
     }

@@ -1,6 +1,10 @@
 package com.pov.browser
 
+import android.content.ActivityNotFoundException
 import android.text.format.DateFormat
+import android.widget.Toast
+import androidx.activity.compose.rememberLauncherForActivityResult
+import androidx.activity.result.contract.ActivityResultContracts
 import androidx.compose.foundation.background
 import androidx.compose.foundation.layout.Arrangement
 import androidx.compose.foundation.layout.Column
@@ -108,8 +112,28 @@ fun BookmarksPanel(controller: BrowserController, onClose: () -> Unit, onOpen: (
     val context = LocalContext.current
     val timeFormat = remember(context, appLocale()) { DateFormat.getTimeFormat(context) }
     val bookmarks = controller.bookmarks
+    val importer = rememberLauncherForActivityResult(ActivityResultContracts.OpenDocument()) { it?.let(controller::importBookmarks) }
+    val exporter = rememberLauncherForActivityResult(ActivityResultContracts.CreateDocument("text/html")) { it?.let(controller::exportBookmarks) }
+    fun launch(picker: () -> Unit) = try {
+        picker()
+    } catch (_: ActivityNotFoundException) {
+        Toast.makeText(context, R.string.file_picker_missing, Toast.LENGTH_SHORT).show()
+    }
     Column(Modifier.fillMaxSize()) {
-        PanelHeader(title = stringResource(R.string.bookmarks), onClose = onClose)
+        PanelHeader(
+            title = stringResource(R.string.bookmarks),
+            onClose = onClose,
+            action = {
+                TextButton(onClick = { launch { importer.launch(arrayOf("text/html", "text/plain", "application/octet-stream")) } }) {
+                    Text(stringResource(R.string.bookmarks_import))
+                }
+                if (bookmarks.isNotEmpty()) {
+                    TextButton(onClick = { launch { exporter.launch("pov-bookmarks-${LocalDate.now()}.html") } }) {
+                        Text(stringResource(R.string.bookmarks_export))
+                    }
+                }
+            },
+        )
         if (bookmarks.isEmpty()) {
             EmptyHint(stringResource(R.string.bookmarks_empty))
             return@Column

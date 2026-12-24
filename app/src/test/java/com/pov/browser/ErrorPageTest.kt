@@ -17,6 +17,8 @@ class ErrorPageTest {
             "net::ERR_SSL_PROTOCOL_ERROR" to PageError.CERTIFICATE,
             "net::ERR_CLEARTEXT_NOT_PERMITTED" to PageError.INSECURE,
             "net::ERR_TOO_MANY_REDIRECTS" to PageError.OTHER,
+            "HTTP 401" to PageError.LOGIN,
+            "HTTP 500" to PageError.OTHER,
             "" to PageError.OTHER,
         )
         for ((code, error) in expected) assertEquals(code, error, PageError.of(code))
