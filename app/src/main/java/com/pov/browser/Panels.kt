@@ -769,7 +769,16 @@ fun TabFavicon(
     modifier: Modifier = Modifier,
 ) {
     val scheme = MaterialTheme.colorScheme
-    if (icon != null && !icon.isRecycled) {
+    if (isHome) {
+        Box(modifier.size(size), contentAlignment = Alignment.Center) {
+            // The launcher drawing has wide empty edges: 48 of its 108 units hold the logo.
+            Image(
+                painter = painterResource(R.drawable.ic_launcher_foreground),
+                contentDescription = null,
+                modifier = Modifier.requiredSize(size * (108f / 48f)),
+            )
+        }
+    } else if (icon != null && !icon.isRecycled) {
         Image(
             bitmap = icon.asImageBitmap(),
             contentDescription = null,
@@ -787,7 +796,7 @@ fun TabFavicon(
             contentAlignment = Alignment.Center,
         ) {
             Text(
-                text = if (isHome) "P" else title.trim().take(1).uppercase().ifEmpty { "?" },
+                text = title.trim().take(1).uppercase().ifEmpty { "?" },
                 color = scheme.onSurfaceVariant,
                 fontSize = (size.value * 0.6f).sp,
                 fontWeight = FontWeight.SemiBold,
