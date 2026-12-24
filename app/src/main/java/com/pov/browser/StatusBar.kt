@@ -14,8 +14,11 @@ import androidx.compose.foundation.background
 import androidx.compose.foundation.isSystemInDarkTheme
 import androidx.compose.foundation.layout.Spacer
 import androidx.compose.foundation.layout.WindowInsets
+import androidx.compose.foundation.layout.exclude
 import androidx.compose.foundation.layout.fillMaxWidth
+import androidx.compose.foundation.layout.navigationBars
 import androidx.compose.foundation.layout.statusBars
+import androidx.compose.foundation.layout.tappableElement
 import androidx.compose.foundation.layout.windowInsetsTopHeight
 import androidx.compose.material3.MaterialTheme
 import androidx.compose.runtime.Composable
@@ -33,6 +36,11 @@ import kotlin.math.abs
 import kotlinx.coroutines.channels.Channel
 import kotlinx.coroutines.delay
 import kotlinx.coroutines.suspendCancellableCoroutine
+
+/** The space of the back, home and recents buttons; empty with gestures, where the page may run to the screen edge. */
+val WindowInsets.Companion.navigationButtons: WindowInsets
+    // The smaller of the two: before Android 11 tappableElement can contain the keyboard.
+    @Composable get() = navigationBars.exclude(navigationBars.exclude(tappableElement))
 
 /** Paints the status bar in the color at the top edge of [page], or the theme color when [page] is null. */
 @Composable
@@ -61,8 +69,13 @@ fun StatusBarBackground(window: Window, page: View?) {
     val color by animateColorAsState(target, tween(200), label = "statusBar")
     val darkIcons = target.luminance() > 0.4f
     val darkTheme = isSystemInDarkTheme()
-    LaunchedEffect(darkIcons, darkTheme) {
-        WindowCompat.getInsetsController(window, window.decorView).isAppearanceLightStatusBars = darkIcons
+    // The navigation buttons stand on the theme background, not on the page.
+    val darkButtons = MaterialTheme.colorScheme.background.luminance() > 0.4f
+    LaunchedEffect(darkIcons, darkButtons, darkTheme) {
+        WindowCompat.getInsetsController(window, window.decorView).apply {
+            isAppearanceLightStatusBars = darkIcons
+            isAppearanceLightNavigationBars = darkButtons
+        }
     }
     Spacer(
         Modifier

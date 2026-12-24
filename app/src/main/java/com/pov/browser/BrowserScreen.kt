@@ -43,6 +43,7 @@ import androidx.compose.foundation.layout.height
 import androidx.compose.foundation.layout.ime
 import androidx.compose.foundation.layout.imeAnimationTarget
 import androidx.compose.foundation.layout.navigationBars
+import androidx.compose.foundation.layout.navigationBarsPadding
 import androidx.compose.foundation.layout.only
 import androidx.compose.foundation.layout.padding
 import androidx.compose.foundation.layout.safeDrawing
@@ -255,7 +256,8 @@ fun BrowserScreen(
                 .windowInsetsPadding(
                     WindowInsets.systemBars
                         .union(WindowInsets.displayCutout)
-                        .only(WindowInsetsSides.Top + WindowInsetsSides.Horizontal),
+                        .only(WindowInsetsSides.Top + WindowInsetsSides.Horizontal)
+                        .union(WindowInsets.navigationButtons.only(WindowInsetsSides.Bottom)),
                 ),
         ) {
             Box(
@@ -404,7 +406,7 @@ fun BrowserScreen(
         val blockedBar = Modifier
             .align(Alignment.BottomCenter)
             .padding(start = 16.dp, end = 16.dp, bottom = 80.dp)
-            .windowInsetsPadding(WindowInsets.navigationBars.only(WindowInsetsSides.Bottom))
+            .navigationBarsPadding()
         val appLink = controller.blockedAppLink
         val popup = controller.blockedPopup
         val openedTab = controller.openedTab
@@ -829,7 +831,7 @@ private fun BrowserBar(
         Box(
             modifier = Modifier
                 .fillMaxWidth()
-                .windowInsetsPadding(WindowInsets.navigationBars.only(WindowInsetsSides.Bottom))
+                .navigationBarsPadding()
                 .graphicsLayer {
                     // Geser bar di layer GPU saja; layout (WebView) tidak ikut berubah tiap frame IME.
                     val ime = imeInsets.getBottom(this)

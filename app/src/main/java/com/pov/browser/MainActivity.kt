@@ -1,6 +1,7 @@
 package com.pov.browser
 
 import android.content.Intent
+import android.os.Build
 import android.os.Bundle
 import androidx.activity.ComponentActivity
 import androidx.activity.compose.setContent
@@ -23,6 +24,8 @@ class MainActivity : ComponentActivity() {
             profileId?.let { Profiles.get(this).activate(it) }
         }
         enableEdgeToEdge()
+        // The app paints its own background behind the navigation buttons; the system's scrim would tint it.
+        if (Build.VERSION.SDK_INT >= Build.VERSION_CODES.Q) window.isNavigationBarContrastEnforced = false
         setContent {
             PovTheme {
                 BrowserApp(link, onLinkOpened = { link = null }, profileId = profileId, onProfileOpened = { profileId = null })

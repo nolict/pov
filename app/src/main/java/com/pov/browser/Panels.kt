@@ -28,6 +28,7 @@ import androidx.compose.foundation.layout.Row
 import androidx.compose.foundation.layout.Spacer
 import androidx.compose.foundation.layout.WindowInsets
 import androidx.compose.foundation.layout.defaultMinSize
+import androidx.compose.foundation.layout.exclude
 import androidx.compose.foundation.layout.fillMaxSize
 import androidx.compose.foundation.layout.fillMaxWidth
 import androidx.compose.foundation.layout.height
@@ -247,7 +248,7 @@ fun DeckLayer(
     modifier: Modifier = Modifier,
 ) {
     val density = LocalDensity.current
-    val navBottom = WindowInsets.navigationBars.getBottom(density).toFloat()
+    val navBottom = WindowInsets.navigationBars.exclude(WindowInsets.navigationButtons).getBottom(density).toFloat()
     BoxWithConstraints(modifier) {
         val width = with(density) { maxWidth.toPx() }
         val height = with(density) { maxHeight.toPx() }

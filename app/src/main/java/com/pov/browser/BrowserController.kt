@@ -266,11 +266,16 @@ class BrowserController(private val activity: Activity, private val profile: Bro
     /** The page runs behind the floating bar, so its end and its own bottom bars must clear it. */
     private fun keepPageAboveBar(webView: WebView) {
         val density = activity.resources.displayMetrics.density
-        val navigation = ViewCompat.getRootWindowInsets(activity.window.decorView)
-            ?.getInsets(WindowInsetsCompat.Type.navigationBars())?.bottom ?: 0
         val width = webView.width / density
         if (width <= 0f) return
-        webView.evaluateJavascript(pageInsetJs(BOTTOM_BAR_DP + navigation / density, width), null)
+        webView.evaluateJavascript(pageInsetJs(BOTTOM_BAR_DP + navigationOverPage() / density, width), null)
+    }
+
+    /** Pixels of the navigation bar the page runs behind: the gesture bar, never buttons, as the page ends above those. */
+    private fun navigationOverPage(): Int {
+        val insets = ViewCompat.getRootWindowInsets(activity.window.decorView) ?: return 0
+        val buttons = insets.getInsets(WindowInsetsCompat.Type.tappableElement()).bottom
+        return (insets.getInsets(WindowInsetsCompat.Type.navigationBars()).bottom - buttons).coerceAtLeast(0)
     }
 
     private class Fullscreen(
@@ -1160,6 +1165,12 @@ class BrowserController(private val activity: Activity, private val profile: Bro
         webView.addJavascriptInterface(TranslationBridge(tabId), BRIDGE_NAME)
         cookies.setAcceptCookie(true)
         installContentScript(tabId, webView)
+        // Rotating, or changing between buttons and gestures, changes what the bar covers.
+        webView.addOnLayoutChangeListener { _, left, top, right, bottom, oldLeft, oldTop, oldRight, oldBottom ->
+            if (right - left != oldRight - oldLeft || bottom - top != oldBottom - oldTop) {
+                webView.post { if (webViews[tabId] === webView) keepPageAboveBar(webView) }
+            }
+        }
 
         webView.webViewClient = object : WebViewClient() {
             override fun shouldInterceptRequest(
@@ -2021,9 +2032,7 @@ class BrowserController(private val activity: Activity, private val profile: Bro
 
     /** What the address bar and its shadow cover at the lower edge of the page, at [scale]. */
     private fun barHeight(scale: Float): Int {
-        val navigation = ViewCompat.getRootWindowInsets(activity.window.decorView)
-            ?.getInsets(WindowInsetsCompat.Type.navigationBars())?.bottom ?: 0
-        return (((BOTTOM_BAR_DP + 6) * activity.resources.displayMetrics.density + navigation) * scale).toInt()
+        return (((BOTTOM_BAR_DP + 6) * activity.resources.displayMetrics.density + navigationOverPage()) * scale).toInt()
     }
 
     private fun isBlankThumbnail(bitmap: Bitmap): Boolean {
@@ -2105,13 +2114,14 @@ class BrowserController(private val activity: Activity, private val profile: Bro
  */
 private fun pageInsetJs(insetDp: Float, widthDp: Float): String = """
     (function () {
-      if (window.__povInset) return;
-      window.__povInset = true;
+      var started = window.__povInset;
+      window.__povInset = [$insetDp, $widthDp];
+      if (started) return;
       var root = document.documentElement, lifted = new Map();
       function drop(el) { el.style.removeProperty('translate'); lifted.delete(el); }
       function tick() {
         if (document.fullscreenElement) return;
-        var inset = Math.round($insetDp * root.clientWidth / $widthDp), bottom = window.innerHeight;
+        var inset = Math.round(window.__povInset[0] * root.clientWidth / window.__povInset[1]), bottom = window.innerHeight;
         root.style.setProperty('padding-bottom', inset + 'px', 'important');
         lifted.forEach(function (by, el) {
           var gap = el.getBoundingClientRect().bottom + by - bottom;
