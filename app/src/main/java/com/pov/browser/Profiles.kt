@@ -41,6 +41,7 @@ class Profiles private constructor(private val context: Context) {
         for (gone in pendingDeletes()) purge(gone, startup = true)
         // An incognito session never survives the process; drop whatever it left behind.
         if (supported) purge(INCOGNITO_ID, startup = true)
+        SharedImages.clear(context)
         if (supported) shortcuts.sync(list.profiles)
     }
 
@@ -71,6 +72,7 @@ class Profiles private constructor(private val context: Context) {
     /** Ends the incognito session: its profile is cleared now and deleted before the next start. */
     fun closeIncognito() {
         if (!supported) return
+        SharedImages.clearIncognito(context)
         prefs.edit().putStringSet(KEY_PENDING, pendingDeletes() + INCOGNITO_ID).apply()
         purge(INCOGNITO_ID, startup = false)
     }

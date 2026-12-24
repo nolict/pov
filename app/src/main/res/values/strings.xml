@@ -54,6 +54,23 @@
         <item>Gurita</item>
         <item>Penguin</item>
     </string-array>
+    <string name="hold_open_tab">Buka di tab baru</string>
+    <string name="hold_open_incognito">Buka di tab incognito</string>
+    <string name="hold_copy_text">Salin teks link</string>
+    <string name="hold_share_link">Bagikan link</string>
+    <string name="hold_download_link">Unduh link</string>
+    <string name="hold_image">Gambar</string>
+    <string name="hold_open_image">Buka gambar di tab baru</string>
+    <string name="hold_download_image">Unduh gambar</string>
+    <string name="hold_copy_image">Salin gambar</string>
+    <string name="hold_share_image">Bagikan gambar</string>
+    <string name="hold_search_image">Cari dengan Google Lens</string>
+    <string name="hold_show_address">Tampilkan alamat lengkap</string>
+    <string name="tab_opened">Tab dibuka</string>
+    <string name="show_tab">Lihat</string>
+    <string name="text_copied">Teks disalin</string>
+    <string name="image_copied">Gambar disalin</string>
+    <string name="image_failed">Gambar tidak bisa dimuat</string>
     <string name="organize_tabs">Atur tab</string>
     <string name="organize_hint">Tahan dan seret untuk mengatur</string>
     <string name="move_tab_forward">Pindah ke depan</string>

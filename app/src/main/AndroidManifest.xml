@@ -51,6 +51,17 @@
             android:exported="false"
             android:targetActivity=".MainActivity" />
 
+        <!-- Copied and shared images; other apps can read only the one they are given. -->
+        <provider
+            android:name="androidx.core.content.FileProvider"
+            android:authorities="${applicationId}.images"
+            android:exported="false"
+            android:grantUriPermissions="true">
+            <meta-data
+                android:name="android.support.FILE_PROVIDER_PATHS"
+                android:resource="@xml/shared_images" />
+        </provider>
+
         <service
             android:name=".download.DownloadJobService"
             android:exported="false"

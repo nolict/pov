@@ -73,6 +73,7 @@ import androidx.compose.runtime.DisposableEffect
 import androidx.compose.runtime.LaunchedEffect
 import androidx.compose.runtime.derivedStateOf
 import androidx.compose.runtime.getValue
+import androidx.compose.runtime.key
 import androidx.compose.runtime.mutableStateOf
 import androidx.compose.runtime.remember
 import androidx.compose.runtime.rememberCoroutineScope
@@ -135,6 +136,7 @@ fun BrowserScreen(
     incognitoActive: Boolean = false,
     onSwitchProfile: (BrowserProfile, () -> Unit) -> Unit,
     onEnterIncognito: (() -> Unit)? = null,
+    onOpenInIncognito: ((String) -> Unit)? = null,
     onShowIncognito: (() -> Unit)? = null,
     onShowNormal: (() -> Unit)? = null,
     onLeaveIncognito: (() -> Unit)? = null,
@@ -405,6 +407,7 @@ fun BrowserScreen(
             .windowInsetsPadding(WindowInsets.navigationBars.only(WindowInsetsSides.Bottom))
         val appLink = controller.blockedAppLink
         val popup = controller.blockedPopup
+        val openedTab = controller.openedTab
         if (appLink != null) {
             ActionBar(
                 id = appLink.id,
@@ -422,6 +425,15 @@ fun BrowserScreen(
                 action = stringResource(R.string.open),
                 onAction = controller::openBlockedPopup,
                 onTimeout = controller::dismissBlockedPopup,
+                modifier = blockedBar,
+            )
+        } else if (openedTab != null) {
+            ActionBar(
+                id = openedTab,
+                text = stringResource(R.string.tab_opened),
+                action = stringResource(R.string.show_tab),
+                onAction = controller::showOpenedTab,
+                onTimeout = controller::dismissOpenedTab,
                 modifier = blockedBar,
             )
         }
@@ -495,6 +507,7 @@ fun BrowserScreen(
             }
         }
         BackHandler(enabled = controller.reader != null, onBack = controller::closeReader)
+        controller.pageHold?.let { key(it) { PageHoldSheet(controller, it, onOpenInIncognito) } }
         controller.pendingDownload?.let { DownloadSheet(controller, it) }
         if (menuOpen) {
             BrowserMenu(

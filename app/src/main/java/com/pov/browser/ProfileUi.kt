@@ -112,6 +112,15 @@ fun BrowserApp(
         showingIncognito = true
     }
 
+    fun openInIncognito(url: String) {
+        val before = incognitoHolder.value
+        openIncognito()
+        val controller = incognitoHolder.value ?: return
+        controller.newTab(url)
+        // A new session starts with an empty tab, which nobody asked for here.
+        if (before == null) controller.closeTab(controller.tabs.first().id)
+    }
+
     fun closeIncognito() {
         val controller = incognitoHolder.value
         incognitoHolder.value = null
@@ -170,6 +179,11 @@ fun BrowserApp(
                     },
                     onEnterIncognito = if (!showingIncognito && profiles.supported) {
                         { openIncognito() }
+                    } else {
+                        null
+                    },
+                    onOpenInIncognito = if (!showingIncognito && profiles.supported) {
+                        { url -> openInIncognito(url) }
                     } else {
                         null
                     },

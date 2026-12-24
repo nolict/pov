@@ -5,6 +5,7 @@ import android.content.ClipDescription
 import android.content.ClipboardManager
 import android.content.Context
 import android.content.Intent
+import android.net.Uri
 import android.os.Build
 import android.view.textclassifier.TextClassifier
 
@@ -28,6 +29,21 @@ class PageLinks(private val context: Context) {
         clipboard.setPrimaryClip(ClipData.newPlainText(url, url))
         copiedUrl = url
         copiedAt = clipboard.primaryClipDescription?.timestamp ?: 0L
+    }
+
+    fun copyText(text: String) = clipboard.setPrimaryClip(ClipData.newPlainText(null, text))
+
+    // Not ClipData.newUri: that also marks the image as a link, which the address bar would then offer.
+    fun copyImage(image: Uri, mimeType: String) =
+        clipboard.setPrimaryClip(ClipData(null, arrayOf(mimeType), ClipData.Item(image)))
+
+    fun shareImage(image: Uri, mimeType: String) {
+        val send = Intent(Intent.ACTION_SEND)
+            .setType(mimeType)
+            .putExtra(Intent.EXTRA_STREAM, image)
+            .addFlags(Intent.FLAG_GRANT_READ_URI_PERMISSION)
+        send.clipData = ClipData(null, arrayOf(mimeType), ClipData.Item(image))
+        context.startActivity(Intent.createChooser(send, null))
     }
 
     fun share(url: String, title: String) {

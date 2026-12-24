@@ -63,6 +63,7 @@ import com.pov.browser.download.DownloadNotifications
 import com.pov.browser.download.DownloadRecord
 import com.pov.browser.download.DownloadState
 import com.pov.browser.download.Downloads
+import com.pov.browser.download.HttpRules
 import com.pov.browser.external.ExternalApps
 import com.pov.browser.external.ExternalLinkDecision
 import com.pov.browser.external.ExternalLinkPolicy
@@ -74,6 +75,7 @@ import java.net.URL
 import java.net.URLEncoder
 import java.util.Locale
 import java.util.UUID
+import java.util.concurrent.CompletableFuture
 import java.util.concurrent.ConcurrentHashMap
 import java.util.concurrent.Executors
 import java.util.concurrent.atomic.AtomicLong
@@ -191,6 +193,14 @@ class BrowserController(private val activity: Activity, private val profile: Bro
         private set
     var pendingDownload by mutableStateOf<PendingDownload?>(null)
         private set
+    /** The link or image whose menu is open. */
+    var pageHold by mutableStateOf<PageHold?>(null)
+        private set
+
+    /** A tab that was just opened behind the page. */
+    var openedTab by mutableStateOf<Long?>(null)
+        private set
+    private val linkOpeners = mutableMapOf<Long, Long>()
     private var renewingId: Long? = null
     private val popupOpeners = mutableMapOf<Long, String>()
     var closedTabs by mutableStateOf<ClosedTabs?>(null)
@@ -388,6 +398,9 @@ class BrowserController(private val activity: Activity, private val profile: Bro
         }
         if (existing == null) {
             loadWithAdblock(tab.id, webView, tab.url)
+        } else {
+            // A page that loaded behind another one may not have had its space yet.
+            webView.post { if (webViews[tab.id] === webView) keepPageAboveBar(webView) }
         }
     }
 
@@ -607,9 +620,162 @@ class BrowserController(private val activity: Activity, private val profile: Bro
 
     fun copyLink() {
         val tab = activeTab?.takeIf { isWebUrl(it.url) } ?: return
-        links.copy(tab.url)
-        // Newer versions show their own confirmation.
-        if (Build.VERSION.SDK_INT < Build.VERSION_CODES.TIRAMISU) toast(R.string.link_copied)
+        copyText(tab.url, isLink = true)
+    }
+
+    fun copyText(text: String, isLink: Boolean) {
+        if (isLink) links.copy(text) else links.copyText(text)
+        confirmCopy(if (isLink) R.string.link_copied else R.string.text_copied)
+    }
+
+    /** Newer versions show their own confirmation. */
+    private fun confirmCopy(@StringRes message: Int) {
+        if (Build.VERSION.SDK_INT < Build.VERSION_CODES.TIRAMISU) toast(message)
+    }
+
+    // ---- Holding a link or image ----
+
+    /** False leaves the touch to the page, which then selects text. */
+    private fun holdPage(tabId: Long, view: WebView): Boolean {
+        if (tabId != activeTabId || isFullscreen) return false
+        val hit = view.hitTestResult
+        val onImage = hit.type == WebView.HitTestResult.IMAGE_TYPE || hit.type == WebView.HitTestResult.SRC_IMAGE_ANCHOR_TYPE
+        val image = if (onImage) holdableImage(hit.extra) else null
+        when (hit.type) {
+            WebView.HitTestResult.IMAGE_TYPE -> {
+                if (image == null) return false
+                showHold(tabId, null, "", image)
+            }
+            WebView.HitTestResult.SRC_ANCHOR_TYPE,
+            WebView.HitTestResult.SRC_IMAGE_ANCHOR_TYPE,
+            WebView.HitTestResult.EMAIL_TYPE,
+            WebView.HitTestResult.PHONE_TYPE,
+            WebView.HitTestResult.GEO_TYPE,
+            -> {
+                // The hit has no link for an image and no text for a link; the page is asked for both.
+                val answer = Handler(Looper.getMainLooper()) { message ->
+                    val text = message.data.getString("title").orEmpty().trim().replace(Regex("\\s+"), " ")
+                    showHold(tabId, holdableLink(message.data.getString("url")), text, image)
+                    true
+                }
+                view.requestFocusNodeHref(answer.obtainMessage())
+            }
+            else -> return false
+        }
+        return true
+    }
+
+    private fun showHold(tabId: Long, link: String?, text: String, image: String?) {
+        if (disposed || tabId != activeTabId || link == null && image == null) return
+        val page = tabPageUrls[tabId]
+        val agent = webViews[tabId]?.settings?.userAgentString
+        val loading = image?.let {
+            CompletableFuture.supplyAsync { runCatching { loadHeldImage(it, headersFor(page, agent, crossSiteCookies = false)) }.getOrNull() }
+        }
+        pageHold = PageHold(tabId, page, link, text, image, loading)
+    }
+
+    fun dismissHold(hold: PageHold) {
+        if (pageHold === hold) pageHold = null
+    }
+
+    /** A page does not send cookies with images of other sites, so holding one must not either. */
+    private fun headersFor(page: String?, agent: String?, crossSiteCookies: Boolean): (String) -> Map<String, String> = { url ->
+        buildMap {
+            put("Accept", "*/*")
+            agent?.let { put("User-Agent", it) }
+            HttpRules.referer(page, url)?.let { put("Referer", it) }
+            if (crossSiteCookies || SiteKey.fromUrl(url) == SiteKey.fromUrl(page)) {
+                cookies.getCookie(url)?.takeIf { it.isNotBlank() }?.let { put("Cookie", it) }
+            }
+        }
+    }
+
+    fun openInBackground(hold: PageHold, url: String) {
+        openedTab = openBeside(hold, url, title = hold.linkText.takeIf { url == hold.linkUrl }.orEmpty())
+    }
+
+    /** Sends the address of the image to Google. */
+    fun searchImage(hold: PageHold, url: String) {
+        selectTab(openBeside(hold, "https://lens.google.com/uploadbyurl?url=" + URLEncoder.encode(url, "UTF-8")))
+    }
+
+    fun showOpenedTab() {
+        openedTab?.let(::selectTab)
+        openedTab = null
+    }
+
+    fun dismissOpenedTab() {
+        openedTab = null
+    }
+
+    private fun openBeside(hold: PageHold, url: String, title: String = ""): Long {
+        val id = nextId++
+        val index = childIndex(tabs.map { it.id }, linkOpeners, hold.tabId)
+        linkOpeners[id] = hold.tabId
+        hold.pageUrl?.let { popupOpeners[id] = it }
+        tabs.add(index, BrowserTab(id = id, url = url, title = title, loading = true))
+        val webView = createWebView(id)
+        // Not on the screen yet, but the page must know how wide it will be.
+        host?.let {
+            webView.measure(
+                View.MeasureSpec.makeMeasureSpec(it.width, View.MeasureSpec.EXACTLY),
+                View.MeasureSpec.makeMeasureSpec(it.height, View.MeasureSpec.EXACTLY),
+            )
+            webView.layout(0, 0, it.width, it.height)
+        }
+        loadWithAdblock(id, webView, url, HttpRules.referer(hold.pageUrl, url))
+        persistTabs()
+        return id
+    }
+
+    fun downloadLink(hold: PageHold, url: String) {
+        val agent = webViews[hold.tabId]?.settings?.userAgentString
+        CompletableFuture.runAsync {
+            // The address alone rarely tells the name and type of the file.
+            val info = runCatching { describeLink(url, headersFor(hold.pageUrl, agent, crossSiteCookies = true)) }.getOrNull()
+            activity.runOnUiThread { confirmDownload(hold, url, agent, info) }
+        }
+    }
+
+    fun downloadImage(hold: PageHold, url: String) {
+        val image = hold.image?.getNow(null) ?: return downloadLink(hold, url)
+        val agent = webViews[hold.tabId]?.settings?.userAgentString
+        confirmDownload(hold, url, agent, LinkInfo(image.mimeType, null, image.bytes.size.toLong()))
+    }
+
+    private fun confirmDownload(hold: PageHold, url: String, agent: String?, info: LinkInfo?) {
+        if (disposed || pendingDownload != null) return
+        pendingDownload = PendingDownload(
+            url = url,
+            pageUrl = hold.pageUrl,
+            fileName = sanitizeFileName(URLUtil.guessFileName(url, info?.disposition, info?.mimeType)),
+            mimeType = info?.mimeType,
+            userAgent = agent,
+            size = info?.size ?: -1,
+            continues = null,
+        )
+    }
+
+    fun copyImage(hold: PageHold) = withImageFile(hold) { uri, mimeType ->
+        links.copyImage(uri, mimeType)
+        confirmCopy(R.string.image_copied)
+    }
+
+    fun shareImage(hold: PageHold) = withImageFile(hold, links::shareImage)
+
+    private fun withImageFile(hold: PageHold, use: (Uri, String) -> Unit) {
+        hold.image?.thenAcceptAsync { image ->
+            val uri = image?.let { runCatching { SharedImages.save(activity, it, incognito) }.getOrNull() }
+            activity.runOnUiThread {
+                when {
+                    // The session ended while the image was written.
+                    disposed -> if (incognito) SharedImages.clearIncognito(activity)
+                    uri == null -> toast(R.string.image_failed)
+                    else -> use(uri, image.mimeType)
+                }
+            }
+        }
     }
 
     fun shareLink() {
@@ -1214,6 +1380,7 @@ class BrowserController(private val activity: Activity, private val profile: Bro
             }
         }
 
+        webView.setOnLongClickListener { holdPage(tabId, webView) }
         webView.setDownloadListener { url, userAgent, disposition, mimeType, size ->
             offerDownload(tabId, webView, url, userAgent, disposition, mimeType, size)
         }
@@ -1880,6 +2047,7 @@ class BrowserController(private val activity: Activity, private val profile: Bro
         mainFrameErrors.remove(id)
         resetTranslation(id)
         popupOpeners.remove(id)
+        linkOpeners.remove(id)
         tabLoadGenerations[id] = loadCounter.incrementAndGet()
         tabScriptlets.remove(id)
         tabPageUrls.remove(id)
