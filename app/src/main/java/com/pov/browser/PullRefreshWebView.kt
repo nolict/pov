@@ -13,8 +13,8 @@ import android.webkit.WebView
 import kotlin.math.abs
 
 /**
- * WebView with pull-to-refresh at the top of the page. The page keeps scrolling normally; only a
- * downward drag while the page cannot scroll up is taken over and shows a refresh indicator.
+ * WebView with pull-to-refresh at the top of the page. A downward drag is taken over only when it started
+ * there and the page had no use for it, so sliders, maps and lists inside the page keep their drags.
  */
 class PullRefreshWebView(context: Context, private val onRefresh: () -> Unit) : WebView(context) {
     private val density = resources.displayMetrics.density
@@ -26,6 +26,8 @@ class PullRefreshWebView(context: Context, private val onRefresh: () -> Unit) : 
     private var startY = 0f
     private var pull = 0f
     private var pulling = false
+    private var startedAtTop = false
+    private var unused = false
     private var refreshing = false
     private var refreshStartedAt = 0L
     private var settle: ValueAnimator? = null
@@ -49,12 +51,14 @@ class PullRefreshWebView(context: Context, private val onRefresh: () -> Unit) : 
                 startY = event.y
                 pulling = false
                 pull = 0f
+                startedAtTop = !canScrollVertically(-1)
+                unused = false
             }
 
             MotionEvent.ACTION_MOVE -> {
                 val dy = event.y - startY
                 val dx = event.x - startX
-                if (!pulling && dy > touchSlop && dy > abs(dx) && !canScrollVertically(-1)) {
+                if (!pulling && startedAtTop && unused && event.pointerCount == 1 && dy > touchSlop && dy > abs(dx) && !canScrollVertically(-1)) {
                     pulling = true
                     // The page already saw the down event; cancel its own drag before taking over.
                     val cancel = MotionEvent.obtain(event)
@@ -78,6 +82,12 @@ class PullRefreshWebView(context: Context, private val onRefresh: () -> Unit) : 
             }
         }
         return super.onTouchEvent(event)
+    }
+
+    /** Chromium reports here the part of a drag that neither a script nor any scrolling element took. */
+    override fun onOverScrolled(scrollX: Int, scrollY: Int, clampedX: Boolean, clampedY: Boolean) {
+        super.onOverScrolled(scrollX, scrollY, clampedX, clampedY)
+        if (clampedY) unused = true
     }
 
     private fun settleBack() {
