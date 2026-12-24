@@ -197,16 +197,6 @@ class TabMotion(private val controller: BrowserController, private val scope: Co
         if (next != null && go) finishSlide(next, sign(offset), velocityX) else cancelSlide(velocityX)
     }
 
-    /** Switches like a swipe would; used by the menu, where the ends wrap around. */
-    fun slideBy(delta: Int) {
-        settlePending()
-        val all = controller.tabs
-        if (all.size < 2) return
-        val next = all[(currentIndexOfAll() + delta).mod(all.size)]
-        neighbour = next
-        finishSlide(next, -delta.toFloat(), 0f)
-    }
-
     private fun finishSlide(next: BrowserTab, direction: Float, velocity: Float) {
         pendingId = next.id
         move {

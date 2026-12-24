@@ -156,11 +156,6 @@ fun BrowserScreen() {
         clearInput()
     }
 
-    fun switchTab(delta: Int) {
-        motion.slideBy(delta)
-        clearInput()
-    }
-
     fun newTab() {
         motion.openNewTab()
         clearInput()
@@ -382,7 +377,6 @@ fun BrowserScreen() {
             BrowserMenu(
                 controller = controller,
                 onNewTab = { newTab() },
-                onSwitchTab = ::switchTab,
                 onSite = { panel = Panel.Site },
                 onDownloads = { panel = Panel.Downloads },
                 onHistory = { panel = Panel.History },

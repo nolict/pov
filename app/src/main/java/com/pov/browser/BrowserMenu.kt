@@ -47,7 +47,6 @@ import kotlinx.coroutines.launch
 fun BrowserMenu(
     controller: BrowserController,
     onNewTab: () -> Unit,
-    onSwitchTab: (Int) -> Unit,
     onSite: () -> Unit,
     onDownloads: () -> Unit,
     onHistory: () -> Unit,
@@ -73,24 +72,11 @@ fun BrowserMenu(
         ) {
             PageRow(controller, ::run)
             ActionTiles(controller, ::run, onSite, onDownloads)
-            val canSwitchTab = controller.tabs.size > 1
             Column(
                 modifier = Modifier.clip(RoundedCornerShape(20.dp)),
                 verticalArrangement = Arrangement.spacedBy(2.dp),
             ) {
                 MenuRow(R.drawable.ic_add, stringResource(R.string.new_tab), run(onNewTab))
-                MenuRow(
-                    R.drawable.ic_arrow_back,
-                    stringResource(R.string.previous_tab),
-                    run { onSwitchTab(-1) },
-                    enabled = canSwitchTab,
-                )
-                MenuRow(
-                    R.drawable.ic_arrow_forward,
-                    stringResource(R.string.next_tab),
-                    run { onSwitchTab(1) },
-                    enabled = canSwitchTab,
-                )
                 MenuRow(R.drawable.ic_history, stringResource(R.string.history), run(onHistory))
                 MenuRow(R.drawable.ic_bookmarks, stringResource(R.string.bookmarks), run(onBookmarks))
                 MenuRow(R.drawable.ic_shield, stringResource(R.string.adblock_title), run(onAdblock))
@@ -275,15 +261,13 @@ private fun MenuRow(
     @DrawableRes iconRes: Int,
     label: String,
     onClick: () -> Unit,
-    enabled: Boolean = true,
 ) {
     Surface(shape = RoundedCornerShape(4.dp), color = MaterialTheme.colorScheme.surfaceContainerHigh) {
         Row(
             modifier = Modifier
                 .fillMaxWidth()
                 .height(56.dp)
-                .clickable(enabled = enabled, role = Role.Button, onClick = onClick)
-                .alpha(if (enabled) 1f else DISABLED_ALPHA)
+                .clickable(role = Role.Button, onClick = onClick)
                 .padding(horizontal = 16.dp),
             verticalAlignment = Alignment.CenterVertically,
         ) {

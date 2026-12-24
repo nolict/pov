@@ -17,8 +17,6 @@
     </plurals>
     <string name="pinned_tab">Tab disematkan</string>
     <string name="new_tab">Tab baru</string>
-    <string name="previous_tab">Tab sebelumnya</string>
-    <string name="next_tab">Tab berikutnya</string>
     <string name="downloads">Unduhan</string>
     <string name="history">Riwayat</string>
     <string name="bookmarks">Bookmark</string>
