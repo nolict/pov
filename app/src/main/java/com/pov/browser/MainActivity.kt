@@ -6,13 +6,9 @@ import android.os.Bundle
 import androidx.activity.ComponentActivity
 import androidx.activity.compose.setContent
 import androidx.activity.enableEdgeToEdge
-import androidx.compose.foundation.layout.Box
-import androidx.compose.foundation.layout.fillMaxSize
 import androidx.compose.runtime.getValue
 import androidx.compose.runtime.mutableStateOf
-import androidx.compose.runtime.saveable.rememberSaveable
 import androidx.compose.runtime.setValue
-import androidx.compose.ui.Modifier
 
 class MainActivity : ComponentActivity() {
     private var link by mutableStateOf<String?>(null)
@@ -34,21 +30,15 @@ class MainActivity : ComponentActivity() {
         if (Build.VERSION.SDK_INT >= Build.VERSION_CODES.Q) window.isNavigationBarContrastEnforced = false
         setContent {
             PovTheme {
-                var splashDone by rememberSaveable { mutableStateOf(false) }
-                Box(Modifier.fillMaxSize()) {
-                    if (welcome) {
-                        WelcomeScreen(
-                            onDone = {
-                                WelcomeState.markDone(this@MainActivity)
-                                welcome = false
-                            },
-                        )
-                    } else {
-                        BrowserApp(link, onLinkOpened = { link = null }, profileId = profileId, onProfileOpened = { profileId = null })
-                    }
-                    if (!splashDone) {
-                        SplashScreen(onFinished = { splashDone = true })
-                    }
+                if (welcome) {
+                    WelcomeScreen(
+                        onDone = {
+                            WelcomeState.markDone(this@MainActivity)
+                            welcome = false
+                        },
+                    )
+                } else {
+                    BrowserApp(link, onLinkOpened = { link = null }, profileId = profileId, onProfileOpened = { profileId = null })
                 }
             }
         }

@@ -1,0 +1,81 @@
+<!-- Played by Android while the app loads, so it costs no start time. The logo must stay inside the middle two thirds. -->
+<animated-vector xmlns:android="http://schemas.android.com/apk/res/android"
+    xmlns:aapt="http://schemas.android.com/aapt">
+    <aapt:attr name="android:drawable">
+        <vector
+            android:name="splash"
+            android:width="288dp"
+            android:height="288dp"
+            android:viewportWidth="256"
+            android:viewportHeight="256">
+            <group
+                android:name="logo"
+                android:pivotX="128"
+                android:pivotY="128"
+                android:scaleX="0.5"
+                android:scaleY="0.5">
+                <path
+                    android:fillColor="#BDF4E6"
+                    android:pathData="M128,38 L50,83 L86,103.77 L128,79.54 Z" />
+                <path
+                    android:fillColor="#5ED9C2"
+                    android:pathData="M128,38 L206,83 L170,103.77 L128,79.54 Z" />
+                <path
+                    android:fillColor="#0E9A8C"
+                    android:pathData="M206,83 L206,173 L170,152.23 L170,103.77 Z" />
+                <path
+                    android:fillColor="#075E63"
+                    android:pathData="M206,173 L128,218 L128,176.46 L170,152.23 Z" />
+                <path
+                    android:fillColor="#075E63"
+                    android:pathData="M128,218 L50,173 L86,152.23 L128,176.46 Z" />
+                <path
+                    android:fillColor="#0E9A8C"
+                    android:pathData="M50,173 L50,83 L86,103.77 L86,152.23 Z" />
+                <path
+                    android:fillColor="#062E35"
+                    android:pathData="M128,79.54 L170,103.77 L170,152.23 L128,176.46 L86,152.23 L86,103.77 Z" />
+            </group>
+        </vector>
+    </aapt:attr>
+    <target android:name="splash">
+        <aapt:attr name="android:animation">
+            <set>
+                <objectAnimator
+                    android:duration="200"
+                    android:interpolator="@android:interpolator/fast_out_slow_in"
+                    android:propertyName="alpha"
+                    android:valueFrom="0"
+                    android:valueTo="1"
+                    android:valueType="floatType" />
+            </set>
+        </aapt:attr>
+    </target>
+    <target android:name="logo">
+        <aapt:attr name="android:animation">
+            <set>
+                <objectAnimator
+                    android:duration="380"
+                    android:interpolator="@android:interpolator/fast_out_slow_in"
+                    android:propertyName="scaleX"
+                    android:valueFrom="0.43"
+                    android:valueTo="0.5"
+                    android:valueType="floatType" />
+                <objectAnimator
+                    android:duration="380"
+                    android:interpolator="@android:interpolator/fast_out_slow_in"
+                    android:propertyName="scaleY"
+                    android:valueFrom="0.43"
+                    android:valueTo="0.5"
+                    android:valueType="floatType" />
+                <objectAnimator
+                    android:duration="380"
+                    android:interpolator="@android:interpolator/fast_out_slow_in"
+                    android:propertyName="rotation"
+                    android:valueFrom="-8"
+                    android:valueTo="0"
+                    android:valueType="floatType" />
+            </set>
+        </aapt:attr>
+    </target>
+</animated-vector>
