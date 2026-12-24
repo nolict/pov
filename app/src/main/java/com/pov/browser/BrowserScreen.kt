@@ -190,9 +190,7 @@ fun BrowserScreen() {
             Box(
                 modifier = Modifier
                     .fillMaxWidth()
-                    .weight(1f)
-                    .padding(bottom = 68.dp)
-                    .windowInsetsPadding(WindowInsets.navigationBars.only(WindowInsetsSides.Bottom)),
+                    .weight(1f),
             ) {
                 AndroidView(
                     modifier = Modifier.fillMaxSize(),
@@ -222,6 +220,8 @@ fun BrowserScreen() {
                         onDismiss = { controller.dismissTranslationBanner() },
                         modifier = Modifier
                             .align(Alignment.BottomCenter)
+                            .windowInsetsPadding(WindowInsets.navigationBars.only(WindowInsetsSides.Bottom))
+                            .padding(bottom = BOTTOM_BAR_DP.dp)
                             .padding(horizontal = 12.dp, vertical = 8.dp)
                             .fillMaxWidth(),
                     )

@@ -36,6 +36,7 @@ import androidx.compose.runtime.mutableStateListOf
 import androidx.compose.runtime.mutableStateMapOf
 import androidx.compose.runtime.mutableStateOf
 import androidx.compose.runtime.setValue
+import androidx.core.view.ViewCompat
 import androidx.core.view.WindowCompat
 import androidx.core.view.WindowInsetsCompat
 import androidx.core.view.WindowInsetsControllerCompat
@@ -72,6 +73,9 @@ import java.util.concurrent.atomic.AtomicLong
 import kotlin.math.sqrt
 
 const val HOME_PAGE = "pov://home"
+
+/** Height of the floating bottom bar, in dp, without the navigation bar. */
+const val BOTTOM_BAR_DP = 68
 
 data class BrowserTab(
     val id: Long,
@@ -200,6 +204,16 @@ class BrowserController(private val activity: Activity) {
             host = container
         }
         showActiveTab()
+    }
+
+    /** The page runs behind the floating bar, so its end and its own bottom bars must clear it. */
+    private fun keepPageAboveBar(webView: WebView) {
+        val density = activity.resources.displayMetrics.density
+        val navigation = ViewCompat.getRootWindowInsets(activity.window.decorView)
+            ?.getInsets(WindowInsetsCompat.Type.navigationBars())?.bottom ?: 0
+        val width = webView.width / density
+        if (width <= 0f) return
+        webView.evaluateJavascript(pageInsetJs(BOTTOM_BAR_DP + navigation / density, width), null)
     }
 
     private class Fullscreen(
@@ -843,6 +857,7 @@ class BrowserController(private val activity: Activity) {
             }
 
             override fun onPageCommitVisible(view: WebView, url: String?) {
+                keepPageAboveBar(view)
                 applyDesktopOverrides(tabId, view)
             }
 
@@ -1606,6 +1621,41 @@ class BrowserController(private val activity: Activity) {
             "return !!v&&v.videoHeight>v.videoWidth})()"
     }
 }
+
+/**
+ * Pads the page end and lifts elements stuck to the bottom edge by [insetDp].
+ * shortcut: overlays covering the whole screen and bars inside iframes stay put, revisit if WebView exposes safe-area insets.
+ */
+private fun pageInsetJs(insetDp: Float, widthDp: Float): String = """
+    (function () {
+      if (window.__povInset) return;
+      window.__povInset = true;
+      var root = document.documentElement, lifted = new Map();
+      function drop(el) { el.style.removeProperty('translate'); lifted.delete(el); }
+      function tick() {
+        if (document.fullscreenElement) return;
+        var inset = Math.round($insetDp * root.clientWidth / $widthDp), bottom = window.innerHeight;
+        root.style.setProperty('padding-bottom', inset + 'px', 'important');
+        lifted.forEach(function (by, el) {
+          var gap = el.getBoundingClientRect().bottom + by - bottom;
+          if (!el.isConnected || by !== inset || Math.abs(gap) > 2) drop(el);
+        });
+        [0.1, 0.5, 0.9].forEach(function (x) {
+          var el = document.elementFromPoint(root.clientWidth * x, bottom - 4);
+          for (; el && el !== root && el !== document.body; el = el.parentElement) {
+            var style = getComputedStyle(el), box = el.getBoundingClientRect();
+            if (style.position !== 'fixed' && style.position !== 'sticky') continue;
+            if (style.translate !== 'none' || box.top < inset || Math.abs(box.bottom - bottom) > 2) continue;
+            el.style.setProperty('translate', '0 -' + inset + 'px', 'important');
+            lifted.set(el, inset);
+            break;
+          }
+        });
+      }
+      tick();
+      setInterval(tick, 500);
+    })()
+""".trimIndent()
 
 private fun errorPageHtml(url: String, message: String): String {
     val escapedUrl = escapeHtml(url)

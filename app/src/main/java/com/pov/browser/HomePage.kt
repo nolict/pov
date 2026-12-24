@@ -15,6 +15,7 @@ import androidx.compose.foundation.layout.fillMaxSize
 import androidx.compose.foundation.layout.fillMaxHeight
 import androidx.compose.foundation.layout.fillMaxWidth
 import androidx.compose.foundation.layout.height
+import androidx.compose.foundation.layout.navigationBarsPadding
 import androidx.compose.foundation.layout.padding
 import androidx.compose.foundation.layout.size
 import androidx.compose.foundation.layout.width
@@ -75,7 +76,8 @@ fun HomePage(
             .fillMaxSize()
             .background(scheme.background)
             .verticalScroll(rememberScrollState())
-            .padding(horizontal = 24.dp),
+            .navigationBarsPadding()
+            .padding(start = 24.dp, end = 24.dp, bottom = BOTTOM_BAR_DP.dp),
         horizontalAlignment = Alignment.CenterHorizontally,
     ) {
         Spacer(Modifier.height(48.dp))
