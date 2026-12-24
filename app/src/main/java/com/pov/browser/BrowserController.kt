@@ -669,10 +669,6 @@ class BrowserController(private val activity: Activity, private val profile: Bro
         store.saveHistory(history)
     }
 
-    fun frequentlyVisited(limit: Int = 8): List<HistoryEntry> = history
-        .sortedWith(compareByDescending<HistoryEntry> { it.visits }.thenByDescending { it.timestamp })
-        .take(limit)
-
     fun toggleBookmark() {
         if (incognito) return
         val tab = activeTab ?: return

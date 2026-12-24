@@ -1,0 +1,14 @@
+<svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 256 256" width="256" height="256">
+<title>frog</title>
+<rect width="256" height="256" fill="#F5DE97"/>
+<path fill="#3F8F5A" d="M36,96A42,42 0 1,1 120,96A42,42 0 1,1 36,96Z"/>
+<path fill="#3F8F5A" d="M136,96A42,42 0 1,1 220,96A42,42 0 1,1 136,96Z"/>
+<path fill="#3F8F5A" d="M28,256V178C28,128 72,104 128,104C184,104 228,128 228,178V256Z"/>
+<path fill="#FFFFFF" d="M50,94A28,28 0 1,1 106,94A28,28 0 1,1 50,94Z"/>
+<path fill="#17305F" d="M55.3,98A15.7,15.7 0 1,1 86.7,98A15.7,15.7 0 1,1 55.3,98Z"/>
+<path fill="#FFFFFF" d="M150,94A28,28 0 1,1 206,94A28,28 0 1,1 150,94Z"/>
+<path fill="#17305F" d="M155.3,98A15.7,15.7 0 1,1 186.7,98A15.7,15.7 0 1,1 155.3,98Z"/>
+<path fill="none" stroke="#17305F" stroke-width="9" stroke-linecap="round" stroke-linejoin="round" d="M72,170C96,198 160,198 184,170"/>
+<path fill="#8CC48F" d="M41,186A13,13 0 1,1 67,186A13,13 0 1,1 41,186Z"/>
+<path fill="#8CC48F" d="M189,186A13,13 0 1,1 215,186A13,13 0 1,1 189,186Z"/>
+</svg>

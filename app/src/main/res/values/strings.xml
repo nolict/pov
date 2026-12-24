@@ -40,15 +40,15 @@
     <string name="profile_delete_title">Hapus profil %1$s?</string>
     <string name="profile_delete_text">Akun login, cookie, tab, riwayat, dan bookmark profil ini akan dihapus permanen. File unduhan tidak ikut terhapus.</string>
     <string name="menu_with_profile">Menu, profil %1$s</string>
-    <string-array name="profile_colors">
-        <item>Biru</item>
-        <item>Hijau</item>
-        <item>Ungu</item>
-        <item>Merah</item>
-        <item>Oranye</item>
-        <item>Merah muda</item>
-        <item>Toska</item>
-        <item>Abu-abu</item>
+    <string-array name="profile_mascots">
+        <item>Paus</item>
+        <item>Katak</item>
+        <item>Burung hantu</item>
+        <item>Kepiting</item>
+        <item>Rubah</item>
+        <item>Aksolotl</item>
+        <item>Gurita</item>
+        <item>Penguin</item>
     </string-array>
     <string name="done">Selesai</string>
     <string name="save">Simpan</string>
@@ -128,8 +128,10 @@
     <string name="untitled_tab">Tab tanpa judul</string>
     <string name="home_title">Beranda</string>
     <string name="search">Cari</string>
-    <string name="frequently_visited">Sering dikunjungi</string>
-    <string name="frequently_visited_empty">Situs yang sering kamu buka akan muncul di sini</string>
+    <string name="recent_history">Riwayat terbaru</string>
+    <string name="see_all">Lihat semua</string>
+    <string name="customize">Sesuaikan</string>
+    <string name="profile_switch_to">Pindah ke profil %1$s</string>
     <string name="download_status_pending">Menunggu</string>
     <string name="download_status_running">Mengunduh</string>
     <string name="download_status_paused">Dijeda</string>

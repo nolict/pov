@@ -7,182 +7,274 @@ import androidx.compose.foundation.background
 import androidx.compose.foundation.clickable
 import androidx.compose.foundation.layout.Arrangement
 import androidx.compose.foundation.layout.Box
+import androidx.compose.foundation.layout.BoxWithConstraints
 import androidx.compose.foundation.layout.Column
+import androidx.compose.foundation.layout.PaddingValues
 import androidx.compose.foundation.layout.Row
 import androidx.compose.foundation.layout.Spacer
 import androidx.compose.foundation.layout.fillMaxSize
 import androidx.compose.foundation.layout.fillMaxWidth
 import androidx.compose.foundation.layout.height
+import androidx.compose.foundation.layout.heightIn
 import androidx.compose.foundation.layout.navigationBarsPadding
 import androidx.compose.foundation.layout.padding
 import androidx.compose.foundation.layout.size
 import androidx.compose.foundation.layout.width
+import androidx.compose.foundation.lazy.LazyRow
+import androidx.compose.foundation.lazy.items
+import androidx.compose.foundation.pager.HorizontalPager
+import androidx.compose.foundation.pager.PageSize
+import androidx.compose.foundation.pager.rememberPagerState
 import androidx.compose.foundation.rememberScrollState
 import androidx.compose.foundation.shape.CircleShape
 import androidx.compose.foundation.shape.RoundedCornerShape
 import androidx.compose.foundation.verticalScroll
-import androidx.compose.material.icons.Icons
-import androidx.compose.material.icons.filled.Search
 import androidx.compose.material3.Icon
-import androidx.compose.material3.IconButton
 import androidx.compose.material3.MaterialTheme
 import androidx.compose.material3.Surface
 import androidx.compose.material3.Text
+import androidx.compose.material3.TextButton
 import androidx.compose.runtime.Composable
 import androidx.compose.runtime.LaunchedEffect
-import androidx.compose.runtime.getValue
-import androidx.compose.runtime.setValue
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.draw.clip
 import androidx.compose.ui.graphics.asImageBitmap
-import androidx.compose.ui.layout.ContentScale
+import androidx.compose.ui.graphics.graphicsLayer
 import androidx.compose.ui.res.painterResource
 import androidx.compose.ui.res.stringResource
+import androidx.compose.ui.semantics.Role
 import androidx.compose.ui.semantics.contentDescription
 import androidx.compose.ui.semantics.semantics
 import androidx.compose.ui.text.style.TextAlign
 import androidx.compose.ui.text.style.TextOverflow
 import androidx.compose.ui.unit.dp
+import kotlin.math.abs
 
+private val MASCOT_SIZE = 120.dp
+private val MascotShape = RoundedCornerShape(percent = 25)
+
+/** [profiles] is empty when the WebView knows only one profile. */
 @Composable
 fun HomePage(
-    sites: List<HistoryEntry>,
+    profile: BrowserProfile,
+    profiles: List<BrowserProfile>,
+    recent: List<HistoryEntry>,
     iconFor: (String) -> Bitmap?,
     onRequestIcon: (String) -> Unit,
-    onSearch: () -> Unit,
     onOpen: (String) -> Unit,
+    onSwitch: (BrowserProfile) -> Unit,
+    onProfiles: () -> Unit,
+    onAddProfile: () -> Unit,
+    onCustomize: () -> Unit,
+    onHistory: () -> Unit,
     modifier: Modifier = Modifier,
-    profile: BrowserProfile? = null,
-    onProfiles: () -> Unit = {},
-    incognito: Boolean = false,
 ) {
-    val scheme = MaterialTheme.colorScheme
-
-    Column(
-        modifier = modifier
+    BoxWithConstraints(
+        modifier
             .fillMaxSize()
-            .background(scheme.background)
-            .verticalScroll(rememberScrollState())
+            .background(MaterialTheme.colorScheme.background)
             .navigationBarsPadding()
-            .padding(start = 24.dp, end = 24.dp, bottom = BOTTOM_BAR_DP.dp),
-        horizontalAlignment = Alignment.CenterHorizontally,
+            .padding(bottom = BOTTOM_BAR_DP.dp),
     ) {
-        Box(
+        // Fills the screen, and scrolls when that is too low, as in landscape.
+        Column(
             modifier = Modifier
+                .verticalScroll(rememberScrollState())
                 .fillMaxWidth()
-                .height(48.dp),
-            contentAlignment = Alignment.CenterEnd,
+                .heightIn(min = maxHeight),
+            horizontalAlignment = Alignment.CenterHorizontally,
+            verticalArrangement = Arrangement.SpaceBetween,
         ) {
-            if (profile != null) {
-                val label = stringResource(R.string.profile_current, profile.name)
-                IconButton(onClick = onProfiles, modifier = Modifier.semantics { contentDescription = label }) {
-                    ProfileAvatar(profile, 32.dp)
-                }
-            }
-        }
-        Text(
-            text = stringResource(R.string.app_name),
-            style = MaterialTheme.typography.titleLarge,
-            color = scheme.primary,
-        )
-        Spacer(Modifier.height(20.dp))
-        HomeSearchField(
-            onClick = onSearch,
-            modifier = Modifier.fillMaxWidth(),
-        )
-        Spacer(Modifier.height(32.dp))
-        if (incognito) {
-            Column(
-                modifier = Modifier.padding(horizontal = 12.dp, vertical = 24.dp),
-                horizontalAlignment = Alignment.CenterHorizontally,
-                verticalArrangement = Arrangement.spacedBy(10.dp),
-            ) {
-                Icon(
-                    painterResource(R.drawable.ic_incognito),
-                    contentDescription = null,
-                    tint = scheme.onSurfaceVariant,
-                    modifier = Modifier.size(56.dp),
-                )
-                Text(
-                    text = stringResource(R.string.incognito_title),
-                    style = MaterialTheme.typography.titleMedium,
-                    color = scheme.onSurface,
-                )
-                Text(
-                    text = stringResource(R.string.incognito_desc),
-                    style = MaterialTheme.typography.bodyMedium,
-                    color = scheme.onSurfaceVariant,
-                    textAlign = TextAlign.Center,
-                )
-            }
-        } else if (sites.isEmpty()) {
-            Text(
-                text = stringResource(R.string.frequently_visited_empty),
-                style = MaterialTheme.typography.bodyMedium,
-                color = scheme.onSurfaceVariant,
-                textAlign = TextAlign.Center,
-                modifier = Modifier.padding(horizontal = 12.dp, vertical = 24.dp),
-            )
-        } else {
-            Column(Modifier.fillMaxWidth()) {
-                Text(
-                    text = stringResource(R.string.frequently_visited),
-                    style = MaterialTheme.typography.titleMedium,
-                    color = scheme.onSurfaceVariant,
-                    modifier = Modifier.padding(start = 4.dp, bottom = 12.dp),
-                )
-                sites.chunked(4).forEach { rowSites ->
-                    Row(
-                        modifier = Modifier.fillMaxWidth(),
-                        horizontalArrangement = Arrangement.spacedBy(12.dp),
+            if (profile.incognito) {
+                Spacer(Modifier)
+                IncognitoNote()
+                Spacer(Modifier)
+            } else {
+                CustomizeButton(onCustomize, Modifier.align(Alignment.End).padding(top = 8.dp, end = 16.dp))
+                if (profiles.isEmpty()) {
+                    Column(
+                        modifier = Modifier.padding(vertical = 24.dp),
+                        horizontalAlignment = Alignment.CenterHorizontally,
                     ) {
-                        rowSites.forEach { entry ->
-                            FrequentSiteTile(
-                                entry = entry,
-                                icon = iconFor(entry.url),
-                                onRequestIcon = onRequestIcon,
-                                modifier = Modifier.weight(1f),
-                                onClick = { onOpen(entry.url) },
-                            )
-                        }
-                        repeat(4 - rowSites.size) {
-                            Spacer(Modifier.weight(1f))
-                        }
+                        ProfileAvatar(profile, MASCOT_SIZE)
+                        MascotLabel(profile.name)
                     }
-                    Spacer(Modifier.height(16.dp))
+                } else {
+                    ProfileCarousel(profile, profiles, onSwitch, onProfiles, onAddProfile)
+                }
+                if (recent.isEmpty()) {
+                    Spacer(Modifier)
+                } else {
+                    RecentHistory(recent, iconFor, onRequestIcon, onOpen, onHistory)
                 }
             }
         }
     }
 }
 
-/** Looks like a field, but typing happens in the address bar, where the suggestions are. */
 @Composable
-private fun HomeSearchField(onClick: () -> Unit, modifier: Modifier = Modifier) {
-    val scheme = MaterialTheme.colorScheme
+private fun CustomizeButton(onClick: () -> Unit, modifier: Modifier = Modifier) {
     Surface(
         onClick = onClick,
-        modifier = modifier.height(56.dp),
+        modifier = modifier,
         shape = CircleShape,
-        color = scheme.surfaceContainerHigh,
-        tonalElevation = 1.dp,
-        shadowElevation = 1.dp,
+        color = MaterialTheme.colorScheme.surfaceContainerHigh,
     ) {
         Row(
-            modifier = Modifier.padding(horizontal = 15.dp),
+            modifier = Modifier.heightIn(min = 40.dp).padding(horizontal = 16.dp),
+            verticalAlignment = Alignment.CenterVertically,
+            horizontalArrangement = Arrangement.spacedBy(8.dp),
+        ) {
+            Icon(painterResource(R.drawable.ic_palette), contentDescription = null, modifier = Modifier.size(18.dp))
+            Text(stringResource(R.string.customize), style = MaterialTheme.typography.labelLarge)
+        }
+    }
+}
+
+/** Swiping only looks around; a tap on another mascot changes the profile. */
+@Composable
+private fun ProfileCarousel(
+    active: BrowserProfile,
+    profiles: List<BrowserProfile>,
+    onSwitch: (BrowserProfile) -> Unit,
+    onProfiles: () -> Unit,
+    onAdd: () -> Unit,
+) {
+    // The last page adds a profile.
+    val pager = rememberPagerState(profiles.indexOfFirst { it.id == active.id }.coerceAtLeast(0)) { profiles.size + 1 }
+    Column(
+        modifier = Modifier.fillMaxWidth().padding(vertical = 24.dp),
+        horizontalAlignment = Alignment.CenterHorizontally,
+    ) {
+        BoxWithConstraints(Modifier.fillMaxWidth()) {
+            HorizontalPager(
+                state = pager,
+                pageSize = PageSize.Fixed(MASCOT_SIZE),
+                contentPadding = PaddingValues(horizontal = ((maxWidth - MASCOT_SIZE) / 2).coerceAtLeast(0.dp)),
+                beyondViewportPageCount = 1,
+                key = { profiles.getOrNull(it)?.id ?: "add" },
+            ) { page ->
+                val profile = profiles.getOrNull(page)
+                val label = when {
+                    profile == null -> stringResource(R.string.profile_add)
+                    profile.id == active.id -> stringResource(R.string.profile_current, profile.name)
+                    else -> stringResource(R.string.profile_switch_to, profile.name)
+                }
+                val item = Modifier
+                    .size(MASCOT_SIZE)
+                    .graphicsLayer {
+                        val away = abs(pager.getOffsetDistanceInPages(page)).coerceAtMost(1f)
+                        scaleX = 1f - 0.3f * away
+                        scaleY = scaleX
+                        alpha = 1f - 0.45f * away
+                    }
+                    .clip(MascotShape)
+                    .clickable(role = Role.Button) {
+                        when {
+                            profile == null -> onAdd()
+                            profile.id == active.id -> onProfiles()
+                            else -> onSwitch(profile)
+                        }
+                    }
+                    .semantics { contentDescription = label }
+                if (profile != null) {
+                    ProfileAvatar(profile, MASCOT_SIZE, item)
+                } else {
+                    Box(
+                        modifier = item.background(MaterialTheme.colorScheme.surfaceContainerHigh),
+                        contentAlignment = Alignment.Center,
+                    ) {
+                        Icon(
+                            painterResource(R.drawable.ic_add),
+                            contentDescription = null,
+                            tint = MaterialTheme.colorScheme.onSurfaceVariant,
+                            modifier = Modifier.size(40.dp),
+                        )
+                    }
+                }
+            }
+        }
+        MascotLabel(profiles.getOrNull(pager.currentPage)?.name ?: stringResource(R.string.profile_add))
+    }
+}
+
+@Composable
+private fun MascotLabel(text: String) {
+    Text(
+        text = text,
+        modifier = Modifier.padding(start = 24.dp, end = 24.dp, top = 16.dp),
+        style = MaterialTheme.typography.titleMedium,
+        color = MaterialTheme.colorScheme.onBackground,
+        maxLines = 1,
+        overflow = TextOverflow.Ellipsis,
+    )
+}
+
+@Composable
+private fun RecentHistory(
+    entries: List<HistoryEntry>,
+    iconFor: (String) -> Bitmap?,
+    onRequestIcon: (String) -> Unit,
+    onOpen: (String) -> Unit,
+    onSeeAll: () -> Unit,
+) {
+    Column(Modifier.fillMaxWidth().padding(bottom = 16.dp)) {
+        Row(
+            modifier = Modifier.fillMaxWidth().padding(start = 20.dp, end = 8.dp),
             verticalAlignment = Alignment.CenterVertically,
         ) {
-            Icon(
-                Icons.Filled.Search,
-                contentDescription = null,
-                tint = scheme.onSurfaceVariant,
-                modifier = Modifier.size(22.dp),
-            )
-            Spacer(Modifier.width(11.dp))
             Text(
-                text = stringResource(R.string.address_hint),
-                style = MaterialTheme.typography.bodyLarge,
+                text = stringResource(R.string.recent_history),
+                modifier = Modifier.weight(1f),
+                style = MaterialTheme.typography.titleSmall,
+                color = MaterialTheme.colorScheme.onBackground,
+            )
+            TextButton(onClick = onSeeAll) {
+                Text(stringResource(R.string.see_all), color = MaterialTheme.colorScheme.onSurfaceVariant)
+            }
+        }
+        LazyRow(
+            contentPadding = PaddingValues(horizontal = 16.dp),
+            horizontalArrangement = Arrangement.spacedBy(8.dp),
+        ) {
+            items(entries, key = { it.url }) { entry ->
+                HistoryCard(entry, iconFor(entry.url), onRequestIcon) { onOpen(entry.url) }
+            }
+        }
+    }
+}
+
+@Composable
+private fun HistoryCard(entry: HistoryEntry, icon: Bitmap?, onRequestIcon: (String) -> Unit, onClick: () -> Unit) {
+    val scheme = MaterialTheme.colorScheme
+    val host = hostOf(entry.url)
+    val title = entry.title.trim().ifBlank { host }
+    LaunchedEffect(entry.url) {
+        if (icon == null) onRequestIcon(entry.url)
+    }
+    Surface(onClick = onClick, shape = RoundedCornerShape(16.dp), color = scheme.surfaceContainerHigh) {
+        Column(Modifier.width(150.dp).padding(12.dp)) {
+            Box(Modifier.size(24.dp).clip(RoundedCornerShape(6.dp)), contentAlignment = Alignment.Center) {
+                if (icon != null && !icon.isRecycled) {
+                    Image(icon.asImageBitmap(), contentDescription = null, modifier = Modifier.fillMaxSize())
+                } else {
+                    Text(title.take(1).uppercase(), style = MaterialTheme.typography.titleSmall, color = scheme.primary)
+                }
+            }
+            Spacer(Modifier.height(8.dp))
+            Text(
+                text = title,
+                style = MaterialTheme.typography.bodyMedium,
+                color = scheme.onSurface,
+                minLines = 2,
+                maxLines = 2,
+                overflow = TextOverflow.Ellipsis,
+            )
+            Spacer(Modifier.height(4.dp))
+            Text(
+                text = host,
+                style = MaterialTheme.typography.bodySmall,
                 color = scheme.onSurfaceVariant,
                 maxLines = 1,
                 overflow = TextOverflow.Ellipsis,
@@ -192,58 +284,29 @@ private fun HomeSearchField(onClick: () -> Unit, modifier: Modifier = Modifier) 
 }
 
 @Composable
-private fun FrequentSiteTile(
-    entry: HistoryEntry,
-    icon: Bitmap?,
-    onRequestIcon: (String) -> Unit,
-    onClick: () -> Unit,
-    modifier: Modifier = Modifier,
-) {
+private fun IncognitoNote() {
     val scheme = MaterialTheme.colorScheme
-    val label = entry.title.trim().ifBlank { hostOf(entry.url) }
-    val letter = label.trim().take(1).uppercase().ifEmpty { "?" }
-    LaunchedEffect(entry.url) {
-        if (icon == null) onRequestIcon(entry.url)
-    }
     Column(
-        modifier = modifier
-            .clip(RoundedCornerShape(16.dp))
-            .clickable(onClick = onClick)
-            .padding(vertical = 4.dp),
+        modifier = Modifier.padding(horizontal = 36.dp, vertical = 24.dp),
         horizontalAlignment = Alignment.CenterHorizontally,
+        verticalArrangement = Arrangement.spacedBy(10.dp),
     ) {
-        Box(
-            modifier = Modifier
-                .size(56.dp)
-                .clip(CircleShape)
-                .background(scheme.surfaceContainerHigh),
-            contentAlignment = Alignment.Center,
-        ) {
-            if (icon != null && !icon.isRecycled) {
-                Image(
-                    bitmap = icon.asImageBitmap(),
-                    contentDescription = null,
-                    contentScale = ContentScale.Fit,
-                    modifier = Modifier
-                        .size(32.dp)
-                        .clip(RoundedCornerShape(8.dp)),
-                )
-            } else {
-                Text(
-                    text = letter,
-                    style = MaterialTheme.typography.titleMedium,
-                    color = scheme.primary,
-                )
-            }
-        }
-        Spacer(Modifier.height(6.dp))
+        Icon(
+            painterResource(R.drawable.ic_incognito),
+            contentDescription = null,
+            tint = scheme.onSurfaceVariant,
+            modifier = Modifier.size(56.dp),
+        )
         Text(
-            text = label,
-            style = MaterialTheme.typography.bodySmall,
+            text = stringResource(R.string.incognito_title),
+            style = MaterialTheme.typography.titleMedium,
             color = scheme.onSurface,
+        )
+        Text(
+            text = stringResource(R.string.incognito_desc),
+            style = MaterialTheme.typography.bodyMedium,
+            color = scheme.onSurfaceVariant,
             textAlign = TextAlign.Center,
-            maxLines = 2,
-            overflow = TextOverflow.Ellipsis,
         )
     }
 }

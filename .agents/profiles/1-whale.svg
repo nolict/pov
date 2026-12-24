@@ -1,0 +1,13 @@
+<svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 256 256" width="256" height="256">
+<title>whale</title>
+<rect width="256" height="256" fill="#C9E0EF"/>
+<path fill="none" stroke="#FFFFFF" stroke-width="13" stroke-linecap="round" stroke-linejoin="round" d="M128,84V54C128,30 98,26 92,48"/>
+<path fill="none" stroke="#FFFFFF" stroke-width="13" stroke-linecap="round" stroke-linejoin="round" d="M128,54C128,30 158,26 164,48"/>
+<path fill="#2C63C8" d="M24,256V176C24,112 72,80 128,80C184,80 232,112 232,176V256Z"/>
+<path fill="#A9C8F0" d="M52,256C52,214 86,196 128,196C170,196 204,214 204,256Z"/>
+<path fill="none" stroke="#2C63C8" stroke-width="7" stroke-linecap="round" stroke-linejoin="round" d="M104,222V256M128,218V256M152,222V256"/>
+<path fill="#FFFFFF" d="M58,152A22,22 0 1,1 102,152A22,22 0 1,1 58,152Z"/>
+<path fill="#17305F" d="M72.7,148A12.3,12.3 0 1,1 97.3,148A12.3,12.3 0 1,1 72.7,148Z"/>
+<path fill="#FFFFFF" d="M154,152A22,22 0 1,1 198,152A22,22 0 1,1 154,152Z"/>
+<path fill="#17305F" d="M168.7,148A12.3,12.3 0 1,1 193.3,148A12.3,12.3 0 1,1 168.7,148Z"/>
+</svg>

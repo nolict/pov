@@ -23,7 +23,7 @@ Browser Android milik sendiri: UI Jetpack Compose (Kotlin), engine Chromium dari
 - Unduhan tersegmentasi dengan mesin sendiri (jeda, lanjut, antrean, latar belakang), hasil di folder `Download` publik; detail di `architecture.md` bagian Unduhan.
 - Riwayat (maks 200 entri, dedupe URL) dan bookmark persisten di `SharedPreferences`; tab (URL, judul, tab aktif) juga dipulihkan saat aplikasi dibuka lagi.
 - Menu overflow gaya panel ikon+label berdivider: Tab baru, Unduhan, Riwayat, Bookmark, Tambah/Hapus bookmark halaman aktif.
-- Beranda internal `pov://home`: kolom cari/URL, tombol cari, grid "Sering dikunjungi" (riwayat urut jumlah kunjungan).
+- Beranda internal `pov://home`: carousel maskot profil, tombol "Sesuaikan", dan kartu "Riwayat terbaru".
 - Tema Material 3 dengan warna dinamis Android (ikut wallpaper dan mode terang/gelap); chrome UI bergaya Ardia (pill bar bawah dengan tab counter, address pill + load wash, tombol plus).
 
 ## Fitur terjemahan dan mode desktop
@@ -44,7 +44,7 @@ Browser Android milik sendiri: UI Jetpack Compose (Kotlin), engine Chromium dari
 ## Asumsi
 - `applicationId` / namespace: `com.pov.browser`; label "Pov Browser".
 - `minSdk = 26`, `targetSdk = 37`, ABI `arm64-v8a`.
-- Beranda default: halaman internal `pov://home` (pencarian + "Sering dikunjungi" dari riwayat); mesin pencari default Google (`https://www.google.com/search?q=`), konstanta di `core/src/omnibox.rs`.
+- Beranda default: halaman internal `pov://home` (maskot profil + "Riwayat terbaru"); mesin pencari default Google (`https://www.google.com/search?q=`), konstanta di `core/src/omnibox.rs`.
 - Engine Chromium = Android System WebView di perangkat (versi mengikuti perangkat).
 - Unduhan selesai disimpan di folder `Download` publik; izin penyimpanan hanya di API 26-28.
 - Semua build/uji di sandbox `vps/abib` lewat `tools/sbx.sh`; lokal hanya edit file.

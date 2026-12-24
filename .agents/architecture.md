@@ -24,7 +24,8 @@ flowchart LR
 | `app/src/main/java/com/pov/browser/BrowserMenu.kt` | Bottom sheet menu: kapsul halaman (mundur, maju, gembok + domain, bookmark, muat ulang/berhenti), tile Perlindungan/Terjemahkan/Mode desktop/Unduhan, daftar Tab baru, Riwayat, Bookmark, Adblock, Hapus cache & data situs (dengan konfirmasi; `WebStorageCompat.deleteBrowsingDataForSite` untuk domain beserta subdomainnya, lalu halaman dimuat ulang; baris disembunyikan kalau WebView tidak mendukung) |
 | `app/src/main/java/com/pov/browser/StatusBar.kt` | Warna status bar dinamis: mencuplik tepi atas halaman lewat `PixelCopy` setelah halaman digambar (maks sekali per 200 ms); gambar/gradien, beranda, dan panel memakai latar tema; warna ikon mengikuti kecerahan |
 | `app/src/main/res/drawable/ic_launcher*.xml` | Ikon aplikasi adaptif (latar, depan, monokrom), semuanya vektor. Palet Verdigris: permata Prism O dengan enam bidang flat + tinta, latar `#ECFBF7`; monokrom memakai cincin heksagon berlubang. Master SVG di `.agents/logo/` |
-| `app/src/main/java/com/pov/browser/HomePage.kt` | Beranda internal (`pov://home`): kolom pencarian/URL + grid "Sering dikunjungi" dari riwayat (urut jumlah kunjungan) |
+| `app/src/main/java/com/pov/browser/HomePage.kt` | Beranda internal (`pov://home`): tombol "Sesuaikan" (nama + maskot profil aktif), carousel maskot profil (geser hanya melihat, ketuk untuk pindah; ketuk profil aktif membuka daftar profil; kartu terakhir menambah profil), dan 10 kartu "Riwayat terbaru". Incognito hanya menampilkan penjelasan; WebView tanpa `MULTI_PROFILE` menampilkan satu maskot |
+| `app/src/main/res/drawable/mascot_*.xml` | 8 maskot profil. Dibuat oleh `python3 .agents/profiles/build.py` bersama master SVG-nya; jangan edit XML langsung. Maskot dipilih lewat `BrowserProfile.color` (0-7), jadi urutannya harus sama dengan 8 warna profil |
 | `app/src/main/java/com/pov/browser/BrowserController.kt` | State tab (termasuk `desktopMode`), WebView per tab, navigasi, home page internal (`HOME_PAGE = "pov://home"`), penawaran unduhan, riwayat + hitungan kunjungan, bookmark, halaman error, sesi/bridge terjemahan in-page, pengaturan UA dan viewport mode desktop |
 | `app/src/main/java/com/pov/browser/Profiles.kt` + `ProfileList.kt` | Daftar profil, profil aktif, profil WebView (`ProfileStore`) di baliknya, penghapusan profil, dan cookie profil untuk unduhan. `ProfileList` adalah logika murni yang diuji unit test |
 | `app/src/main/java/com/pov/browser/ProfileUi.kt` | `BrowserApp` (memegang controller profil aktif + sesi incognito agar keduanya bisa berpindah tanpa menutup sesi; penutup saat pindah profil), avatar, daftar profil, dialog tambah/ubah/hapus, baris masuk incognito di lembar profil |
@@ -46,8 +47,8 @@ flowchart LR
 | `tools/sbx.sh` | Sinkron repo + build/test di sandbox `vps/abib` |
 
 ## Aliran data
-1. Saat pertama kali buka atau buat tab baru, tab berisi URL internal `pov://home`; Compose menampilkan `HomePage` (pencarian + "Sering dikunjungi") tanpa membuat WebView. Input kosong di omnibox juga kembali ke beranda.
-2. User mengetik di kolom alamat/beranda lalu Go -> `PovCore.resolveAddress(input)` (Rust).
+1. Saat pertama kali buka atau buat tab baru, tab berisi URL internal `pov://home`; Compose menampilkan `HomePage` (maskot profil + "Riwayat terbaru") tanpa membuat WebView. Input kosong di omnibox juga kembali ke beranda.
+2. User mengetik di kolom alamat lalu Go -> `PovCore.resolveAddress(input)` (Rust).
 3. Rust mengembalikan URL `http(s)` (skema dipertahankan, host tanpa skema diberi `https://`) atau URL pencarian Google (query di-percent-encode).
 4. `BrowserController.navigate(url)` memperbarui tab aktif dan memanggil `WebView.loadUrl(url)` (WebView dibuat saat tab pertama kali meninggalkan beranda).
 5. Callback WebView (`onPageStarted`, `onPageFinished`, `doUpdateVisitedHistory`, `onReceivedTitle`, `onProgressChanged`, `onReceivedError`) memperbarui state tab: URL, judul, progress, loading, canGoBack/canGoForward; `onPageFinished` mencatat riwayat + menambah jumlah kunjungan per URL, `onReceivedTitle` memperbarui judul entri riwayat.

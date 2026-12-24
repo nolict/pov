@@ -39,11 +39,4 @@ class ProfileListTest {
         assertNull(one.successorOf("p1"))
         assertEquals(three, three.activate("gone"))
     }
-
-    @Test
-    fun initialKeepsWholeCharacters() {
-        assertEquals("K", profileInitial(" kerja"))
-        assertEquals("\uD83D\uDE00", profileInitial("\uD83D\uDE00 senang"))
-        assertEquals("?", profileInitial(" "))
-    }
 }

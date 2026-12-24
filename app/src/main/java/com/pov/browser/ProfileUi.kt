@@ -2,6 +2,7 @@ package com.pov.browser
 
 import androidx.compose.animation.core.Animatable
 import androidx.compose.animation.core.tween
+import androidx.compose.foundation.Image
 import androidx.compose.foundation.background
 import androidx.compose.foundation.border
 import androidx.compose.foundation.clickable
@@ -55,17 +56,15 @@ import androidx.compose.ui.graphics.Color
 import androidx.compose.ui.graphics.graphicsLayer
 import androidx.compose.ui.input.pointer.pointerInput
 import androidx.compose.ui.platform.LocalContext
+import androidx.compose.ui.res.painterResource
 import androidx.compose.ui.res.stringArrayResource
 import androidx.compose.ui.res.stringResource
 import androidx.compose.ui.semantics.Role
-import androidx.compose.ui.semantics.clearAndSetSemantics
 import androidx.compose.ui.semantics.contentDescription
 import androidx.compose.ui.semantics.semantics
-import androidx.compose.ui.text.font.FontWeight
 import androidx.compose.ui.text.style.TextOverflow
 import androidx.compose.ui.unit.Dp
 import androidx.compose.ui.unit.dp
-import androidx.compose.ui.unit.sp
 import kotlinx.coroutines.delay
 import kotlinx.coroutines.launch
 
@@ -201,34 +200,36 @@ private val DarkThemeColors = listOf(
     0xFF6FA8FF, 0xFF6CCB78, 0xFFC09BFF, 0xFFFF8080, 0xFFFFAB5C, 0xFFFF8FC0, 0xFF45CFC1, 0xFFA7BAC4,
 ).map { Color(it) }
 
-/** Deep tones on light, bright tones on dark, so both the letter and the dot stay readable. */
+/** Deep tones on light, bright tones on dark, so the dot in the address bar stays readable. */
 @Composable
 @ReadOnlyComposable
 fun profileColor(color: Int): Color =
     (if (isSystemInDarkTheme()) DarkThemeColors else LightThemeColors).let { it[color.mod(it.size)] }
 
-@Composable
-fun ProfileAvatar(profile: BrowserProfile, size: Dp, modifier: Modifier = Modifier) {
-    Box(
-        modifier = modifier
-            .size(size)
-            .clip(CircleShape)
-            .background(profileColor(profile.color))
-            .clearAndSetSemantics { },
-        contentAlignment = Alignment.Center,
-    ) {
-        Text(
-            text = profileInitial(profile.name),
-            color = MaterialTheme.colorScheme.surface,
-            fontSize = (size.value * 0.46f).sp,
-            lineHeight = (size.value * 0.46f).sp,
-            fontWeight = FontWeight.SemiBold,
-        )
-    }
-}
+/** One mascot per profile color, in the same order. */
+private val Mascots = listOf(
+    R.drawable.mascot_whale,
+    R.drawable.mascot_frog,
+    R.drawable.mascot_owl,
+    R.drawable.mascot_crab,
+    R.drawable.mascot_fox,
+    R.drawable.mascot_axolotl,
+    R.drawable.mascot_octopus,
+    R.drawable.mascot_penguin,
+)
 
-internal fun profileInitial(name: String): String =
-    name.trim().let { if (it.isEmpty()) "?" else String(Character.toChars(it.codePointAt(0))).uppercase() }
+@Composable
+fun ProfileAvatar(profile: BrowserProfile, size: Dp, modifier: Modifier = Modifier) =
+    Mascot(profile.color, modifier.size(size))
+
+@Composable
+private fun Mascot(color: Int, modifier: Modifier = Modifier) {
+    Image(
+        painterResource(Mascots[color.mod(Mascots.size)]),
+        contentDescription = null,
+        modifier = modifier.clip(RoundedCornerShape(percent = 25)),
+    )
+}
 
 @OptIn(ExperimentalMaterial3Api::class)
 @Composable
@@ -301,38 +302,37 @@ fun ProfileSheet(
             }
         }
     }
-    if (adding) {
-        ProfileEditor(
-            list = list,
-            profile = null,
-            onSave = { name, color ->
-                adding = false
-                switchTo(profiles.add(name, color))
-            },
-            onDelete = {},
-            onDismiss = { adding = false },
-        )
-    }
-    editing?.let { profile ->
-        ProfileEditor(
-            list = list,
-            profile = profile,
-            onSave = { name, color ->
-                editing = null
-                profiles.edit(profile.id, name, color)
-            },
-            onDelete = {
-                editing = null
-                val next = list.successorOf(profile.id)
-                when {
-                    next == null -> Unit
-                    profile.id == list.activeId -> switchTo(next) { profiles.delete(profile.id) }
-                    else -> profiles.delete(profile.id)
-                }
-            },
-            onDismiss = { editing = null },
-        )
-    }
+    if (adding) ProfileDialog(profiles, null, ::switchTo) { adding = false }
+    editing?.let { ProfileDialog(profiles, it, ::switchTo) { editing = null } }
+}
+
+/** Adds a profile, or edits or deletes [profile]. */
+@Composable
+fun ProfileDialog(
+    profiles: Profiles,
+    profile: BrowserProfile?,
+    onSwitch: (BrowserProfile, () -> Unit) -> Unit,
+    onDismiss: () -> Unit,
+) {
+    val list = profiles.list
+    ProfileEditor(
+        list = list,
+        profile = profile,
+        onSave = { name, color ->
+            onDismiss()
+            if (profile == null) onSwitch(profiles.add(name, color)) {} else profiles.edit(profile.id, name, color)
+        },
+        onDelete = {
+            onDismiss()
+            val next = profile?.let { list.successorOf(it.id) }
+            when {
+                profile == null || next == null -> Unit
+                profile.id == list.activeId -> onSwitch(next) { profiles.delete(profile.id) }
+                else -> profiles.delete(profile.id)
+            }
+        },
+        onDismiss = onDismiss,
+    )
 }
 
 @Composable
@@ -422,7 +422,7 @@ private fun ProfileEditor(
                     },
                     shape = RoundedCornerShape(14.dp),
                 )
-                ColorPicker(color, onPick = { color = it })
+                MascotPicker(color, onPick = { color = it })
                 if (profile != null && list.profiles.size > 1) {
                     TextButton(onClick = { confirming = true }) {
                         Text(stringResource(R.string.profile_delete), color = MaterialTheme.colorScheme.error)
@@ -440,8 +440,8 @@ private fun ProfileEditor(
 }
 
 @Composable
-private fun ColorPicker(selected: Int, onPick: (Int) -> Unit) {
-    val names = stringArrayResource(R.array.profile_colors)
+private fun MascotPicker(selected: Int, onPick: (Int) -> Unit) {
+    val names = stringArrayResource(R.array.profile_mascots)
     Column(Modifier.selectableGroup()) {
         for (row in (0 until PROFILE_COLORS).chunked(4)) {
             Row(Modifier.fillMaxWidth()) {
@@ -449,19 +449,18 @@ private fun ColorPicker(selected: Int, onPick: (Int) -> Unit) {
                     Box(
                         modifier = Modifier
                             .weight(1f)
-                            .height(52.dp)
+                            .height(68.dp)
                             .selectable(selected = color == selected, role = Role.RadioButton) { onPick(color) }
                             .semantics { contentDescription = names[color] },
                         contentAlignment = Alignment.Center,
                     ) {
-                        val ring = if (color == selected) MaterialTheme.colorScheme.onSurface else Color.Transparent
-                        Box(
+                        val ring = if (color == selected) MaterialTheme.colorScheme.primary else Color.Transparent
+                        Mascot(
+                            color,
                             Modifier
-                                .size(42.dp)
-                                .border(2.dp, ring, CircleShape)
-                                .padding(5.dp)
-                                .clip(CircleShape)
-                                .background(profileColor(color)),
+                                .size(60.dp)
+                                .border(3.dp, ring, RoundedCornerShape(percent = 28))
+                                .padding(5.dp),
                         )
                     }
                 }

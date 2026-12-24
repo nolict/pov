@@ -153,6 +153,8 @@ fun BrowserScreen(
     var panel by remember { mutableStateOf<Panel?>(null) }
     var menuOpen by remember { mutableStateOf(false) }
     var profilesOpen by remember { mutableStateOf(false) }
+    var addingProfile by remember { mutableStateOf(false) }
+    var customizing by remember { mutableStateOf(false) }
     var confirmLeaveIncognito by remember { mutableStateOf(false) }
     var siteToClear by remember { mutableStateOf<String?>(null) }
     var languagePickerOpen by remember { mutableStateOf(false) }
@@ -165,7 +167,7 @@ fun BrowserScreen(
     val motion = remember { TabMotion(controller, scope) }
     val activeTab = controller.activeTab
     val barTab = motion.currentTab
-    val homeSites by remember(controller) { derivedStateOf { controller.frequentlyVisited() } }
+    val recent by remember(controller) { derivedStateOf { controller.history.take(10) } }
 
     LaunchedEffect(barTab?.id, barTab?.url) {
         if (!editing) address = displayAddress(barTab)
@@ -215,6 +217,8 @@ fun BrowserScreen(
         panel = null
         menuOpen = false
         profilesOpen = false
+        addingProfile = false
+        customizing = false
         clearInput()
         onLinkOpened()
     }
@@ -259,18 +263,18 @@ fun BrowserScreen(
             ) {
                 val home: @Composable () -> Unit = {
                     HomePage(
-                        sites = homeSites,
+                        profile = profile,
+                        profiles = if (profiles.supported) profiles.list.profiles else emptyList(),
+                        recent = recent,
                         iconFor = { url -> controller.siteIconFor(url) },
                         onRequestIcon = { url -> controller.requestSiteIcon(url) },
-                        onSearch = { addressFocus.requestFocus() },
                         onOpen = onHomeOpen,
                         modifier = Modifier.fillMaxSize(),
-                        profile = profile.takeIf { profiles.supported && !profile.incognito },
-                        onProfiles = {
-                            clearInput()
-                            profilesOpen = true
-                        },
-                        incognito = controller.incognito,
+                        onSwitch = { onSwitchProfile(it) {} },
+                        onProfiles = { profilesOpen = true },
+                        onAddProfile = { addingProfile = true },
+                        onCustomize = { customizing = true },
+                        onHistory = { panel = Panel.History },
                     )
                 }
                 val picture: @Composable (BrowserTab) -> Unit = { tab ->
@@ -521,6 +525,8 @@ fun BrowserScreen(
                 incognitoActive = incognitoActive,
             )
         }
+        if (addingProfile) ProfileDialog(profiles, null, onSwitchProfile) { addingProfile = false }
+        if (customizing) ProfileDialog(profiles, profile, onSwitchProfile) { customizing = false }
         if (confirmLeaveIncognito) {
             AlertDialog(
                 onDismissRequest = { confirmLeaveIncognito = false },
