@@ -57,14 +57,13 @@ class TabMotion(private val controller: BrowserController, private val scope: Co
 
     var open by mutableStateOf(false)
         private set
-    var query by mutableStateOf("")
     var geometry by mutableStateOf<DeckGeometry?>(null)
 
     /** Set to make every unpinned card fly away before the tabs are closed. */
     var closeAll by mutableStateOf(false)
 
     /** Set to bring the closed tabs back from where they flew to. */
-    var undoCloseAll by mutableStateOf(false)
+    var undoClose by mutableStateOf(false)
     var neighbour by mutableStateOf<BrowserTab?>(null)
         private set
     var cover by mutableStateOf<BrowserTab?>(null)
@@ -77,16 +76,7 @@ class TabMotion(private val controller: BrowserController, private val scope: Co
     private var settling: Job? = null
     private var reveal: Job? = null
 
-    val tabs: List<BrowserTab> by derivedStateOf {
-        val keyword = query.trim()
-        if (keyword.isEmpty()) {
-            controller.tabs.toList()
-        } else {
-            controller.tabs.filter {
-                it.title.contains(keyword, ignoreCase = true) || it.url.contains(keyword, ignoreCase = true)
-            }
-        }
-    }
+    val tabs: List<BrowserTab> get() = controller.tabs
 
     /** The tab the user is heading to, which the address bar should already describe. */
     val currentTab: BrowserTab? by derivedStateOf {
@@ -271,7 +261,6 @@ class TabMotion(private val controller: BrowserController, private val scope: Co
         val fromDeck = controller.deckOpen
         controller.deckOpen = false
         pendingId = null
-        query = ""
         controller.selectTab(id, capture = !fromDeck)
         val covered = cover ?: return
         reveal?.cancel()

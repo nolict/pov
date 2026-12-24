@@ -91,12 +91,18 @@ data class BrowserTab(
     val desktopMode: Boolean = false,
 )
 
-/** Tabs removed by "close all", kept for undo; [placeholderId] is the home tab opened in their place. */
+/** Tabs closed in the deck in that order, kept for undo; [placeholderId] is the home tab opened in their place. */
 data class ClosedTabs(
     val tabs: List<IndexedValue<BrowserTab>>,
     val activeId: Long,
+    val pictures: Map<Long, Bitmap> = emptyMap(),
     val placeholderId: Long? = null,
 )
+
+/** Puts [closed] back in reverse, so that every index is right again when it is used. */
+internal fun <T> reinsertClosed(tabs: MutableList<T>, closed: List<IndexedValue<T>>) {
+    for ((index, tab) in closed.asReversed()) tabs.add(index.coerceAtMost(tabs.size), tab)
+}
 
 /** A popup held back until the user chooses to open it. */
 data class BlockedPopup(val id: Long, val url: String)
@@ -376,14 +382,15 @@ class BrowserController(private val activity: Activity) {
         persistTabs()
     }
 
-    fun closeTab(id: Long) {
+    fun closeTab(id: Long, undoable: Boolean = false) {
         val index = tabs.indexOfFirst { it.id == id }
         if (index < 0 || tabs[index].pinned) return
+        if (undoable) rememberClosed(listOf(IndexedValue(index, tabs[index])))
         // Destroying blocks the main thread, so let the other cards glide into the gap first.
         destroyWebView(id, delayMs = 500)
         tabs.removeAt(index)
         if (tabs.isEmpty()) {
-            newTab()
+            openPlaceholder()
             return
         }
         if (activeTabId == id) {
@@ -401,17 +408,16 @@ class BrowserController(private val activity: Activity) {
     }
 
     fun closeAllTabs() {
-        val closable = tabs.filter { !it.pinned }
+        // Last first, so that every index is still right at the moment its tab leaves.
+        val closable = tabs.withIndex().filter { !it.value.pinned }.reversed()
         if (closable.isEmpty()) return
-        val closed = ClosedTabs(tabs.withIndex().filter { !it.value.pinned }, activeTabId)
-        for (tab in closable) destroyWebView(tab.id)
+        rememberClosed(closable)
+        for ((_, tab) in closable) destroyWebView(tab.id)
         tabs.removeAll { !it.pinned }
         if (tabs.isEmpty()) {
-            newTab()
-            closedTabs = closed.copy(placeholderId = activeTabId)
+            openPlaceholder()
             return
         }
-        closedTabs = closed
         if (tabs.none { it.id == activeTabId }) {
             activeTabId = tabs.last().id
         }
@@ -419,20 +425,46 @@ class BrowserController(private val activity: Activity) {
         persistTabs()
     }
 
-    fun undoCloseAllTabs() {
-        val closed = closedTabs ?: return
+    private fun rememberClosed(closing: List<IndexedValue<BrowserTab>>) {
+        val before = closedTabs
+        // An empty home tab that only fills in for the closed ones is not worth restoring.
+        val kept = closing.filter { (_, tab) ->
+            tab.id != before?.placeholderId && !(tabs.size == 1 && tab.url == HOME_PAGE)
+        }
+        if (kept.isEmpty()) return
+        closedTabs = ClosedTabs(
+            tabs = before?.tabs.orEmpty() + kept,
+            activeId = before?.activeId ?: activeTabId,
+            pictures = before?.pictures.orEmpty() +
+                kept.mapNotNull { (_, tab) -> thumbnails[tab.id]?.let { tab.id to it } },
+            placeholderId = before?.placeholderId,
+        )
+    }
+
+    private fun openPlaceholder() {
+        newTab()
+        closedTabs = closedTabs?.copy(placeholderId = activeTabId)
+    }
+
+    /** Brings back every remembered tab; returns their ids, the one closed last first. */
+    fun undoCloseTabs(): List<Long> {
+        val closed = closedTabs ?: return emptyList()
         closedTabs = null
         tabs.removeAll { it.id == closed.placeholderId && it.url == HOME_PAGE }
-        for ((index, tab) in closed.tabs) {
-            // The page reloads, so its back history is gone.
-            tabs.add(
-                index.coerceAtMost(tabs.size),
-                tab.copy(loading = false, canGoBack = false, canGoForward = false),
+        // New ids: the old WebViews may still report to theirs. The page reloads, so its back history is gone.
+        val ids = closed.tabs.associate { (_, tab) -> tab.id to nextId++ }
+        val restored = closed.tabs.map { (index, tab) ->
+            IndexedValue(
+                index,
+                tab.copy(id = ids.getValue(tab.id), loading = false, canGoBack = false, canGoForward = false),
             )
         }
-        activeTabId = closed.activeId
+        for ((id, picture) in closed.pictures) thumbnails[ids.getValue(id)] = picture
+        reinsertClosed(tabs, restored)
+        activeTabId = ids[closed.activeId] ?: closed.activeId.takeIf { id -> tabs.any { it.id == id } } ?: tabs.last().id
         showActiveTab()
         persistTabs()
+        return restored.map { it.value.id }.reversed()
     }
 
     fun forgetClosedTabs() {
