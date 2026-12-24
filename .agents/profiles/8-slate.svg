@@ -1,0 +1,23 @@
+<svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 256 256" width="256" height="256">
+<title>slate</title>
+<rect width="256" height="256" fill="#EFF3F6"/>
+<path fill="#E3EBF1" d="M92,40 L164,40 L153.9,66.6 L102.1,66.6Z"/>
+<path fill="#AEBFCC" d="M164,40 L214,90 L189.9,102.6 L153.9,66.6Z"/>
+<path fill="#647A8B" d="M214,90 L214,182 L189.9,168.8 L189.9,102.6Z"/>
+<path fill="#3B4C5A" d="M214,182 L164,230 L92,230 L42,182 L66.1,168.8 L102.1,203.4 L153.9,203.4 L189.9,168.8Z"/>
+<path fill="#647A8B" d="M42,182 L42,90 L66.1,102.6 L66.1,168.8Z"/>
+<path fill="#E3EBF1" d="M42,90 L92,40 L102.1,66.6 L66.1,102.6Z"/>
+<path fill="#131C24" d="M100.6,62.8 L155.4,62.8 L193.4,100.8 L193.4,170.7 L155.4,207.2 L100.6,207.2 L62.6,170.7 L62.6,100.8Z"/>
+<path fill="#25333F" d="M100.6,62.8 L155.4,62.8 L175.5,83 L64.1,172.1 L62.6,170.7 L62.6,100.8Z"/>
+<path fill="none" stroke="#AEBFCC" stroke-width="5" stroke-linecap="round" stroke-linejoin="round" d="M81,88L103,88"/>
+<path fill="none" stroke="#AEBFCC" stroke-width="5" stroke-linecap="round" stroke-linejoin="round" d="M86.5,78.43L97.5,97.57"/>
+<path fill="none" stroke="#AEBFCC" stroke-width="5" stroke-linecap="round" stroke-linejoin="round" d="M86.5,97.57L97.5,78.43"/>
+<path fill="none" stroke="#AEBFCC" stroke-width="5" stroke-linecap="round" stroke-linejoin="round" d="M152,186L176,186"/>
+<path fill="none" stroke="#AEBFCC" stroke-width="5" stroke-linecap="round" stroke-linejoin="round" d="M158,175.56L170,196.44"/>
+<path fill="none" stroke="#AEBFCC" stroke-width="5" stroke-linecap="round" stroke-linejoin="round" d="M158,196.44L170,175.56"/>
+<path fill="#FFFFFF" d="M81,132A19,19 0 1,1 119,132A19,19 0 1,1 81,132Z"/>
+<path fill="#131C24" d="M89,132A11.0,11.0 0 1,1 111,132A11.0,11.0 0 1,1 89,132Z"/>
+<path fill="#FFFFFF" d="M137,132A19,19 0 1,1 175,132A19,19 0 1,1 137,132Z"/>
+<path fill="#131C24" d="M145,132A11.0,11.0 0 1,1 167,132A11.0,11.0 0 1,1 145,132Z"/>
+<path fill="none" stroke="#E3EBF1" stroke-width="7" stroke-linecap="round" stroke-linejoin="round" d="M118,166Q128,166 138,166"/>
+</svg>

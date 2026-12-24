@@ -1,0 +1,16 @@
+<svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 256 256" width="256" height="256">
+<title>teal</title>
+<rect width="256" height="256" fill="#EAFBF7"/>
+<path fill="#5ED9C2" d="M128,26 L219.8,79 L188.6,97 L128,62Z"/>
+<path fill="#0E9A8C" d="M219.8,79 L219.8,185 L188.6,167 L188.6,97Z"/>
+<path fill="#075E63" d="M219.8,185 L128,238 L36.2,185 L67.4,167 L128,202 L188.6,167Z"/>
+<path fill="#0E9A8C" d="M36.2,185 L36.2,79 L67.4,97 L67.4,167Z"/>
+<path fill="#BDF4E6" d="M36.2,79 L128,26 L128,62 L67.4,97Z"/>
+<path fill="#062E35" d="M128,57.8 L192.3,94.9 L192.3,169.1 L128,206.2 L63.7,169.1 L63.7,94.9Z"/>
+<path fill="#0E444A" d="M128,57.8 L171.7,83 L64,169.2 L63.7,169.1 L63.7,94.9Z"/>
+<path fill="#FFFFFF" d="M80,124A20,20 0 1,1 120,124A20,20 0 1,1 80,124Z"/>
+<path fill="#062E35" d="M84.4,120A11.6,11.6 0 1,1 107.6,120A11.6,11.6 0 1,1 84.4,120Z"/>
+<path fill="#FFFFFF" d="M136,124A20,20 0 1,1 176,124A20,20 0 1,1 136,124Z"/>
+<path fill="#062E35" d="M140.4,120A11.6,11.6 0 1,1 163.6,120A11.6,11.6 0 1,1 140.4,120Z"/>
+<path fill="none" stroke="#BDF4E6" stroke-width="7" stroke-linecap="round" stroke-linejoin="round" d="M114,160Q128,174 142,160"/>
+</svg>

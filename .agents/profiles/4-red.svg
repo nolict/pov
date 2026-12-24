@@ -1,0 +1,21 @@
+<svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 256 256" width="256" height="256">
+<title>red</title>
+<rect width="256" height="256" fill="#FFECE8"/>
+<path fill="#FF8A7E" d="M44,140 L22,44 L62,140Z"/>
+<path fill="#CF3A38" d="M22,44 L84,112 L62,140Z"/>
+<path fill="#FF8A7E" d="M172,112 L234,44 L194,140Z"/>
+<path fill="#CF3A38" d="M234,44 L212,140 L194,140Z"/>
+<path fill="#FFD0C9" d="M94,90 L162,90 L151.8,111 L104.2,111Z"/>
+<path fill="#FF8A7E" d="M162,90 L216,136 L189.6,143.2 L151.8,111Z"/>
+<path fill="#CF3A38" d="M216,136 L208,196 L184,185.2 L189.6,143.2Z"/>
+<path fill="#8A1F28" d="M208,196 L166,228 L90,228 L48,196 L72,185.2 L101.4,207.6 L154.6,207.6 L184,185.2Z"/>
+<path fill="#CF3A38" d="M48,196 L40,136 L66.4,143.2 L72,185.2Z"/>
+<path fill="#FFD0C9" d="M40,136 L94,90 L104.2,111 L66.4,143.2Z"/>
+<path fill="#350B12" d="M102.8,108.2 L153.2,108.2 L193.1,142.2 L187.2,186.6 L156.1,210.3 L99.9,210.3 L68.8,186.6 L62.9,142.2Z"/>
+<path fill="#54161F" d="M102.8,108.2 L153.2,108.2 L163.9,117.3 L73.1,189.9 L68.8,186.6 L62.9,142.2Z"/>
+<path fill="#FFFFFF" d="M80,152A19,19 0 1,1 118,152A19,19 0 1,1 80,152Z"/>
+<path fill="#350B12" d="M92,156A11.0,11.0 0 1,1 114,156A11.0,11.0 0 1,1 92,156Z"/>
+<path fill="#FFFFFF" d="M138,152A19,19 0 1,1 176,152A19,19 0 1,1 138,152Z"/>
+<path fill="#350B12" d="M150,156A11.0,11.0 0 1,1 172,156A11.0,11.0 0 1,1 150,156Z"/>
+<path fill="none" stroke="#FFD0C9" stroke-width="7" stroke-linecap="round" stroke-linejoin="round" d="M113,184Q128,198 143,184"/>
+</svg>

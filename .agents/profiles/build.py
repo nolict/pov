@@ -1,62 +1,85 @@
-"""Draws the eight profile mascots as SVG masters and Android vectors. Order matches the eight profile colours."""
-import os
-INK="#17305F"; WHITE="#FFFFFF"; CREAM="#FFF4DF"
-def f(c,d): return ("fill",c,0,d)
-def s(c,w,d): return ("stroke",c,w,d)
-def o(c,x,y,rx,ry=None):
-    ry=ry or rx; return f(c,f"M{x-rx},{y}A{rx},{ry} 0 1,1 {x+rx},{y}A{rx},{ry} 0 1,1 {x-rx},{y}Z")
-def eyes(x1,x2,y,r,dx,dy): return [p for x in (x1,x2) for p in (o(WHITE,x,y,r), o(INK,x+dx,y+dy,round(r*.56,1)))]
-B="#2C63C8"; G="#3F8F5A"; P="#6B4A8E"; R="#D4483E"; O="#E27C30"; K="#F09AB8"; T="#1F7F78"; S="#44566A"
+"""Draws the eight obsidian mascots as SVG masters and Android vectors. Order matches the eight profile colours.
+
+Same language as the Pov logo: bevelled facets lit from the top left around a dark core, which is the face here."""
+import glob, math, os
+WHITE="#FFFFFF"
+def poly(c,pts): return ("fill",c,0,"M"+" L".join(f"{round(x,1):g},{round(y,1):g}" for x,y in pts)+"Z")
+def line(c,w,d): return ("stroke",c,w,d)
+def dot(c,x,y,r): return ("fill",c,0,f"M{x-r:g},{y:g}A{r},{r} 0 1,1 {x+r:g},{y:g}A{r},{r} 0 1,1 {x-r:g},{y:g}Z")
+def scale(pts,k,cx,cy): return [(cx+(x-cx)*k,cy+(y-cy)*k) for x,y in pts]
+def tone(a,b):
+    """Which of the four facet tones an edge gets; the outline runs clockwise."""
+    dx,dy=b[0]-a[0],b[1]-a[1]; lit=(dx*.97-dy*.25)/math.hypot(dx,dy)
+    return 0 if lit>.85 else 1 if lit>.5 else 2 if lit>-.5 else 3
+def gloss(pts,cx,cy):
+    """The part of the core above a slanted line: the glassy sheen of obsidian."""
+    side=lambda p:(p[0]-cx)*.8+(p[1]-cy)+14
+    out=[]
+    for a,b in zip(pts,pts[1:]+pts[:1]):
+        if side(a)<=0: out.append(a)
+        if side(a)*side(b)<0:
+            t=side(a)/(side(a)-side(b)); out.append((a[0]+(b[0]-a[0])*t,a[1]+(b[1]-a[1])*t))
+    return out
+def stone(c,pts,k,cx,cy):
+    core=scale(pts,k,cx,cy); under=scale(pts,k-.04,cx,cy); n=len(pts); facets=[]
+    # Neighbours of one tone become one shape, and all reach under the core, so no hairlines show.
+    for i in range(n):
+        j=(i+1)%n; t=tone(pts[i],pts[j])
+        if facets and facets[-1][0]==t: facets[-1][1].append(j)
+        else: facets.append((t,[i,j]))
+    return [poly(c[t],[pts[i] for i in e]+[under[i] for i in reversed(e)]) for t,e in facets]+[poly(c[4],core),poly(c[5],gloss(core,cx,cy))]
+def shard(c,left,tip,right,foot): return [poly(c[1],[left,tip,foot]),poly(c[2],[tip,right,foot])]
+def eyes(c,x,y,r,dx=0,dy=0): return [p for s in (-1,1) for p in (dot(WHITE,128+s*x,y,r),dot(c[4],128+s*x+dx,y+dy,round(r*.58,1)))]
+def smile(c,y,w,h): return [line(c[0],7,f"M{128-w},{y}Q128,{y+h} {128+w},{y}")]
+def hexagon(cx,cy,r,w=.866): return [(cx,cy-r),(cx+r*w,cy-r/2),(cx+r*w,cy+r/2),(cx,cy+r),(cx-r*w,cy+r/2),(cx-r*w,cy-r/2)]
+
+# lightest, light, mid, dark facets, core, sheen, background
+BLUE=("#C4DDFF","#7DB2FF","#2F6FD6","#1A438F","#0A1E40","#16325F","#E6F0FF")
+GREEN=("#CDF3C9","#84D68A","#349150","#1C5C38","#08291A","#133F2A","#EAF8E6")
+PURPLE=("#E4D0FF","#B78BF5","#7A45C2","#4A2682","#1F0F3B","#341D5A","#F3EBFF")
+RED=("#FFD0C9","#FF8A7E","#CF3A38","#8A1F28","#350B12","#54161F","#FFECE8")
+ORANGE=("#FFE0B0","#FFB057","#D96A1C","#8F3F0E","#361706","#55280F","#FFF3E0")
+PINK=("#FFD6E8","#FF97C3","#D2498A","#8C2459","#380C24","#581A3B","#FFEDF5")
+TEAL=("#BDF4E6","#5ED9C2","#0E9A8C","#075E63","#062E35","#0E444A","#EAFBF7")
+SLATE=("#E3EBF1","#AEBFCC","#647A8B","#3B4C5A","#131C24","#25333F","#EFF3F6")
 M={
-"whale":("#C9E0EF",[
-  s(WHITE,13,"M128,84V54C128,30 98,26 92,48"),s(WHITE,13,"M128,54C128,30 158,26 164,48"),
-  f(B,"M24,256V176C24,112 72,80 128,80C184,80 232,112 232,176V256Z"),
-  f("#A9C8F0","M52,256C52,214 86,196 128,196C170,196 204,214 204,256Z"),
-  s(B,7,"M104,222V256M128,218V256M152,222V256"),*eyes(80,176,152,22,5,-4)]),
-"frog":("#F5DE97",[
-  o(G,78,96,42),o(G,178,96,42),f(G,"M28,256V178C28,128 72,104 128,104C184,104 228,128 228,178V256Z"),
-  *eyes(78,178,94,28,-7,4),s(INK,9,"M72,170C96,198 160,198 184,170"),o("#8CC48F",54,186,13),o("#8CC48F",202,186,13)]),
-"owl":("#F4CDB9",[
-  f(P,"M40,46C66,68 98,70 128,70C158,70 190,68 216,46C222,82 218,120 218,256H38C38,120 34,82 40,46Z"),
-  o("#C9B2DC",86,126,43),o("#C9B2DC",170,126,43),*eyes(86,170,126,29,0,-8),
-  f("#F2B040","M112,146H144L128,176Z"),s("#C9B2DC",8,"M80,204L94,218L108,204M114,204L128,218L142,204M148,204L162,218L176,204M97,234L111,248L125,234M131,234L145,248L159,234")]),
-"crab":("#BFDED6",[
-  s(R,20,"M62,200C34,190 30,168 36,144M194,200C222,190 226,168 220,144"),
-  f(R,"M10,112A34,34 0 0,1 30,80L42,108L58,82A34,34 0 1,1 10,112Z"),f(R,"M246,112A34,34 0 0,0 226,80L214,108L198,82A34,34 0 1,0 246,112Z"),
-  s(R,16,"M105,160V104M151,160V104"),f(R,"M40,214C40,168 80,146 128,146C176,146 216,168 216,214C216,232 210,246 202,256H54C46,246 40,232 40,214Z"),
-  *eyes(105,151,98,21,5,4),s(INK,9,"M108,200C116,212 140,212 148,200"),o("#F08A78",74,204,12),o("#F08A78",182,204,12)]),
-"fox":("#CFE2C3",[
-  f("#B95C1C","M54,256C54,214 90,200 128,200C166,200 202,214 202,256Z"),
-  f(O,"M36,42C36,32 46,28 54,34L106,76H150L202,34C210,28 220,32 220,42V138C220,192 172,232 128,232C84,232 36,192 36,138Z"),
-  f("#8A3F12","M54,62L84,86L54,108ZM202,62L172,86L202,108Z"),
-  f(CREAM,"M36,144C84,142 114,162 128,196C142,162 172,142 220,144C218,194 172,232 128,232C84,232 38,194 36,144Z"),
-  *eyes(88,168,130,21,-5,-3),f(INK,"M112,200C112,192 144,192 144,200C144,210 134,218 128,218C122,218 112,210 112,200Z")]),
-"axolotl":("#B9D9E6",[
-  s("#C8527C",17,"M66,132L30,84M58,152L16,140M62,176L22,196M190,132L226,84M198,152L240,140M194,176L234,196"),
-  f("#E07FA2","M76,256C76,220 100,206 128,206C156,206 180,220 180,256Z"),
-  f(K,"M128,90C182,90 212,120 212,158C212,200 174,218 128,218C82,218 44,200 44,158C44,120 74,90 128,90Z"),
-  *eyes(80,176,148,18,4,4),s(INK,8,"M106,172C114,186 142,186 150,172"),o("#F6BFD0",68,180,12),o("#F6BFD0",188,180,12)]),
-"octopus":("#F6CBC2",[
-  s(T,30,"M70,170V212C70,238 46,242 34,226M108,180V262M148,180V262M186,170V212C186,238 210,242 222,226"),
-  f(T,"M128,38C182,38 210,76 210,122C210,164 200,196 128,196C56,196 46,164 46,122C46,76 74,38 128,38Z"),
-  o("#5DB0A6",98,68,11),o("#5DB0A6",126,60,6),*eyes(94,162,126,25,-6,-5),o(INK,128,168,9),
-  o("#5DB0A6",108,216,6),o("#5DB0A6",108,238,6),o("#5DB0A6",148,216,6),o("#5DB0A6",148,238,6)]),
-"penguin":("#F6E3B4",[
-  f(S,"M128,40C184,40 212,82 212,136V256H44V136C44,82 72,40 128,40Z"),
-  f(WHITE,"M128,112C138,88 184,84 188,124C190,150 176,166 170,176C188,196 192,226 192,256H64C64,226 68,196 86,176C80,166 66,150 68,124C72,84 118,88 128,112Z"),
-  o(INK,98,126,12),o(INK,158,126,12),f("#F0953A","M106,146C106,138 150,138 150,146C150,158 136,168 128,168C120,168 106,158 106,146Z"),
-  o("#F6C0AE",84,152,9),o("#F6C0AE",172,152,9)]),
+"blue":(BLUE,  # a cut gem
+  stone(BLUE,[(78,62),(178,62),(224,118),(128,232),(32,118)],.7,128,132)+eyes(BLUE,25,124,18,4,-3)+smile(BLUE,157,12,12)),
+"green":(GREEN,  # a wide boulder with a pebble on top
+  stone(GREEN,[(112,54),(144,48),(164,66),(152,88),(110,88),(98,72)],.5,130,70)+
+  stone(GREEN,[(84,84),(168,80),(218,116),(236,178),(204,224),(52,224),(20,180),(40,118)],.74,128,156)+eyes(GREEN,36,146,20,-5,2)+smile(GREEN,180,24,18)),
+"purple":(PURPLE,  # a tall crystal between two small ones
+  shard(PURPLE,(28,226),(48,124),(92,226),(62,232))+shard(PURPLE,(164,226),(210,140),(230,226),(196,232))+
+  stone(PURPLE,[(116,24),(172,66),(186,196),(150,234),(104,234),(70,196),(78,70)],.72,128,142)+eyes(PURPLE,21,122,17,0,-5)+[dot(PURPLE[0],128,160,7)]),
+"red":(RED,  # two raised shards
+  shard(RED,(44,140),(22,44),(84,112),(62,140))+shard(RED,(172,112),(234,44),(212,140),(194,140))+
+  stone(RED,[(94,90),(162,90),(216,136),(208,196),(166,228),(90,228),(48,196),(40,136)],.74,128,160)+eyes(RED,29,152,19,4,4)+smile(RED,184,15,14)),
+"orange":(ORANGE,  # pointed ears
+  shard(ORANGE,(46,118),(50,28),(118,84),(80,118))+shard(ORANGE,(138,84),(206,28),(210,118),(176,118))+
+  stone(ORANGE,[(92,78),(164,78),(216,112),(204,172),(128,230),(52,172),(40,112)],.74,128,142)+eyes(ORANGE,31,132,19,-5,-3)+[poly(ORANGE[1],[(116,164),(140,164),(128,178)])]),
+"pink":(PINK,  # shards fanned out on both sides
+  shard(PINK,(82,112),(38,52),(110,84),(100,110))+shard(PINK,(60,150),(8,118),(76,122),(84,146))+shard(PINK,(76,188),(16,196),(62,158),(90,170))+
+  shard(PINK,(146,84),(218,52),(174,112),(156,110))+shard(PINK,(180,122),(248,118),(196,150),(172,146))+shard(PINK,(194,158),(240,196),(180,188),(166,170))+
+  stone(PINK,[(128,72),(180,92),(204,144),(182,196),(128,218),(74,196),(52,144),(76,92)],.76,128,145)+eyes(PINK,27,138,18,4,3)+smile(PINK,168,14,14)),
+"teal":(TEAL,  # the Pov logo itself
+  stone(TEAL,hexagon(128,132,106),.7,128,132)+eyes(TEAL,28,124,20,-4,-4)+smile(TEAL,160,14,14)),
+"slate":(SLATE,  # snowflake obsidian
+  stone(SLATE,[(92,40),(164,40),(214,90),(214,182),(164,230),(92,230),(42,182),(42,90)],.76,128,135)+
+  [line(SLATE[1],5,f"M{x-a:g},{y-b:g}L{x+a:g},{y+b:g}") for x,y,r in ((92,88,11),(164,186,12)) for a,b in ((r,0),(r/2,r*.87),(r/2,-r*.87))]+
+  eyes(SLATE,28,132,19,0,0)+smile(SLATE,166,10,0)),
 }
 if __name__=="__main__":
-    here=os.path.dirname(os.path.abspath(__file__))
-    for i,(n,(bg,ps)) in enumerate(M.items(),1):
+    here=os.path.dirname(os.path.abspath(__file__)); res=f"{here}/../../app/src/main/res/drawable"
+    for old in glob.glob(f"{here}/[1-8]-*.svg")+glob.glob(f"{res}/mascot_*.xml"): os.remove(old)
+    for i,(n,(c,ps)) in enumerate(M.items(),1):
+        bg=c[6]
         b=f'<rect width="256" height="256" fill="{bg}"/>\n'+"\n".join(f'<path fill="{c}" d="{d}"/>' if k=="fill" else f'<path fill="none" stroke="{c}" stroke-width="{w}" stroke-linecap="round" stroke-linejoin="round" d="{d}"/>' for k,c,w,d in ps)
         open(f"{here}/{i}-{n}.svg","w").write(f'<svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 256 256" width="256" height="256">\n<title>{n}</title>\n{b}\n</svg>\n')
         a=f'    <path\n        android:fillColor="{bg}"\n        android:pathData="M0,0h256v256h-256z" />\n'
         for k,c,w,d in ps:
             attrs=[f'fillColor="{c}"'] if k=="fill" else [f'strokeColor="{c}"',f'strokeWidth="{w}"','strokeLineCap="round"','strokeLineJoin="round"']
             a+="    <path\n"+"".join(f"        android:{x}\n" for x in attrs)+f'        android:pathData="{d}" />\n'
-        open(f"{here}/../../app/src/main/res/drawable/mascot_{n}.xml","w").write(f'''<vector xmlns:android="http://schemas.android.com/apk/res/android"
+        open(f"{res}/mascot_{n}.xml","w").write(f'''<vector xmlns:android="http://schemas.android.com/apk/res/android"
     android:width="128dp"
     android:height="128dp"
     android:viewportWidth="256"

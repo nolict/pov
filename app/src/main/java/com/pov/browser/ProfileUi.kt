@@ -258,14 +258,14 @@ internal fun mascotRes(color: Int): Int = Mascots[color.mod(Mascots.size)]
 
 /** One mascot per profile color, in the same order. */
 private val Mascots = listOf(
-    R.drawable.mascot_whale,
-    R.drawable.mascot_frog,
-    R.drawable.mascot_owl,
-    R.drawable.mascot_crab,
-    R.drawable.mascot_fox,
-    R.drawable.mascot_axolotl,
-    R.drawable.mascot_octopus,
-    R.drawable.mascot_penguin,
+    R.drawable.mascot_blue,
+    R.drawable.mascot_green,
+    R.drawable.mascot_purple,
+    R.drawable.mascot_red,
+    R.drawable.mascot_orange,
+    R.drawable.mascot_pink,
+    R.drawable.mascot_teal,
+    R.drawable.mascot_slate,
 )
 
 @Composable

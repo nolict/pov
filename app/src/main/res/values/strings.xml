@@ -49,14 +49,14 @@
     <string name="profile_delete_text">Akun login, cookie, tab, riwayat, dan bookmark profil ini akan dihapus permanen. File unduhan tidak ikut terhapus.</string>
     <string name="menu_with_profile">Menu, profil %1$s</string>
     <string-array name="profile_mascots">
-        <item>Paus</item>
-        <item>Katak</item>
-        <item>Burung hantu</item>
-        <item>Kepiting</item>
-        <item>Rubah</item>
-        <item>Aksolotl</item>
-        <item>Gurita</item>
-        <item>Penguin</item>
+        <item>Obsidian biru</item>
+        <item>Obsidian hijau</item>
+        <item>Obsidian ungu</item>
+        <item>Obsidian merah</item>
+        <item>Obsidian oranye</item>
+        <item>Obsidian merah muda</item>
+        <item>Obsidian toska</item>
+        <item>Obsidian abu-abu</item>
     </string-array>
     <string name="hold_open_tab">Buka di tab baru</string>
     <string name="hold_open_incognito">Buka di tab incognito</string>

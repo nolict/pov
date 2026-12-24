@@ -1,0 +1,16 @@
+<svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 256 256" width="256" height="256">
+<title>blue</title>
+<rect width="256" height="256" fill="#E6F0FF"/>
+<path fill="#C4DDFF" d="M78,62 L178,62 L161,85.8 L95,85.8Z"/>
+<path fill="#2F6FD6" d="M178,62 L224,118 L191.4,122.8 L161,85.8Z"/>
+<path fill="#1A438F" d="M224,118 L128,232 L128,198 L191.4,122.8Z"/>
+<path fill="#2F6FD6" d="M128,232 L32,118 L64.6,122.8 L128,198Z"/>
+<path fill="#7DB2FF" d="M32,118 L78,62 L95,85.8 L64.6,122.8Z"/>
+<path fill="#0A1E40" d="M93,83 L163,83 L195.2,122.2 L128,202 L60.8,122.2Z"/>
+<path fill="#16325F" d="M93,83 L163,83 L166.5,87.2 L85.7,151.8 L60.8,122.2Z"/>
+<path fill="#FFFFFF" d="M85,124A18,18 0 1,1 121,124A18,18 0 1,1 85,124Z"/>
+<path fill="#0A1E40" d="M96.6,121A10.4,10.4 0 1,1 117.4,121A10.4,10.4 0 1,1 96.6,121Z"/>
+<path fill="#FFFFFF" d="M135,124A18,18 0 1,1 171,124A18,18 0 1,1 135,124Z"/>
+<path fill="#0A1E40" d="M146.6,121A10.4,10.4 0 1,1 167.4,121A10.4,10.4 0 1,1 146.6,121Z"/>
+<path fill="none" stroke="#C4DDFF" stroke-width="7" stroke-linecap="round" stroke-linejoin="round" d="M116,157Q128,169 140,157"/>
+</svg>
