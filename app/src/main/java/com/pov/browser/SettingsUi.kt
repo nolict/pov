@@ -134,7 +134,7 @@ fun SettingsPanel(
 
 /** Asks Android to make Pov the default browser; opens the system settings when it cannot ask. */
 @Composable
-private fun rememberDefaultBrowserRequest(context: Context): () -> Unit {
+internal fun rememberDefaultBrowserRequest(context: Context): () -> Unit {
     var askedAt by remember { mutableLongStateOf(0L) }
     val launcher = rememberLauncherForActivityResult(ActivityResultContracts.StartActivityForResult()) {
         // Android refuses without showing anything after the user declined twice.

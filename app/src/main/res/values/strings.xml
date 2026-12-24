@@ -1,5 +1,9 @@
 <resources>
     <string name="app_name">Pov Browser</string>
+    <string name="welcome_title">Selamat datang di Pov</string>
+    <string name="welcome_body">Jadikan Pov browser default supaya link dari aplikasi lain langsung terbuka di sini.</string>
+    <string name="welcome_set_default">Jadikan browser default</string>
+    <string name="welcome_skip">Nanti saja</string>
     <string name="back">Kembali</string>
     <string name="forward">Maju</string>
     <string name="reload">Muat ulang</string>

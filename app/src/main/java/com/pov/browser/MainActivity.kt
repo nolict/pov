@@ -6,13 +6,18 @@ import android.os.Bundle
 import androidx.activity.ComponentActivity
 import androidx.activity.compose.setContent
 import androidx.activity.enableEdgeToEdge
+import androidx.compose.foundation.layout.Box
+import androidx.compose.foundation.layout.fillMaxSize
 import androidx.compose.runtime.getValue
 import androidx.compose.runtime.mutableStateOf
+import androidx.compose.runtime.saveable.rememberSaveable
 import androidx.compose.runtime.setValue
+import androidx.compose.ui.Modifier
 
 class MainActivity : ComponentActivity() {
     private var link by mutableStateOf<String?>(null)
     private var profileId by mutableStateOf<String?>(null)
+    private var welcome by mutableStateOf(false)
 
     override fun onCreate(savedInstanceState: Bundle?) {
         super.onCreate(savedInstanceState)
@@ -23,19 +28,38 @@ class MainActivity : ComponentActivity() {
             // Before the first frame, or the browser of the last profile would be built for nothing.
             profileId?.let { Profiles.get(this).activate(it) }
         }
+        welcome = savedInstanceState == null && link == null && WelcomeState.shouldShow(this)
         enableEdgeToEdge()
         // The app paints its own background behind the navigation buttons; the system's scrim would tint it.
         if (Build.VERSION.SDK_INT >= Build.VERSION_CODES.Q) window.isNavigationBarContrastEnforced = false
         setContent {
             PovTheme {
-                BrowserApp(link, onLinkOpened = { link = null }, profileId = profileId, onProfileOpened = { profileId = null })
+                var splashDone by rememberSaveable { mutableStateOf(false) }
+                Box(Modifier.fillMaxSize()) {
+                    if (welcome) {
+                        WelcomeScreen(
+                            onDone = {
+                                WelcomeState.markDone(this@MainActivity)
+                                welcome = false
+                            },
+                        )
+                    } else {
+                        BrowserApp(link, onLinkOpened = { link = null }, profileId = profileId, onProfileOpened = { profileId = null })
+                    }
+                    if (!splashDone) {
+                        SplashScreen(onFinished = { splashDone = true })
+                    }
+                }
             }
         }
     }
 
     override fun onNewIntent(intent: Intent) {
         super.onNewIntent(intent)
-        linkOf(intent)?.let { link = it }
+        linkOf(intent)?.let {
+            link = it
+            welcome = false
+        }
         ProfileShortcuts.profileOf(intent)?.let { profileId = it }
     }
 
