@@ -44,10 +44,9 @@ import androidx.compose.material.icons.Icons
 import androidx.compose.material.icons.filled.Add
 import androidx.compose.material.icons.filled.Close
 import androidx.compose.material.icons.filled.Delete
-import androidx.compose.material.icons.filled.MoreVert
 import androidx.compose.material.icons.filled.Search
-import androidx.compose.material3.DropdownMenu
-import androidx.compose.material3.DropdownMenuItem
+import androidx.compose.material3.ButtonDefaults
+import androidx.compose.material3.FilledTonalButton
 import androidx.compose.material3.Icon
 import androidx.compose.material3.IconButton
 import androidx.compose.material3.MaterialTheme
@@ -55,6 +54,7 @@ import androidx.compose.material3.Surface
 import androidx.compose.material3.Text
 import androidx.compose.material3.TextButton
 import androidx.compose.runtime.Composable
+import androidx.compose.runtime.DisposableEffect
 import androidx.compose.runtime.LaunchedEffect
 import androidx.compose.runtime.derivedStateOf
 import androidx.compose.runtime.getValue
@@ -80,6 +80,7 @@ import androidx.compose.ui.input.pointer.util.VelocityTracker
 import androidx.compose.ui.layout.ContentScale
 import androidx.compose.ui.layout.layout
 import androidx.compose.ui.platform.LocalDensity
+import androidx.compose.ui.res.pluralStringResource
 import androidx.compose.ui.res.stringResource
 import androidx.compose.ui.text.font.FontWeight
 import androidx.compose.ui.text.input.ImeAction
@@ -142,6 +143,7 @@ private object DeckBar {
     val edge = 16.dp
     val gap = 4.dp
     val touchTarget = 48.dp
+    val actionGap = 10.dp
     val icon = 24.dp
     val fieldIcon = 20.dp
 }
@@ -225,7 +227,6 @@ private data class DeckGeometry(
 fun TabsPanel(controller: BrowserController, onClose: () -> Unit, onSelect: (Long) -> Unit) {
     val allTabs = controller.tabs
     var query by remember { mutableStateOf("") }
-    var menuOpen by remember { mutableStateOf(false) }
     val keyword = query.trim()
     val tabs = if (keyword.isEmpty()) {
         allTabs
@@ -238,6 +239,7 @@ fun TabsPanel(controller: BrowserController, onClose: () -> Unit, onSelect: (Lon
     val navBottom = WindowInsets.navigationBars.getBottom(density).toFloat()
 
     LaunchedEffect(Unit) { controller.captureActiveThumbnail() }
+    DisposableEffect(controller) { onDispose { controller.forgetClosedTabs() } }
     BackHandler(enabled = query.isNotEmpty()) { query = "" }
 
     Box(
@@ -248,8 +250,8 @@ fun TabsPanel(controller: BrowserController, onClose: () -> Unit, onSelect: (Lon
         BoxWithConstraints(Modifier.fillMaxSize()) {
             val width = with(density) { maxWidth.toPx() }
             val height = with(density) { maxHeight.toPx() }
-            val bandTop = with(density) { (DeckBar.touchTarget + 8.dp + 20.dp).toPx() }
-            val bandBottom = height - with(density) { (DeckBar.inset + DeckBar.height + 16.dp).toPx() }
+            val bandTop = with(density) { (DeckBar.edge + 8.dp + 20.dp).toPx() }
+            val bandBottom = height - with(density) { (DeckBar.inset + DeckBar.height + DeckBar.touchTarget + DeckBar.actionGap * 2).toPx() }
             val g = remember(width, height, navBottom, bandTop, bandBottom, density.density) {
                 DeckGeometry.of(
                     width = width,
@@ -280,47 +282,29 @@ fun TabsPanel(controller: BrowserController, onClose: () -> Unit, onSelect: (Lon
                 }
             }
         }
-        Row(
-            modifier = Modifier
-                .align(Alignment.TopStart)
-                .fillMaxWidth()
-                .height(DeckBar.touchTarget)
-                .padding(horizontal = 4.dp),
-            verticalAlignment = Alignment.CenterVertically,
-        ) {
-            Text(
-                text = stringResource(R.string.tabs),
-                modifier = Modifier
-                    .weight(1f)
-                    .padding(horizontal = 12.dp),
-                style = MaterialTheme.typography.titleLarge,
-                color = MaterialTheme.colorScheme.onSurface,
-                maxLines = 1,
+        val closed = controller.closedTabs
+        val canCloseAll = allTabs.any { !it.pinned && (allTabs.size > 1 || it.url != HOME_PAGE) }
+        val actionSlot = Modifier
+            .align(Alignment.BottomCenter)
+            .padding(bottom = DeckBar.inset + DeckBar.height + DeckBar.actionGap)
+        if (closed != null) {
+            ActionBar(
+                id = closed.activeId,
+                text = pluralStringResource(R.plurals.tabs_closed, closed.tabs.size, closed.tabs.size),
+                action = stringResource(R.string.undo),
+                onAction = controller::undoCloseAllTabs,
+                onTimeout = controller::forgetClosedTabs,
+                modifier = actionSlot.padding(horizontal = DeckBar.edge),
             )
-            Box {
-                IconButton(
-                    onClick = { menuOpen = true },
-                    modifier = Modifier.size(DeckBar.touchTarget),
-                ) {
-                    Icon(
-                        Icons.Filled.MoreVert,
-                        contentDescription = stringResource(R.string.menu),
-                        modifier = Modifier.size(DeckBar.icon),
-                        tint = MaterialTheme.colorScheme.onSurface,
-                    )
-                }
-                DropdownMenu(
-                    expanded = menuOpen,
-                    onDismissRequest = { menuOpen = false },
-                ) {
-                    DropdownMenuItem(
-                        text = { Text(stringResource(R.string.close_all_tabs)) },
-                        onClick = {
-                            menuOpen = false
-                            controller.closeAllTabs()
-                        },
-                    )
-                }
+        } else if (canCloseAll && keyword.isEmpty()) {
+            FilledTonalButton(
+                onClick = controller::closeAllTabs,
+                modifier = actionSlot.height(DeckBar.touchTarget),
+                contentPadding = ButtonDefaults.ButtonWithIconContentPadding,
+            ) {
+                Icon(Icons.Filled.Close, contentDescription = null, modifier = Modifier.size(ButtonDefaults.IconSize))
+                Spacer(Modifier.width(ButtonDefaults.IconSpacing))
+                Text(stringResource(R.string.close_all_tabs))
             }
         }
         DeckBottomBar(
@@ -352,8 +336,12 @@ private fun DeckCards(
     val last = (count - 1).coerceAtLeast(0)
     val selectedIndex = tabs.indexOfFirst { it.id == controller.activeTabId }.takeIf { it >= 0 } ?: last
     val scroll = remember { Animatable(selectedIndex.toFloat()) }
+    var shownCount by remember { mutableStateOf(count) }
     LaunchedEffect(count) {
+        // Tabs only come back here through undo, so return to the active one.
+        if (count > shownCount) scroll.snapTo(selectedIndex.toFloat())
         if (scroll.value > last) scroll.snapTo(last.toFloat())
+        shownCount = count
     }
     Box(
         modifier = Modifier

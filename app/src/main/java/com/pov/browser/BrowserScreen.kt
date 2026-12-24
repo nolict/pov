@@ -269,19 +269,21 @@ fun BrowserScreen() {
         val appLink = controller.blockedAppLink
         val popup = controller.blockedPopup
         if (appLink != null) {
-            BlockedBar(
+            ActionBar(
                 id = appLink.id,
                 text = appLink.label?.let { stringResource(R.string.app_link_blocked, it) }
                     ?: stringResource(R.string.app_link_blocked_unknown),
-                onOpen = controller::openBlockedAppLink,
+                action = stringResource(R.string.open),
+                onAction = controller::openBlockedAppLink,
                 onTimeout = controller::dismissBlockedAppLink,
                 modifier = blockedBar,
             )
         } else if (popup != null) {
-            BlockedBar(
+            ActionBar(
                 id = popup.id,
                 text = stringResource(R.string.popup_blocked, SiteKey.hostFromUrl(popup.url).orEmpty()),
-                onOpen = controller::openBlockedPopup,
+                action = stringResource(R.string.open),
+                onAction = controller::openBlockedPopup,
                 onTimeout = controller::dismissBlockedPopup,
                 modifier = blockedBar,
             )
@@ -378,15 +380,16 @@ fun BrowserScreen() {
 }
 
 @Composable
-private fun BlockedBar(
+fun ActionBar(
     id: Long,
     text: String,
-    onOpen: () -> Unit,
+    action: String,
+    onAction: () -> Unit,
     onTimeout: () -> Unit,
     modifier: Modifier = Modifier,
 ) {
     LaunchedEffect(id) {
-        delay(BLOCKED_BAR_VISIBLE_MS)
+        delay(ACTION_BAR_VISIBLE_MS)
         onTimeout()
     }
     Surface(
@@ -407,14 +410,14 @@ private fun BlockedBar(
                 maxLines = 1,
                 overflow = TextOverflow.Ellipsis,
             )
-            TextButton(onClick = onOpen) {
-                Text(stringResource(R.string.open), color = MaterialTheme.colorScheme.inversePrimary)
+            TextButton(onClick = onAction) {
+                Text(action, color = MaterialTheme.colorScheme.inversePrimary)
             }
         }
     }
 }
 
-private const val BLOCKED_BAR_VISIBLE_MS = 6_000L
+private const val ACTION_BAR_VISIBLE_MS = 6_000L
 
 @Composable
 private fun BrowserBar(

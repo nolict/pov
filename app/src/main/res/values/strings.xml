@@ -8,10 +8,13 @@
     <string name="menu">Menu</string>
     <string name="menu_protection">Perlindungan</string>
     <string name="secure_connection">Koneksi aman</string>
-    <string name="tabs">Tab</string>
     <string name="search_tabs">Cari tab</string>
     <string name="clear_search">Hapus pencarian</string>
     <string name="close_all_tabs">Tutup semua tab</string>
+    <string name="undo">Batalkan</string>
+    <plurals name="tabs_closed">
+        <item quantity="other">%1$d tab ditutup</item>
+    </plurals>
     <string name="pinned_tab">Tab disematkan</string>
     <string name="no_matching_tabs">Tidak ada tab yang cocok</string>
     <string name="new_tab">Tab baru</string>

@@ -89,6 +89,13 @@ data class BrowserTab(
     val desktopMode: Boolean = false,
 )
 
+/** Tabs removed by "close all", kept for undo; [placeholderId] is the home tab opened in their place. */
+data class ClosedTabs(
+    val tabs: List<IndexedValue<BrowserTab>>,
+    val activeId: Long,
+    val placeholderId: Long? = null,
+)
+
 /** A popup held back until the user chooses to open it. */
 data class BlockedPopup(val id: Long, val url: String)
 
@@ -159,6 +166,8 @@ class BrowserController(private val activity: Activity) {
         private set
     private var renewingId: Long? = null
     private val popupOpeners = mutableMapOf<Long, String>()
+    var closedTabs by mutableStateOf<ClosedTabs?>(null)
+        private set
     private var fullscreen by mutableStateOf<Fullscreen?>(null)
     val isFullscreen: Boolean get() = fullscreen != null
     var blockedPopup by mutableStateOf<BlockedPopup?>(null)
@@ -382,17 +391,40 @@ class BrowserController(private val activity: Activity) {
     fun closeAllTabs() {
         val closable = tabs.filter { !it.pinned }
         if (closable.isEmpty()) return
+        val closed = ClosedTabs(tabs.withIndex().filter { !it.value.pinned }, activeTabId)
         for (tab in closable) destroyWebView(tab.id)
         tabs.removeAll { !it.pinned }
         if (tabs.isEmpty()) {
             newTab()
+            closedTabs = closed.copy(placeholderId = activeTabId)
             return
         }
+        closedTabs = closed
         if (tabs.none { it.id == activeTabId }) {
             activeTabId = tabs.last().id
         }
         showActiveTab()
         persistTabs()
+    }
+
+    fun undoCloseAllTabs() {
+        val closed = closedTabs ?: return
+        closedTabs = null
+        tabs.removeAll { it.id == closed.placeholderId && it.url == HOME_PAGE }
+        for ((index, tab) in closed.tabs) {
+            // The page reloads, so its back history is gone.
+            tabs.add(
+                index.coerceAtMost(tabs.size),
+                tab.copy(loading = false, canGoBack = false, canGoForward = false),
+            )
+        }
+        activeTabId = closed.activeId
+        showActiveTab()
+        persistTabs()
+    }
+
+    fun forgetClosedTabs() {
+        closedTabs = null
     }
 
     fun navigate(url: String) {
