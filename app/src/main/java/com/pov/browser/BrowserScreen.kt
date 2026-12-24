@@ -101,6 +101,7 @@ import androidx.compose.ui.platform.LocalFocusManager
 import androidx.compose.ui.platform.LocalSoftwareKeyboardController
 import androidx.compose.ui.res.painterResource
 import androidx.compose.ui.res.stringResource
+import androidx.compose.ui.semantics.Role
 import androidx.compose.ui.semantics.contentDescription
 import androidx.compose.ui.semantics.semantics
 import androidx.compose.ui.text.TextRange
@@ -739,6 +740,10 @@ private const val ACTION_BAR_VISIBLE_MS = 6_000L
 private const val DECK_PREPARE_MS = 700L
 private const val KEYBOARD_HANDOVER_MS = 150L
 
+// The address and its menu are one group: round on the outside, almost square where they meet.
+private val AddressShape = RoundedCornerShape(topStart = 28.dp, topEnd = 4.dp, bottomEnd = 4.dp, bottomStart = 28.dp)
+private val MenuShape = RoundedCornerShape(topStart = 4.dp, topEnd = 28.dp, bottomEnd = 28.dp, bottomStart = 4.dp)
+
 @OptIn(ExperimentalLayoutApi::class)
 @Composable
 private fun BrowserBar(
@@ -948,14 +953,14 @@ private fun BrowserBar(
                         modifier = Modifier
                             .fillMaxWidth()
                             .height(56.dp)
-                            .padding(horizontal = 4.dp),
+                            .padding(end = 4.dp),
                         verticalAlignment = Alignment.CenterVertically,
                     ) {
                         Box(
                             modifier = Modifier
                                 .weight(1f)
-                                .height(42.dp)
-                                .clip(CircleShape)
+                                .fillMaxHeight()
+                                .clip(AddressShape)
                                 .background(scheme.surfaceContainerHigh)
                                 .drawBehind {
                                     if (loading) {
@@ -971,7 +976,7 @@ private fun BrowserBar(
                             Row(
                                 modifier = Modifier
                                     .fillMaxSize()
-                                    .padding(start = 12.dp, end = 2.dp),
+                                    .padding(start = 18.dp, end = 12.dp),
                                 verticalAlignment = Alignment.CenterVertically,
                             ) {
                                 when {
@@ -1063,33 +1068,39 @@ private fun BrowserBar(
                                         )
                                     }
                                 }
-                                IconButton(
-                                    onClick = onMenuOpen,
-                                    modifier = Modifier.size(38.dp),
-                                ) {
-                                    Box(Modifier.fillMaxSize()) {
-                                        Icon(
-                                            Icons.Filled.MoreVert,
-                                            contentDescription = if (profile == null) {
-                                                stringResource(R.string.menu)
-                                            } else {
-                                                stringResource(R.string.menu_with_profile, profile.name)
-                                            },
-                                            tint = scheme.onSurfaceVariant,
-                                            modifier = Modifier
-                                                .align(Alignment.Center)
-                                                .size(20.dp),
-                                        )
-                                        if (profile != null) {
-                                            Box(
-                                                Modifier
-                                                    .align(Alignment.TopEnd)
-                                                    .padding(top = 6.dp, end = 5.dp)
-                                                    .size(10.dp)
-                                                    .background(profileColor(profile.color), CircleShape),
-                                            )
-                                        }
-                                    }
+                            }
+                        }
+                        Spacer(Modifier.width(2.dp))
+                        Box(
+                            modifier = Modifier
+                                .width(48.dp)
+                                .fillMaxHeight()
+                                .clip(MenuShape)
+                                .background(scheme.surfaceContainerHigh)
+                                .clickable(role = Role.Button, onClick = onMenuOpen),
+                            contentAlignment = Alignment.Center,
+                        ) {
+                            Box(Modifier.size(38.dp)) {
+                                Icon(
+                                    Icons.Filled.MoreVert,
+                                    contentDescription = if (profile == null) {
+                                        stringResource(R.string.menu)
+                                    } else {
+                                        stringResource(R.string.menu_with_profile, profile.name)
+                                    },
+                                    tint = scheme.onSurfaceVariant,
+                                    modifier = Modifier
+                                        .align(Alignment.Center)
+                                        .size(20.dp),
+                                )
+                                if (profile != null) {
+                                    Box(
+                                        Modifier
+                                            .align(Alignment.TopEnd)
+                                            .padding(top = 6.dp, end = 5.dp)
+                                            .size(10.dp)
+                                            .background(profileColor(profile.color), CircleShape),
+                                    )
                                 }
                             }
                         }
