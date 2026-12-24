@@ -6,6 +6,8 @@
     <string name="stop">Berhenti</string>
     <string name="address_hint">Cari atau ketik URL</string>
     <string name="menu">Menu</string>
+    <string name="menu_protection">Perlindungan</string>
+    <string name="secure_connection">Koneksi aman</string>
     <string name="tabs">Tab</string>
     <string name="search_tabs">Cari tab</string>
     <string name="clear_search">Hapus pencarian</string>

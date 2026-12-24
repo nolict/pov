@@ -5,12 +5,10 @@ import android.content.Context
 import android.content.ContextWrapper
 import android.widget.FrameLayout
 import androidx.activity.compose.BackHandler
-import androidx.annotation.DrawableRes
 import androidx.compose.foundation.background
 import androidx.compose.foundation.border
 import androidx.compose.foundation.clickable
 import androidx.compose.foundation.gestures.detectTapGestures
-import androidx.compose.foundation.layout.Arrangement
 import androidx.compose.foundation.layout.Box
 import androidx.compose.foundation.layout.Column
 import androidx.compose.foundation.layout.Row
@@ -40,10 +38,8 @@ import androidx.compose.foundation.text.KeyboardActions
 import androidx.compose.foundation.text.KeyboardOptions
 import androidx.compose.material.icons.Icons
 import androidx.compose.material.icons.filled.Add
-import androidx.compose.material.icons.filled.Lock
 import androidx.compose.material.icons.filled.MoreVert
 import androidx.compose.material.icons.filled.Search
-import androidx.compose.material3.HorizontalDivider
 import androidx.compose.material3.Icon
 import androidx.compose.material3.IconButton
 import androidx.compose.material3.MaterialTheme
@@ -72,9 +68,7 @@ import androidx.compose.ui.input.pointer.pointerInput
 import androidx.compose.ui.platform.LocalContext
 import androidx.compose.ui.platform.LocalFocusManager
 import androidx.compose.ui.platform.LocalSoftwareKeyboardController
-import androidx.compose.ui.res.painterResource
 import androidx.compose.ui.res.stringResource
-import androidx.compose.ui.semantics.Role
 import androidx.compose.ui.text.TextRange
 import androidx.compose.ui.text.input.ImeAction
 import androidx.compose.ui.text.input.KeyboardType
@@ -157,7 +151,6 @@ fun BrowserScreen() {
 
     val currentUrl = activeTab?.url.orEmpty()
     val canBookmark = currentUrl.startsWith("http://") || currentUrl.startsWith("https://")
-    val bookmarked = controller.bookmarks.any { it.url == currentUrl }
     val translation = controller.translationFor(activeTab?.id)
     val translationTarget = translation.targetLanguage.ifBlank { controller.translateTarget }
     val showTranslationBanner = canBookmark &&
@@ -166,12 +159,6 @@ fun BrowserScreen() {
             translation.phase == TranslationPhase.TRANSLATING ||
             translation.phase == TranslationPhase.ERROR)
     val showTranslationNotice = canBookmark && translation.phase == TranslationPhase.TRANSLATED
-    val adblockManager = controller.adblock
-    val adblockPolicy = adblockManager.policy
-    val currentSite = remember(currentUrl) { SiteKey.fromUrl(currentUrl) }
-    val shieldVisible = canBookmark && currentSite != null
-    val shieldExcepted = currentSite != null && adblockPolicy.isSiteExcepted(currentSite)
-    val shieldReady = adblockManager.ready
 
     Box(
         modifier = Modifier
@@ -267,14 +254,6 @@ fun BrowserScreen() {
                 clearInput()
                 menuOpen = true
             },
-            onShieldClick = {
-                clearInput()
-                panel = Panel.Site
-            },
-            shieldVisible = shieldVisible,
-            shieldGlobalOff = !adblockPolicy.globalEnabled,
-            shieldExcepted = shieldExcepted,
-            shieldReady = shieldReady,
         )
         val blockedBar = Modifier
             .align(Alignment.BottomCenter)
@@ -342,75 +321,19 @@ fun BrowserScreen() {
         }
         controller.pendingDownload?.let { DownloadSheet(controller, it) }
         if (menuOpen) {
-            Box(
-                modifier = Modifier
-                    .fillMaxSize()
-                    .pointerInput(Unit) { detectTapGestures { menuOpen = false } },
-            )
             BrowserMenu(
-                canSwitchTab = controller.tabs.size > 1,
-                canReload = currentUrl != HOME_PAGE,
-                loading = activeTab?.loading == true,
-                canBookmark = canBookmark,
-                bookmarked = bookmarked,
-                desktopMode = activeTab?.desktopMode == true,
-                canTranslate = canBookmark,
-                translated = translation.phase == TranslationPhase.TRANSLATED,
-                translating = translation.phase == TranslationPhase.TRANSLATING,
-                onNewTab = {
-                    menuOpen = false
-                    newTab()
-                },
-                onPrevTab = {
-                    menuOpen = false
-                    controller.switchTab(-1)
+                controller = controller,
+                onNewTab = { newTab() },
+                onSwitchTab = { delta ->
+                    controller.switchTab(delta)
                     clearInput()
                 },
-                onNextTab = {
-                    menuOpen = false
-                    controller.switchTab(1)
-                    clearInput()
-                },
-                onReload = {
-                    menuOpen = false
-                    if (activeTab?.loading == true) controller.stopLoading() else controller.reload()
-                },
-                onDownloads = {
-                    menuOpen = false
-                    panel = Panel.Downloads
-                },
-                onHistory = {
-                    menuOpen = false
-                    panel = Panel.History
-                },
-                onBookmarks = {
-                    menuOpen = false
-                    panel = Panel.Bookmarks
-                },
-                onAdblock = {
-                    menuOpen = false
-                    panel = Panel.Adblock
-                },
-                onBookmarkToggle = {
-                    menuOpen = false
-                    controller.toggleBookmark()
-                },
-                onDesktopToggle = {
-                    menuOpen = false
-                    controller.toggleDesktopMode()
-                },
-                onTranslate = {
-                    menuOpen = false
-                    controller.translateActiveTab()
-                },
-                onShowOriginal = {
-                    menuOpen = false
-                    controller.restoreActiveTranslation()
-                },
-                modifier = Modifier
-                    .align(Alignment.BottomEnd)
-                    .padding(end = 12.dp, bottom = 76.dp)
-                    .windowInsetsPadding(WindowInsets.navigationBars.only(WindowInsetsSides.Bottom)),
+                onSite = { panel = Panel.Site },
+                onDownloads = { panel = Panel.Downloads },
+                onHistory = { panel = Panel.History },
+                onBookmarks = { panel = Panel.Bookmarks },
+                onAdblock = { panel = Panel.Adblock },
+                onClose = { menuOpen = false },
             )
         }
         if (languagePickerOpen) {
@@ -439,7 +362,6 @@ fun BrowserScreen() {
                 }
             }
         }
-        BackHandler(enabled = menuOpen) { menuOpen = false }
         BackHandler(enabled = languagePickerOpen) {
             languagePickerOpen = false
             languagePickerOnSelect = null
@@ -488,123 +410,6 @@ private fun BlockedBar(
 private const val BLOCKED_BAR_VISIBLE_MS = 6_000L
 
 @Composable
-private fun BrowserMenu(
-    canSwitchTab: Boolean,
-    canReload: Boolean,
-    loading: Boolean,
-    canBookmark: Boolean,
-    bookmarked: Boolean,
-    desktopMode: Boolean,
-    canTranslate: Boolean,
-    translated: Boolean,
-    translating: Boolean,
-    onNewTab: () -> Unit,
-    onPrevTab: () -> Unit,
-    onNextTab: () -> Unit,
-    onReload: () -> Unit,
-    onDownloads: () -> Unit,
-    onHistory: () -> Unit,
-    onBookmarks: () -> Unit,
-    onAdblock: () -> Unit,
-    onBookmarkToggle: () -> Unit,
-    onDesktopToggle: () -> Unit,
-    onTranslate: () -> Unit,
-    onShowOriginal: () -> Unit,
-    modifier: Modifier = Modifier,
-) {
-    Surface(
-        modifier = modifier.width(264.dp),
-        shape = RoundedCornerShape(20.dp),
-        color = MaterialTheme.colorScheme.surfaceContainerHigh,
-        tonalElevation = 2.dp,
-        shadowElevation = 6.dp,
-    ) {
-        Column(modifier = Modifier.padding(vertical = 8.dp)) {
-            MenuActionRow(
-                iconRes = R.drawable.ic_add,
-                label = stringResource(R.string.new_tab),
-                onClick = onNewTab,
-            )
-            MenuDivider()
-            MenuActionRow(
-                iconRes = R.drawable.ic_download,
-                label = stringResource(R.string.downloads),
-                onClick = onDownloads,
-            )
-            MenuActionRow(
-                iconRes = R.drawable.ic_history,
-                label = stringResource(R.string.history),
-                onClick = onHistory,
-            )
-            MenuActionRow(
-                iconRes = R.drawable.ic_bookmarks,
-                label = stringResource(R.string.bookmarks),
-                onClick = onBookmarks,
-            )
-            MenuActionRow(
-                iconRes = R.drawable.ic_shield,
-                label = stringResource(R.string.adblock_title),
-                onClick = onAdblock,
-            )
-            MenuDivider()
-            MenuActionRow(
-                iconRes = R.drawable.ic_translate,
-                label = stringResource(
-                    when {
-                        translated -> R.string.show_original
-                        translating -> R.string.translating
-                        else -> R.string.translate
-                    },
-                ),
-                enabled = canTranslate && !translating,
-                onClick = if (translated) onShowOriginal else onTranslate,
-            )
-            MenuActionRow(
-                iconRes = R.drawable.ic_desktop,
-                label = stringResource(R.string.desktop_mode),
-                active = desktopMode,
-                onClick = onDesktopToggle,
-            )
-            MenuDivider()
-            Row(
-                modifier = Modifier
-                    .fillMaxWidth()
-                    .padding(horizontal = 8.dp, vertical = 4.dp),
-                horizontalArrangement = Arrangement.SpaceEvenly,
-                verticalAlignment = Alignment.CenterVertically,
-            ) {
-                ShortcutButton(
-                    iconRes = R.drawable.ic_arrow_back,
-                    label = stringResource(R.string.previous_tab),
-                    enabled = canSwitchTab,
-                    onClick = onPrevTab,
-                )
-                ShortcutButton(
-                    iconRes = R.drawable.ic_arrow_forward,
-                    label = stringResource(R.string.next_tab),
-                    enabled = canSwitchTab,
-                    onClick = onNextTab,
-                )
-                ShortcutButton(
-                    iconRes = if (loading) R.drawable.ic_close else R.drawable.ic_refresh,
-                    label = stringResource(if (loading) R.string.stop else R.string.reload),
-                    enabled = canReload,
-                    onClick = onReload,
-                )
-                ShortcutButton(
-                    iconRes = if (bookmarked) R.drawable.ic_bookmark else R.drawable.ic_bookmark_border,
-                    label = stringResource(
-                        if (bookmarked) R.string.remove_bookmark else R.string.add_bookmark,
-                    ),
-                    enabled = canBookmark,
-                    onClick = onBookmarkToggle,
-                )
-            }
-        }
-    }
-}
-
-@Composable
 private fun BrowserBar(
     tabCount: Int,
     address: String,
@@ -616,11 +421,6 @@ private fun BrowserBar(
     onTabs: () -> Unit,
     onNewTab: () -> Unit,
     onMenuOpen: () -> Unit,
-    onShieldClick: () -> Unit,
-    shieldVisible: Boolean,
-    shieldGlobalOff: Boolean,
-    shieldExcepted: Boolean,
-    shieldReady: Boolean,
     modifier: Modifier = Modifier,
 ) {
     val scheme = MaterialTheme.colorScheme
@@ -689,14 +489,15 @@ private fun BrowserBar(
                                 .padding(start = 12.dp, end = 2.dp),
                             verticalAlignment = Alignment.CenterVertically,
                         ) {
-                            val secure = fieldValue.text.startsWith("https://")
-                            Icon(
-                                imageVector = if (secure) Icons.Filled.Lock else Icons.Filled.Search,
-                                contentDescription = null,
-                                tint = if (secure) scheme.primary else scheme.onSurfaceVariant,
-                                modifier = Modifier.size(18.dp),
-                            )
-                            Spacer(Modifier.width(8.dp))
+                            if (!fieldValue.text.startsWith("http")) {
+                                Icon(
+                                    Icons.Filled.Search,
+                                    contentDescription = null,
+                                    tint = scheme.onSurfaceVariant,
+                                    modifier = Modifier.size(18.dp),
+                                )
+                                Spacer(Modifier.width(8.dp))
+                            }
                             Box(
                                 modifier = Modifier
                                     .weight(1f)
@@ -755,30 +556,6 @@ private fun BrowserBar(
                                     )
                                 }
                             }
-                            if (shieldVisible) {
-                                val shieldTint = when {
-                                    shieldGlobalOff -> scheme.onSurfaceVariant.copy(alpha = 0.38f)
-                                    shieldExcepted || !shieldReady -> scheme.onSurfaceVariant
-                                    else -> scheme.primary
-                                }
-                                IconButton(
-                                    onClick = onShieldClick,
-                                    modifier = Modifier.size(34.dp),
-                                ) {
-                                    Icon(
-                                        painter = painterResource(
-                                            if (shieldGlobalOff || shieldExcepted) {
-                                                R.drawable.ic_shield_off
-                                            } else {
-                                                R.drawable.ic_shield
-                                            },
-                                        ),
-                                        contentDescription = stringResource(R.string.site_protection),
-                                        tint = shieldTint,
-                                        modifier = Modifier.size(19.dp),
-                                    )
-                                }
-                            }
                             IconButton(
                                 onClick = onMenuOpen,
                                 modifier = Modifier.size(38.dp),
@@ -829,85 +606,6 @@ private fun BrowserBar(
             }
         }
     }
-}
-
-@Composable
-private fun ShortcutButton(
-    @DrawableRes iconRes: Int,
-    label: String,
-    onClick: () -> Unit,
-    enabled: Boolean = true,
-) {
-    val scheme = MaterialTheme.colorScheme
-    IconButton(
-        onClick = onClick,
-        enabled = enabled,
-        modifier = Modifier.size(48.dp),
-    ) {
-        Icon(
-            painter = painterResource(iconRes),
-            contentDescription = label,
-            tint = if (enabled) scheme.onSurfaceVariant else scheme.onSurface.copy(alpha = 0.32f),
-            modifier = Modifier.size(24.dp),
-        )
-    }
-}
-
-@Composable
-private fun MenuActionRow(
-    @DrawableRes iconRes: Int,
-    label: String,
-    onClick: () -> Unit,
-    enabled: Boolean = true,
-    active: Boolean = false,
-) {
-    val scheme = MaterialTheme.colorScheme
-    val contentColor = when {
-        !enabled -> scheme.onSurface.copy(alpha = 0.38f)
-        active -> scheme.primary
-        else -> scheme.onSurface
-    }
-    Row(
-        modifier = Modifier
-            .fillMaxWidth()
-            .height(48.dp)
-            .clickable(enabled = enabled, role = Role.Button, onClick = onClick)
-            .padding(horizontal = 12.dp),
-        verticalAlignment = Alignment.CenterVertically,
-    ) {
-        Icon(
-            painter = painterResource(iconRes),
-            contentDescription = null,
-            tint = contentColor,
-            modifier = Modifier.size(24.dp),
-        )
-        Spacer(Modifier.width(16.dp))
-        Text(
-            text = label,
-            style = MaterialTheme.typography.bodyLarge,
-            color = contentColor,
-            maxLines = 1,
-            overflow = TextOverflow.Ellipsis,
-        )
-        if (active) {
-            Spacer(Modifier.weight(1f))
-            Text(
-                text = stringResource(R.string.active),
-                style = MaterialTheme.typography.labelLarge,
-                color = contentColor,
-                maxLines = 1,
-            )
-        }
-    }
-}
-
-@Composable
-private fun MenuDivider() {
-    HorizontalDivider(
-        modifier = Modifier.padding(horizontal = 12.dp, vertical = 6.dp),
-        thickness = 1.dp,
-        color = MaterialTheme.colorScheme.outlineVariant.copy(alpha = 0.6f),
-    )
 }
 
 private fun displayAddress(tab: BrowserTab?): String =
