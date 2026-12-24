@@ -163,7 +163,6 @@ fun BrowserScreen(
     var menuOpen by remember { mutableStateOf(false) }
     var profilesOpen by remember { mutableStateOf(false) }
     var addingProfile by remember { mutableStateOf(false) }
-    var customizing by remember { mutableStateOf(false) }
     var confirmLeaveIncognito by remember { mutableStateOf(false) }
     var siteToClear by remember { mutableStateOf<String?>(null) }
     var languagePickerOpen by remember { mutableStateOf(false) }
@@ -231,7 +230,6 @@ fun BrowserScreen(
         menuOpen = false
         profilesOpen = false
         addingProfile = false
-        customizing = false
         clearInput()
         onLinkOpened()
     }
@@ -287,7 +285,6 @@ fun BrowserScreen(
                         onSwitch = { onSwitchProfile(it) {} },
                         onProfiles = { profilesOpen = true },
                         onAddProfile = { addingProfile = true },
-                        onCustomize = { customizing = true },
                         onHistory = { panel = Panel.History },
                     )
                 }
@@ -568,7 +565,6 @@ fun BrowserScreen(
             )
         }
         if (addingProfile) ProfileDialog(profiles, null, onSwitchProfile) { addingProfile = false }
-        if (customizing) ProfileDialog(profiles, profile, onSwitchProfile) { customizing = false }
         if (confirmLeaveIncognito) {
             AlertDialog(
                 onDismissRequest = { confirmLeaveIncognito = false },

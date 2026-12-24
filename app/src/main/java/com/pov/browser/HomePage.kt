@@ -26,7 +26,6 @@ import androidx.compose.foundation.pager.HorizontalPager
 import androidx.compose.foundation.pager.PageSize
 import androidx.compose.foundation.pager.rememberPagerState
 import androidx.compose.foundation.rememberScrollState
-import androidx.compose.foundation.shape.CircleShape
 import androidx.compose.foundation.shape.RoundedCornerShape
 import androidx.compose.foundation.verticalScroll
 import androidx.compose.material3.Icon
@@ -69,7 +68,6 @@ fun HomePage(
     onSwitch: (BrowserProfile) -> Unit,
     onProfiles: () -> Unit,
     onAddProfile: () -> Unit,
-    onCustomize: () -> Unit,
     onHistory: () -> Unit,
     modifier: Modifier = Modifier,
 ) {
@@ -94,7 +92,7 @@ fun HomePage(
                 IncognitoNote()
                 Spacer(Modifier)
             } else {
-                CustomizeButton(onCustomize, Modifier.align(Alignment.End).padding(top = 8.dp, end = 16.dp))
+                Spacer(Modifier)
                 if (profiles.isEmpty()) {
                     Column(
                         modifier = Modifier.padding(vertical = 24.dp),
@@ -112,25 +110,6 @@ fun HomePage(
                     RecentHistory(recent, iconFor, onRequestIcon, onOpen, onHistory)
                 }
             }
-        }
-    }
-}
-
-@Composable
-private fun CustomizeButton(onClick: () -> Unit, modifier: Modifier = Modifier) {
-    Surface(
-        onClick = onClick,
-        modifier = modifier,
-        shape = CircleShape,
-        color = MaterialTheme.colorScheme.surfaceContainerHigh,
-    ) {
-        Row(
-            modifier = Modifier.heightIn(min = 40.dp).padding(horizontal = 16.dp),
-            verticalAlignment = Alignment.CenterVertically,
-            horizontalArrangement = Arrangement.spacedBy(8.dp),
-        ) {
-            Icon(painterResource(R.drawable.ic_palette), contentDescription = null, modifier = Modifier.size(18.dp))
-            Text(stringResource(R.string.customize), style = MaterialTheme.typography.labelLarge)
         }
     }
 }

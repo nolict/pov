@@ -23,7 +23,7 @@ Browser Android milik sendiri: UI Jetpack Compose (Kotlin), engine Chromium dari
 - Unduhan tersegmentasi dengan mesin sendiri (jeda, lanjut, antrean, latar belakang), hasil di folder `Download` publik; detail di `architecture.md` bagian Unduhan.
 - Riwayat (maks 200 entri, dedupe URL) dan bookmark persisten di `SharedPreferences`; tab (URL, judul, tab aktif) juga dipulihkan saat aplikasi dibuka lagi.
 - Menu overflow gaya panel ikon+label berdivider: Tab baru, Unduhan, Riwayat, Bookmark, Tambah/Hapus bookmark halaman aktif.
-- Beranda internal `pov://home`: carousel maskot profil, tombol "Sesuaikan", dan kartu "Riwayat terbaru".
+- Beranda internal `pov://home`: carousel maskot profil dan kartu "Riwayat terbaru".
 - Tema Material 3 dengan warna dinamis Android (ikut wallpaper dan mode terang/gelap); chrome UI bergaya Ardia (pill bar bawah dengan tab counter, address pill + load wash, tombol plus).
 
 ## Fitur terjemahan dan mode desktop
