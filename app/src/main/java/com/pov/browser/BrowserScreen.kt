@@ -536,6 +536,7 @@ fun BrowserScreen(
         BackHandler(enabled = controller.reader != null, onBack = controller::closeReader)
         controller.pageHold?.let { key(it) { PageHoldSheet(controller, it, onOpenInIncognito) } }
         controller.permissionPrompt?.let { key(it) { PermissionPromptDialog(controller, it) } }
+        controller.fileRequest?.let { key(it) { FilePicker(controller, it) } }
         controller.pendingDownload?.let { DownloadSheet(controller, it) }
         if (menuOpen) {
             BrowserMenu(

@@ -228,12 +228,15 @@
     <string name="adblock_title">Adblock &amp; filter</string>
     <string name="site_settings">Pengaturan situs</string>
     <string name="site_permissions">Izin situs</string>
-    <string name="site_permissions_desc">Kamera, mikrofon, dan lokasi untuk tiap situs</string>
+    <string name="site_permissions_desc">Kamera, mikrofon, lokasi, dan DRM untuk tiap situs</string>
     <string name="site_permissions_empty">Belum ada situs yang kamu izinkan atau blokir.</string>
     <string name="site_permissions_delete">Hapus izin %1$s</string>
     <string name="permission_camera">Kamera</string>
     <string name="permission_microphone">Mikrofon</string>
     <string name="permission_location">Lokasi</string>
+    <string name="permission_protected_media">Pemutar DRM</string>
+    <string name="permission_protected_media_note">Dibutuhkan untuk memutar film dan musik yang dilindungi. Situs ini bisa mengenali perangkatmu lewat pengenal DRM.</string>
+    <string name="file_picker_missing">Tidak ada aplikasi untuk memilih file</string>
     <string name="permission_ask">Izinkan %1$s memakai %2$s?</string>
     <string name="permission_allow">Izinkan</string>
     <string name="permission_once">Hanya kali ini</string>

@@ -37,7 +37,7 @@ Browser Android milik sendiri: UI Jetpack Compose (Kotlin), engine Chromium dari
 ## Non-goals M2
 - Mode privat, pengaturan, sync, ekstensi, tab restore WebView state penuh (hanya URL/judul).
 - Fork/build Chromium sendiri, CEF, desktop/iOS.
-- Notifikasi situs, panggilan di background, file chooser, upload, autofill.
+- Notifikasi situs, panggilan di background, upload folder, autofill.
 - Publikasi rilis GitHub dari mesin lokal (dilakukan via GitHub Actions; build lokal sandbox memakai keystore sementara).
 - Terjemahan konten dinamis/SPA berkelanjutan, aturan "selalu/jangan terjemahkan" per situs atau bahasa, spoof client hints/header untuk mode desktop.
 

@@ -41,7 +41,7 @@ import androidx.compose.ui.semantics.Role
 import androidx.compose.ui.unit.dp
 
 internal fun hasAndroidPermission(context: Context, permission: SitePermission): Boolean =
-    permission.android.any { context.checkSelfPermission(it) == PackageManager.PERMISSION_GRANTED }
+    permission.android.isEmpty() || permission.android.any { context.checkSelfPermission(it) == PackageManager.PERMISSION_GRANTED }
 
 internal fun appPermissionSettings(context: Context): Intent =
     Intent(Settings.ACTION_APPLICATION_DETAILS_SETTINGS, Uri.fromParts("package", context.packageName, null))
@@ -72,10 +72,15 @@ fun PermissionPromptDialog(controller: BrowserController, prompt: PermissionProm
         if (prompt.undecided.isEmpty()) LaunchedEffect(Unit) { askAndroid() }
         return
     }
-    val names = prompt.undecided.sorted().map { stringResource(it.label).lowercase() }.joinToString(" & ")
+    val names = prompt.undecided.sorted().map { stringResource(it.label).replaceFirstChar(Char::lowercase) }.joinToString(" & ")
     AlertDialog(
         onDismissRequest = { answer(PermissionAnswer.DISMISS) },
         title = { Text(stringResource(R.string.permission_ask, siteName(prompt.origin), names)) },
+        text = if (SitePermission.PROTECTED_MEDIA in prompt.undecided) {
+            { Text(stringResource(R.string.permission_protected_media_note)) }
+        } else {
+            null
+        },
         confirmButton = {
             Column(horizontalAlignment = Alignment.End) {
                 TextButton(onClick = { answer(PermissionAnswer.ALLOW) }) { Text(stringResource(R.string.permission_allow)) }
@@ -86,7 +91,7 @@ fun PermissionPromptDialog(controller: BrowserController, prompt: PermissionProm
     )
 }
 
-/** Camera, microphone and location of one site. */
+/** Every permission of one site. */
 @Composable
 internal fun SitePermissionRows(controller: BrowserController, origin: String) {
     val choices = controller.sitePermissions.sites[origin].orEmpty()

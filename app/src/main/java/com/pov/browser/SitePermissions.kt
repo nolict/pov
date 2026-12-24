@@ -16,6 +16,9 @@ enum class SitePermission(val key: String, @StringRes val label: Int, val androi
         R.string.permission_location,
         listOf(Manifest.permission.ACCESS_FINE_LOCATION, Manifest.permission.ACCESS_COARSE_LOCATION),
     ),
+
+    /** Android has no permission for it, but the site gets to know the device. */
+    PROTECTED_MEDIA("protected_media", R.string.permission_protected_media, emptyList()),
 }
 
 /** What the user allowed (true) or blocked (false), by origin; what is missing is asked. */

@@ -32,6 +32,7 @@ import android.webkit.RenderProcessGoneDetail
 import android.webkit.ServiceWorkerClient
 import android.webkit.ServiceWorkerController
 import android.webkit.URLUtil
+import android.webkit.ValueCallback
 import android.webkit.WebChromeClient
 import android.webkit.WebResourceError
 import android.webkit.WebResourceRequest
@@ -266,6 +267,10 @@ class BrowserController(private val activity: Activity, private val profile: Bro
 
     /** Pages in other tabs wait until the user looks at them. */
     val permissionPrompt: PermissionPrompt? get() = permissionPrompts.firstOrNull { it.tabId == activeTabId }
+
+    /** The page in front wants files from the user. */
+    var fileRequest by mutableStateOf<FileRequest?>(null)
+        private set
 
     /** What Android no longer lets Pov ask for. */
     var refusedPermission by mutableStateOf<SitePermission?>(null)
@@ -751,6 +756,12 @@ class BrowserController(private val activity: Activity, private val profile: Bro
         val waiting = permissionPrompts.filter { it.tabId == tabId }
         permissionPrompts.removeAll(waiting)
         waiting.forEach(::submitPermission)
+    }
+
+    fun finishFileRequest(request: FileRequest, files: List<Uri>) {
+        if (fileRequest !== request) return
+        fileRequest = null
+        request.callback.onReceiveValue(files.toTypedArray().takeIf { it.isNotEmpty() })
     }
 
     fun dismissRefusedPermission() {
@@ -1585,13 +1596,27 @@ class BrowserController(private val activity: Activity, private val profile: Bro
                     when (it) {
                         PermissionRequest.RESOURCE_VIDEO_CAPTURE -> SitePermission.CAMERA
                         PermissionRequest.RESOURCE_AUDIO_CAPTURE -> SitePermission.MICROPHONE
-                        // Protected media and MIDI stay off.
+                        PermissionRequest.RESOURCE_PROTECTED_MEDIA_ID -> SitePermission.PROTECTED_MEDIA
+                        // MIDI stays off.
                         else -> return request.deny()
                     }
                 }.toSet()
                 requestPermission(tabId, webView, request.origin.toString(), wanted, request) { allowed ->
                     if (allowed) request.grant(request.resources) else request.deny()
                 }
+            }
+
+            override fun onShowFileChooser(
+                view: WebView,
+                callback: ValueCallback<Array<Uri>>,
+                params: FileChooserParams,
+            ): Boolean {
+                val multiple = params.mode == FileChooserParams.MODE_OPEN_MULTIPLE
+                // Only the page on screen, and no folders; the WebView then tells the page that nothing was picked.
+                if (tabId != activeTabId || !multiple && params.mode != FileChooserParams.MODE_OPEN) return false
+                fileRequest?.let { finishFileRequest(it, emptyList()) }
+                fileRequest = FileRequest(tabId, params.acceptTypes.orEmpty().toList(), multiple, callback)
+                return true
             }
 
             override fun onPermissionRequestCanceled(request: PermissionRequest) {
@@ -2312,6 +2337,7 @@ class BrowserController(private val activity: Activity, private val profile: Bro
         tabScriptlets.remove(id)
         tabPageUrls.remove(id)
         permissionPrompts.removeAll { it.tabId == id }
+        if (fileRequest?.tabId == id) fileRequest = null
         val webView = webViews.remove(id) ?: return
         webView.removeJavascriptInterface(BRIDGE_NAME)
         (webView.parent as? ViewGroup)?.removeView(webView)
