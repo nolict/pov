@@ -13,7 +13,7 @@ class ReaderTest {
 
     @Test
     fun textFromTheSiteCannotBecomeMarkup() {
-        val html = readerHtml(article, ReaderColors.SEPIA, "A & B <img src=x>")
+        val html = readerHtml(article, ReaderPalette("#FFFFFF", "#000000", "#777777", "#0000FF"), "A & B <img src=x>")
         assertFalse(html.contains("<script"))
         assertFalse(html.contains("<img src=x>"))
         assertTrue(html.contains("<p>Isi</p>"))

@@ -24,7 +24,7 @@ Browser Android milik sendiri: UI Jetpack Compose (Kotlin), engine Chromium dari
 - Riwayat (maks 200 entri, dedupe URL) dan bookmark persisten di `SharedPreferences`; tab (URL, judul, tab aktif) juga dipulihkan saat aplikasi dibuka lagi.
 - Menu overflow gaya panel ikon+label berdivider: Tab baru, Unduhan, Riwayat, Bookmark, Tambah/Hapus bookmark halaman aktif.
 - Beranda internal `pov://home`: kolom cari/URL, tombol cari, grid "Sering dikunjungi" (riwayat urut jumlah kunjungan).
-- Tema Material 3 dengan palet Oceanic (dark) dan Lighter (light) dari material-theme.com; chrome UI bergaya Ardia (pill bar bawah dengan tab counter, address pill + load wash, tombol plus).
+- Tema Material 3 dengan warna dinamis Android (ikut wallpaper dan mode terang/gelap); chrome UI bergaya Ardia (pill bar bawah dengan tab counter, address pill + load wash, tombol plus).
 
 ## Fitur terjemahan dan mode desktop
 - Terjemahan halaman in-page: deteksi bahasa lokal dari atribut `lang` + heuristik, prompt di atas bottom bar bila bahasa halaman beda dari target. Menekan "Terjemahkan" (dari prompt atau menu) langsung menerjemahkan ke target aktif tanpa memilih bahasa dulu; target default mengikuti locale perangkat dengan fallback Indonesia. Setelah selesai muncul bar notifikasi di atas halaman berisi "Diterjemahkan ke <bahasa>", tombol "Lihat asli", dan tombol gear untuk membuka pemilih bahasa dengan pencarian; mengganti bahasa dari gear langsung menerjemahkan ulang.
@@ -65,7 +65,7 @@ Browser Android milik sendiri: UI Jetpack Compose (Kotlin), engine Chromium dari
 
 ## Rencana implementasi
 - `core/`: crate `pov-core` (`cdylib` + `rlib`): `omnibox.rs` (pure, unit test), `jni_bridge.rs` (fungsi JNI `resolveAddress`).
-- `app/`: manifest, resource minimal, `MainActivity.kt`, `Theme.kt` (Material 3 + palet material-theme.com), `BrowserScreen.kt` (Compose, pill bar gaya Ardia, panel overlay, host WebView), `BrowserController.kt` (state tab, WebView per tab, DownloadManager, riwayat/bookmark, terjemahan halaman, mode desktop), `BrowserStore.kt` (persistensi `SharedPreferences` + migrasi home lama), `Panels.kt` (panel Tab/Unduhan/Riwayat/Bookmark), `Translation.kt` (daftar bahasa, deteksi lokal, klien Google Translate, skrip JS translator), `TranslationUi.kt` (banner prompt, bar notifikasi atas dengan aksi asli/gear, pemilih bahasa dengan pencarian), `core/PovCore.kt` (wrapper JNI).
+- `app/`: manifest, resource minimal, `MainActivity.kt`, `Theme.kt` (Material 3 + warna dinamis Android), `BrowserScreen.kt` (Compose, pill bar gaya Ardia, panel overlay, host WebView), `BrowserController.kt` (state tab, WebView per tab, DownloadManager, riwayat/bookmark, terjemahan halaman, mode desktop), `BrowserStore.kt` (persistensi `SharedPreferences` + migrasi home lama), `Panels.kt` (panel Tab/Unduhan/Riwayat/Bookmark), `Translation.kt` (daftar bahasa, deteksi lokal, klien Google Translate, skrip JS translator), `TranslationUi.kt` (banner prompt, bar notifikasi atas dengan aksi asli/gear, pemilih bahasa dengan pencarian), `core/PovCore.kt` (wrapper JNI).
 - Root Gradle: `settings.gradle.kts`, `build.gradle.kts`, `gradle.properties`, wrapper Gradle 9.5.0.
 - `tools/sbx.sh`: `setup | test | build | pull` -> semua eksekusi di sandbox `vps/abib`, repo disalin ke `/home/agent/pov`.
 - Docs: root `AGENTS.md` (entry), detail di `.agents/` (`plan.md`, `architecture.md`, `adr/`). Belum ada `README.md`.

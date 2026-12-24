@@ -88,7 +88,6 @@ import androidx.compose.ui.focus.focusRequester
 import androidx.compose.ui.focus.onFocusChanged
 import androidx.compose.ui.geometry.Offset
 import androidx.compose.ui.geometry.Size
-import androidx.compose.ui.graphics.Color
 import androidx.compose.ui.graphics.SolidColor
 import androidx.compose.ui.graphics.graphicsLayer
 import androidx.compose.ui.input.pointer.PointerEventPass
@@ -703,7 +702,7 @@ private fun BrowserBar(
             Box(
                 Modifier
                     .fillMaxSize()
-                    .drawBehind { drawRect(Color.Black, alpha = dim) }
+                    .drawBehind { drawRect(scheme.scrim, alpha = dim) }
                     .pointerInput(Unit) { detectTapGestures { onDismiss() } },
             )
         }

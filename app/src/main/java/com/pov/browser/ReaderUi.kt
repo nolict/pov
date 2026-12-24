@@ -29,6 +29,7 @@ import androidx.compose.runtime.setValue
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.graphics.Color
+import androidx.compose.ui.graphics.toArgb
 import androidx.compose.ui.platform.LocalConfiguration
 import androidx.compose.ui.res.painterResource
 import androidx.compose.ui.res.stringResource
@@ -37,12 +38,12 @@ import androidx.compose.ui.semantics.semantics
 import androidx.compose.ui.unit.dp
 import androidx.compose.ui.viewinterop.AndroidView
 import com.pov.browser.adblock.SiteKey
+import java.util.Locale
 
 @Composable
 fun ReaderPanel(controller: BrowserController, article: ReaderArticle, onClose: () -> Unit, onOpen: (String) -> Unit) {
     val settings = controller.readerSettings
-    val auto = if (isSystemInDarkTheme()) ReaderColors.DARK else ReaderColors.LIGHT
-    val colors = settings.colors.takeIf { it != ReaderColors.AUTO } ?: auto
+    val colors = readerPalette(settings.colors)
     val info = listOfNotNull(
         SiteKey.hostFromUrl(article.url)?.removePrefix("www."),
         article.byline.takeIf { it.isNotEmpty() },
@@ -63,7 +64,7 @@ fun ReaderPanel(controller: BrowserController, article: ReaderArticle, onClose: 
                     ZoomButton("A+", stringResource(R.string.reader_larger), settings.zoom < ReaderSettings.ZOOM_RANGE.last) {
                         settings.changeZoom(1)
                     }
-                    ColorsButton(settings, auto)
+                    ColorsButton(settings)
                     Spacer(Modifier.width(8.dp))
                 }
             },
@@ -85,6 +86,16 @@ fun ReaderPanel(controller: BrowserController, article: ReaderArticle, onClose: 
         )
     }
 }
+
+@Composable
+private fun readerPalette(colors: ReaderColors): ReaderPalette {
+    // Paper is no color of the system.
+    if (colors == ReaderColors.SEPIA) return ReaderPalette("#F5ECD9", "#43382A", "#75664F", "#8A4B14")
+    val scheme = systemColors(dark = if (colors == ReaderColors.AUTO) isSystemInDarkTheme() else colors == ReaderColors.DARK)
+    return ReaderPalette(css(scheme.background), css(scheme.onBackground), css(scheme.onSurfaceVariant), css(scheme.primary))
+}
+
+private fun css(color: Color): String = "#%06X".format(Locale.ROOT, color.toArgb() and 0xFFFFFF)
 
 private class ReaderClient(private var scroll: Int, private val onOpen: (String) -> Unit) : WebViewClient() {
     override fun shouldOverrideUrlLoading(view: WebView, request: WebResourceRequest): Boolean {
@@ -113,12 +124,12 @@ private fun ZoomButton(text: String, label: String, enabled: Boolean, onClick: (
 }
 
 @Composable
-private fun ColorsButton(settings: ReaderSettings, auto: ReaderColors) {
+private fun ColorsButton(settings: ReaderSettings) {
     var open by remember { mutableStateOf(false) }
     Box {
         val label = stringResource(R.string.reader_colors)
         IconButton(onClick = { open = true }, modifier = Modifier.semantics { contentDescription = label }) {
-            Swatch(settings.colors, auto)
+            Swatch(settings.colors)
         }
         DropdownMenu(expanded = open, onDismissRequest = { open = false }) {
             for (colors in ReaderColors.entries) {
@@ -135,7 +146,7 @@ private fun ColorsButton(settings: ReaderSettings, auto: ReaderColors) {
                             ),
                         )
                     },
-                    leadingIcon = { Swatch(colors, auto) },
+                    leadingIcon = { Swatch(colors) },
                     trailingIcon = {
                         if (settings.colors == colors) {
                             Icon(painterResource(R.drawable.ic_check), contentDescription = stringResource(R.string.active))
@@ -152,12 +163,11 @@ private fun ColorsButton(settings: ReaderSettings, auto: ReaderColors) {
 }
 
 @Composable
-private fun Swatch(colors: ReaderColors, auto: ReaderColors) {
-    val shown = if (colors == ReaderColors.AUTO) auto else colors
+private fun Swatch(colors: ReaderColors) {
     Box(
         Modifier
             .size(22.dp)
-            .background(Color(AndroidColor.parseColor(shown.background)), CircleShape)
+            .background(Color(AndroidColor.parseColor(readerPalette(colors).background)), CircleShape)
             .border(1.5.dp, MaterialTheme.colorScheme.outline, CircleShape),
     )
 }

@@ -18,12 +18,10 @@ data class ReaderArticle(
     val textLength: Int,
 )
 
-enum class ReaderColors(val background: String, val text: String, val muted: String, val link: String) {
-    AUTO("", "", "", ""),
-    LIGHT("#FFFFFF", "#1F2428", "#5F6B73", "#00796B"),
-    SEPIA("#F5ECD9", "#43382A", "#75664F", "#8A4B14"),
-    DARK("#1E272C", "#DCE7EA", "#9AAAB2", "#4DB6AC"),
-}
+enum class ReaderColors { AUTO, LIGHT, SEPIA, DARK }
+
+/** CSS colors of an article. */
+data class ReaderPalette(val background: String, val text: String, val muted: String, val link: String)
 
 /** How articles look, for all profiles. */
 class ReaderSettings(context: Context) {
@@ -103,7 +101,7 @@ private fun escapeHtml(text: String): String =
     text.replace("&", "&amp;").replace("<", "&lt;").replace(">", "&gt;").replace("\"", "&quot;")
 
 /** The article as a page of its own. The policy comes first, so nothing of the site can run, load frames or send forms. */
-internal fun readerHtml(article: ReaderArticle, colors: ReaderColors, info: String): String = """
+internal fun readerHtml(article: ReaderArticle, colors: ReaderPalette, info: String): String = """
 <!doctype html><html lang="${escapeHtml(article.language)}" dir="${if (article.rightToLeft) "rtl" else "ltr"}"><head>
 <meta http-equiv="Content-Security-Policy" content="default-src 'none'; img-src https: http: data:; media-src https: http:; style-src 'unsafe-inline'; form-action 'none'; base-uri 'none'">
 <meta charset="utf-8"><meta name="viewport" content="width=device-width, initial-scale=1"><meta name="referrer" content="no-referrer">

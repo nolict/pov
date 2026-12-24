@@ -149,7 +149,7 @@ fun ProfileAvatar(profile: BrowserProfile, size: Dp, modifier: Modifier = Modifi
     ) {
         Text(
             text = profileInitial(profile.name),
-            color = if (isSystemInDarkTheme()) Color(0xFF10181C) else Color.White,
+            color = MaterialTheme.colorScheme.surface,
             fontSize = (size.value * 0.46f).sp,
             lineHeight = (size.value * 0.46f).sp,
             fontWeight = FontWeight.SemiBold,

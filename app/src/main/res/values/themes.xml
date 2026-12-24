@@ -3,5 +3,5 @@
         <item name="android:windowBackground">@color/window_background</item>
     </style>
 
-    <color name="window_background">#FAFAFA</color>
+    <color name="window_background">@android:color/background_light</color>
 </resources>

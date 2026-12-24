@@ -1,0 +1,3 @@
+<resources>
+    <color name="window_background">@android:color/system_background_light</color>
+</resources>
