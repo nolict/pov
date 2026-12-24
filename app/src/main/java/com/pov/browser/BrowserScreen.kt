@@ -5,7 +5,6 @@ import android.content.Context
 import android.content.ContextWrapper
 import android.graphics.Bitmap
 import android.view.View
-import android.widget.FrameLayout
 import android.widget.Toast
 import androidx.activity.compose.BackHandler
 import androidx.compose.animation.AnimatedVisibility
@@ -72,6 +71,7 @@ import androidx.compose.material3.TextButton
 import androidx.compose.runtime.Composable
 import androidx.compose.runtime.DisposableEffect
 import androidx.compose.runtime.LaunchedEffect
+import androidx.compose.runtime.SideEffect
 import androidx.compose.runtime.derivedStateOf
 import androidx.compose.runtime.getValue
 import androidx.compose.runtime.key
@@ -239,6 +239,7 @@ fun BrowserScreen(
     BackHandler(enabled = panel == null && !motion.open && controller.canStepBack()) {
         controller.goBack()
     }
+    KeepPlayingOnBack(controller)
     BackHandler(enabled = controller.find != null) { controller.closeFind() }
     BackHandler(enabled = motion.open) { if (motion.organizing) motion.stopOrganizing() else motion.closeDeck() }
     BackHandler(enabled = panel != null) {
@@ -249,12 +250,12 @@ fun BrowserScreen(
     val canBookmark = currentUrl.startsWith("http://") || currentUrl.startsWith("https://")
     val translation = controller.translationFor(activeTab?.id)
     val translationTarget = translation.targetLanguage.ifBlank { controller.translateTarget }
-    val showTranslationBanner = canBookmark &&
+    val showTranslationBanner = canBookmark && !controller.inSmallWindow &&
         !translation.bannerDismissed &&
         (translation.phase == TranslationPhase.OFFERED ||
             translation.phase == TranslationPhase.TRANSLATING ||
             translation.phase == TranslationPhase.ERROR)
-    val showTranslationNotice = canBookmark && translation.phase == TranslationPhase.TRANSLATED
+    val showTranslationNotice = canBookmark && !controller.inSmallWindow && translation.phase == TranslationPhase.TRANSLATED
 
     Box(
         modifier = Modifier
@@ -316,7 +317,7 @@ fun BrowserScreen(
                     AndroidView(
                         modifier = Modifier.fillMaxSize(),
                         factory = { ctx ->
-                            FrameLayout(ctx).also { container ->
+                            PageFrame(ctx).also { container ->
                                 controller.attachHost(container)
                                 pageHost = container
                             }
@@ -362,6 +363,9 @@ fun BrowserScreen(
             }
         }
         val pageShown = panel == null && controller.reader == null && !motion.deckVisible && !languagePickerOpen && !controller.isFullscreen && currentUrl != HOME_PAGE
+        SideEffect { controller.pageInFront = pageShown && !menuOpen && !profilesOpen }
+        // Only the video fits into the small window.
+        if (controller.inSmallWindow) return@Box
         StatusBarBackground(activity.window, pageHost.takeIf { pageShown })
         DeckChrome(
             controller = controller,
@@ -596,6 +600,13 @@ fun BrowserScreen(
         }
         BackHandler(enabled = controller.isFullscreen) { controller.exitFullscreen() }
     }
+}
+
+/** Leaving Pov with the back button must not close the page that plays. */
+@Composable
+internal fun KeepPlayingOnBack(controller: BrowserController) {
+    val activity = LocalContext.current.findActivity()
+    BackHandler(enabled = controller.hasMedia && !controller.canStepBack()) { activity?.moveTaskToBack(true) }
 }
 
 /** Short messages about the page, one at a time. */

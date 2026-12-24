@@ -8,6 +8,7 @@ import android.graphics.Paint
 import android.graphics.RectF
 import android.os.SystemClock
 import android.view.MotionEvent
+import android.view.View
 import android.view.ViewConfiguration
 import android.webkit.WebView
 import androidx.compose.ui.graphics.toArgb
@@ -41,6 +42,27 @@ class PullRefreshWebView(context: Context, private val onRefresh: () -> Unit) : 
         strokeCap = Paint.Cap.ROUND
     }
     private val arcBounds = RectF()
+
+    /**
+     * Chromium pauses the video of a page that is out of sight, and pages do so themselves. While this is set they
+     * are not told that they are hidden, neither behind another tab nor when Pov itself is in the background.
+     */
+    var keepsPlaying = false
+        set(value) {
+            if (field == value) return
+            field = value
+            if (value) return
+            super.onWindowVisibilityChanged(windowVisibility)
+            super.onVisibilityChanged(this, visibility)
+        }
+
+    override fun onWindowVisibilityChanged(visibility: Int) {
+        if (!keepsPlaying || visibility == VISIBLE) super.onWindowVisibilityChanged(visibility)
+    }
+
+    override fun onVisibilityChanged(changedView: View, visibility: Int) {
+        if (!keepsPlaying || visibility == VISIBLE) super.onVisibilityChanged(changedView, visibility)
+    }
 
     override fun onTouchEvent(event: MotionEvent): Boolean {
         if (refreshing) return super.onTouchEvent(event)

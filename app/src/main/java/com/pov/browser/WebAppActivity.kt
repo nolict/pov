@@ -4,7 +4,6 @@ import android.app.ActivityManager
 import android.os.Build
 import android.os.Bundle
 import android.view.View
-import android.widget.FrameLayout
 import android.widget.Toast
 import androidx.activity.ComponentActivity
 import androidx.activity.compose.BackHandler
@@ -35,6 +34,7 @@ import androidx.compose.material3.Surface
 import androidx.compose.material3.Text
 import androidx.compose.runtime.Composable
 import androidx.compose.runtime.DisposableEffect
+import androidx.compose.runtime.SideEffect
 import androidx.compose.runtime.getValue
 import androidx.compose.runtime.mutableStateOf
 import androidx.compose.runtime.remember
@@ -84,15 +84,17 @@ private fun WebAppScreen(activity: ComponentActivity, app: WebApp, profile: Brow
     // Away from the app the user must see where they are, as anything could look like the app.
     val outside = !app.contains(url)
 
+    KeepPlayingOnBack(controller)
     BackHandler(enabled = controller.canStepBack()) { controller.goBack() }
+    SideEffect { controller.pageInFront = !controller.isFullscreen }
     Box(Modifier.fillMaxSize().background(MaterialTheme.colorScheme.background)) {
         Column(Modifier.fillMaxSize().windowInsetsPadding(WindowInsets.systemBars.union(WindowInsets.displayCutout))) {
-            if (outside) OutsideBar(url, onClose = controller::returnToApp)
+            if (outside && !controller.inSmallWindow) OutsideBar(url, onClose = controller::returnToApp)
             Box(Modifier.fillMaxWidth().weight(1f)) {
                 AndroidView(
                     modifier = Modifier.fillMaxSize(),
                     factory = { context ->
-                        FrameLayout(context).also {
+                        PageFrame(context).also {
                             controller.attachHost(it)
                             pageHost = it
                         }

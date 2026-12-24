@@ -3,6 +3,7 @@ package com.pov.browser
 import android.annotation.SuppressLint
 import android.app.Activity
 import android.app.DownloadManager
+import android.app.PendingIntent
 import android.content.ActivityNotFoundException
 import android.content.ComponentCallbacks2
 import android.content.Intent
@@ -46,6 +47,7 @@ import android.webkit.WebView
 import android.webkit.WebViewClient
 import android.widget.FrameLayout
 import android.widget.Toast
+import androidx.activity.ComponentActivity
 import androidx.annotation.StringRes
 import androidx.compose.runtime.getValue
 import androidx.compose.runtime.mutableLongStateOf
@@ -54,9 +56,11 @@ import androidx.compose.runtime.mutableStateMapOf
 import androidx.compose.runtime.mutableStateOf
 import androidx.compose.runtime.setValue
 import androidx.core.view.ViewCompat
+import androidx.core.view.children
 import androidx.core.view.WindowCompat
 import androidx.core.view.WindowInsetsCompat
 import androidx.core.view.WindowInsetsControllerCompat
+import androidx.webkit.JavaScriptReplyProxy
 import androidx.webkit.ScriptHandler
 import androidx.webkit.WebStorageCompat
 import androidx.webkit.WebViewCompat
@@ -90,6 +94,7 @@ import java.util.concurrent.CompletableFuture
 import java.util.concurrent.ConcurrentHashMap
 import java.util.concurrent.Executors
 import java.util.concurrent.atomic.AtomicLong
+import org.json.JSONObject
 import kotlin.concurrent.thread
 import kotlin.math.sqrt
 
@@ -170,7 +175,7 @@ data class DownloadItem(
  */
 @SuppressLint("SetJavaScriptEnabled")
 class BrowserController(
-    private val activity: Activity,
+    private val activity: ComponentActivity,
     private val profile: BrowserProfile,
     private val webApp: WebApp? = null,
 ) {
@@ -199,7 +204,10 @@ class BrowserController(
     /** Windows opened by a page that have no address yet, keyed by their future tab id. */
     private val pendingPopups = mutableMapOf<Long, PendingPopup>()
     private val loadCounter = AtomicLong(0L)
-    private var host: FrameLayout? = null
+    private var host: PageFrame? = null
+
+    /** Where pages play on while another tab stack is on the screen. */
+    private var parking: PageFrame? = null
 
     /** The history and scroll position of pages whose WebView may be or is gone. */
     private val savedPages = mutableMapOf<Long, Bundle>()
@@ -291,6 +299,33 @@ class BrowserController(
     private var search by mutableStateOf<FindInPage?>(null)
     val find: FindInPage? get() = search?.takeIf { it.tabId == activeTabId }
 
+    private class TabMedia(val frame: String, val source: MediaSource, var now: NowPlaying) {
+        var place: VideoPlace? = null
+        var art: Bitmap? = null
+        /** Empty until the first look for a picture. */
+        var artUrl: String? = ""
+    }
+
+    /** What the tabs play; only the one behind the media notification is here. */
+    private val tabMedia = mutableStateMapOf<Long, TabMedia>()
+    private val playback = MediaPlayback.get(activity)
+    val hasMedia: Boolean get() = tabMedia.isNotEmpty()
+    private val smallWindow = SmallWindow(activity) { closed ->
+        if (closed) tabMedia[activeTabId]?.source?.send?.invoke("pause", 0.0)
+        offerSmallWindow()
+    }
+
+    /** Pov shows only a video, in a small window above other apps. */
+    val inSmallWindow: Boolean get() = smallWindow.open
+
+    /** The page is not covered by a panel, a menu or the tab cards. */
+    var pageInFront = false
+        set(value) {
+            if (field == value) return
+            field = value
+            offerSmallWindow()
+        }
+
     /** The page the user wants on the home screen. */
     var installRequest by mutableStateOf<InstallRequest?>(null)
         private set
@@ -355,7 +390,22 @@ class BrowserController(
         activeTabId = tabs[activeIndex.coerceIn(0, tabs.size - 1)].id
     }
 
-    fun attachHost(container: FrameLayout) {
+    /** Before [host] goes away. */
+    fun parkMedia() {
+        val playing = host?.children?.filter { (it as? PullRefreshWebView)?.keepsPlaying == true }?.toList().orEmpty()
+        if (playing.isEmpty()) return
+        val parking = parking ?: PageFrame(activity).also {
+            // Below everything, and what is in it is invisible.
+            activity.findViewById<ViewGroup>(android.R.id.content).addView(it, 0)
+            parking = it
+        }
+        for (view in playing) {
+            view.visibility = View.INVISIBLE
+            parking.take(view)
+        }
+    }
+
+    fun attachHost(container: PageFrame) {
         if (host !== container) {
             host?.removeAllViews()
             host = container
@@ -363,6 +413,7 @@ class BrowserController(
         // Making a WebView is slow: let the browser itself appear first.
         container.post {
             if (host !== container || disposed) return@post
+            parking?.children?.toList()?.forEach(container::take)
             startWeb()
             showActiveTab()
         }
@@ -386,7 +437,7 @@ class BrowserController(
 
     private class Fullscreen(
         val tabId: Long,
-        val view: View,
+        val view: ViewGroup,
         val callback: WebChromeClient.CustomViewCallback,
     )
 
@@ -400,13 +451,22 @@ class BrowserController(
             callback.onCustomViewHidden()
             return
         }
-        val entered = Fullscreen(tabId, view, callback)
+        val entered = Fullscreen(
+            tabId,
+            FullscreenFrame(activity) { (webView as? PullRefreshWebView)?.keepsPlaying == true }.apply {
+                addView(view)
+                // It has no size yet, and turning the phone gives it another one.
+                view.addOnLayoutChangeListener { _, _, _, _, _, _, _, _, _ -> post { offerSmallWindow() } }
+            },
+            callback,
+        )
         fullscreen = entered
-        view.setBackgroundColor(Color.BLACK)
+        offerSmallWindow()
+        entered.view.setBackgroundColor(Color.BLACK)
         // WebView itself keeps the screen on only while a video plays, not while it is paused.
-        view.keepScreenOn = true
+        entered.view.keepScreenOn = true
         (activity.window.decorView as ViewGroup).addView(
-            view,
+            entered.view,
             FrameLayout.LayoutParams(
                 ViewGroup.LayoutParams.MATCH_PARENT,
                 ViewGroup.LayoutParams.MATCH_PARENT,
@@ -427,7 +487,9 @@ class BrowserController(
     fun exitFullscreen() {
         val current = fullscreen ?: return
         fullscreen = null
+        offerSmallWindow()
         (current.view.parent as? ViewGroup)?.removeView(current.view)
+        current.view.removeAllViews()
         systemBars().show(WindowInsetsCompat.Type.systemBars())
         activity.requestedOrientation = ActivityInfo.SCREEN_ORIENTATION_UNSPECIFIED
         current.callback.onCustomViewHidden()
@@ -439,6 +501,8 @@ class BrowserController(
     private fun detachHost() {
         host?.removeAllViews()
         host = null
+        parking?.let { (it.parent as? ViewGroup)?.removeView(it) }
+        parking = null
     }
 
     fun dispose() {
@@ -447,6 +511,8 @@ class BrowserController(
         pendingDownload?.file?.delete()
         for (tab in tabs) sitePermissions.onVisit(tab.id, null)
         activity.unregisterComponentCallbacks(memoryCallbacks)
+        tabMedia.keys.toList().forEach(::endMedia)
+        smallWindow.close()
         exitFullscreen()
         detachHost()
         for (webView in webViews.values) {
@@ -471,10 +537,14 @@ class BrowserController(
 
     /** While the deck covers the page, the WebView of a newly active tab is attached only when it closes. */
     var deckOpen = false
+        set(value) {
+            field = value
+            offerSmallWindow()
+        }
 
     fun isPageAttached(id: Long): Boolean {
         val tab = tabs.firstOrNull { it.id == id } ?: return false
-        return if (tab.url == HOME_PAGE) id == activeTabId else webViews[id]?.let { it.parent === host } == true
+        return if (tab.url == HOME_PAGE) id == activeTabId else webViews[id]?.let { it.parent === host && it.visibility == View.VISIBLE } == true
     }
 
     fun afterPageDraw(id: Long, action: () -> Unit) {
@@ -530,32 +600,125 @@ class BrowserController(
         val container = host ?: return
         val tab = activeTab
         if (tab == null || tab.url == HOME_PAGE) {
-            container.removeAllViews()
+            showOnly(container, null)
             return
         }
         val pageHadFocus = container.hasFocus()
         val existing = webViews[tab.id]
         val webView = existing ?: createWebView(tab.id)
         if (webView.parent !== container) {
-            (webView.parent as? ViewGroup)?.removeView(webView)
-            container.addView(
-                webView,
-                FrameLayout.LayoutParams(
-                    ViewGroup.LayoutParams.MATCH_PARENT,
-                    ViewGroup.LayoutParams.MATCH_PARENT,
-                ),
-            )
+            container.take(webView)
         }
         // Move focus before removing the old page, or it lands on the address bar and opens the keyboard.
         if (pageHadFocus) webView.requestFocus()
-        for (index in container.childCount - 1 downTo 0) {
-            if (container.getChildAt(index) !== webView) container.removeViewAt(index)
-        }
+        showOnly(container, webView)
         if (existing == null) {
             loadWithAdblock(tab.id, webView, tab.url, saved = savedPages.remove(tab.id))
         } else {
             // A page that loaded behind another one may not have had its space yet.
             webView.post { if (webViews[tab.id] === webView) keepPageAboveBar(webView) }
+        }
+    }
+
+    private fun showOnly(container: PageFrame, front: WebView?) {
+        for (index in container.childCount - 1 downTo 0) {
+            val view = container.getChildAt(index)
+            when {
+                view === front -> view.visibility = View.VISIBLE
+                // Outside the window Chromium would pause it. Invisible views cost no drawing.
+                (view as? PullRefreshWebView)?.keepsPlaying == true -> view.visibility = View.INVISIBLE
+                else -> container.removeViewAt(index)
+            }
+        }
+        offerSmallWindow()
+    }
+
+    private fun onPageMedia(tabId: Long, view: WebView, message: String?, fromPage: Boolean, reply: JavaScriptReplyProxy) {
+        if (disposed || webViews[tabId] !== view || tabId in pendingPopups) return
+        val data = runCatching { JSONObject(message.orEmpty()) }.getOrNull() ?: return
+        val known = tabMedia[tabId]
+        val frame = data.optString("frame")
+        when (data.optString("type")) {
+            "gone" -> if (known?.frame == frame) endMedia(tabId)
+            "place" -> if (known != null && fromPage) {
+                known.place = parseVideoPlace(data)
+                offerSmallWindow()
+            }
+            "state" -> {
+                val now = parseNowPlaying(data).let {
+                    // The notification can be read by anyone who sees the phone.
+                    if (incognito) it.copy(title = activity.getString(R.string.incognito_mode), artist = "", album = "", art = null) else it
+                }
+                val media = known?.takeIf { it.frame == frame } ?: run {
+                    if (!now.playing) return
+                    TabMedia(frame, mediaSource(tabId, reply), now).also {
+                        it.place = known?.place
+                        tabMedia[tabId] = it
+                    }
+                }
+                media.now = now
+                (view as? PullRefreshWebView)?.keepsPlaying = true
+                playback.update(media.source, now, media.art)
+                loadArt(tabId, media, view)
+                offerSmallWindow()
+            }
+        }
+    }
+
+    private fun mediaSource(tabId: Long, reply: JavaScriptReplyProxy): MediaSource {
+        lateinit var source: MediaSource
+        val open = webApp?.intent(activity)
+            ?: Intent(activity, activity.javaClass).addFlags(Intent.FLAG_ACTIVITY_SINGLE_TOP).putExtra(EXTRA_MEDIA_TAB, tabId)
+        source = MediaSource(
+            open = PendingIntent.getActivity(activity, 0, open, PendingIntent.FLAG_IMMUTABLE or PendingIntent.FLAG_UPDATE_CURRENT),
+            send = { action, time -> reply.postMessage(JSONObject().put("action", action).put("time", time).toString()) },
+            released = {
+                // Another frame of the same page may have taken over.
+                if (tabMedia[tabId]?.source === source) {
+                    tabMedia.remove(tabId)
+                    val view = webViews[tabId] as? PullRefreshWebView
+                    view?.keepsPlaying = false
+                    if (view != null && tabId != activeTabId) (view.parent as? ViewGroup)?.removeView(view)
+                    offerSmallWindow()
+                }
+            },
+        )
+        return source
+    }
+
+    private fun loadArt(tabId: Long, media: TabMedia, view: WebView) {
+        val url = media.now.art
+        if (url == media.artUrl) return
+        media.artUrl = url
+        media.art = null
+        val page = tabPageUrls[tabId] ?: return
+        val icon = if (incognito) null else siteIconFor(page)
+        val headers = headersFor(page, view.settings.userAgentString, crossSiteCookies = false)
+        CompletableFuture.supplyAsync { url?.let { runCatching { loadHeldImage(it, headers)?.preview }.getOrNull() } ?: icon }
+            .thenAccept { art ->
+                activity.runOnUiThread {
+                    if (art == null || tabMedia[tabId] !== media || media.artUrl != url) return@runOnUiThread
+                    media.art = art
+                    playback.update(media.source, media.now, art)
+                }
+            }
+    }
+
+    private fun endMedia(tabId: Long) {
+        tabMedia[tabId]?.let { playback.end(it.source) }
+    }
+
+    /** Lets Android show the video in a small window when the user leaves Pov while it plays. */
+    private fun offerSmallWindow() {
+        val media = tabMedia[activeTabId]?.takeIf { it.now.playing && it.now.ratio > 0f }
+        val view = webViews[activeTabId]
+        when {
+            media == null || view == null || deckOpen -> smallWindow.offer(null, null)
+            fullscreen?.tabId == activeTabId -> {
+                val screen = fullscreen?.view?.getChildAt(0)
+                smallWindow.offer(screen, screen?.takeIf { it.height > 0 }?.let { centeredVideo(media.now.ratio, it.width.toFloat() / it.height) })
+            }
+            else -> smallWindow.offer(view, media.place.takeIf { pageInFront && activeTab?.url != HOME_PAGE })
         }
     }
 
@@ -1633,6 +1796,7 @@ class BrowserController(
                 if (current != null) mainFrameErrors.remove(tabId)
                 if (search?.tabId == tabId) closeFind()
                 cancelLogins(tabId)
+                endMedia(tabId)
                 resetTranslation(tabId)
                 if (favicon != null) {
                     tabIcons[tabId] = favicon
@@ -2193,6 +2357,12 @@ class BrowserController(
                 setOf("*"),
             )
             WebViewCompat.addDocumentStartJavaScript(webView, PAGE_FILE_JS, setOf("*"))
+            if (WebViewFeature.isFeatureSupported(WebViewFeature.WEB_MESSAGE_LISTENER)) {
+                WebViewCompat.addWebMessageListener(webView, PAGE_MEDIA_PORT, setOf("*")) { view, message, _, isMainFrame, reply ->
+                    onPageMedia(tabId, view, message.data, isMainFrame, reply)
+                }
+                WebViewCompat.addDocumentStartJavaScript(webView, PAGE_MEDIA_JS, setOf("*"))
+            }
         }
     }
 
@@ -2516,6 +2686,7 @@ class BrowserController(
         tabPageUrls.remove(id)
         permissionPrompts.removeAll { it.tabId == id }
         cancelLogins(id)
+        endMedia(id)
         if (search?.tabId == id) closeFind()
         if (fileRequest?.tabId == id) fileRequest = null
         val webView = webViews.remove(id) ?: return
@@ -2539,7 +2710,7 @@ class BrowserController(
     }
 
     private fun releaseHiddenPages() {
-        for (id in webViews.keys - activeTabId - pendingPopups.keys) {
+        for (id in webViews.keys - activeTabId - pendingPopups.keys - tabMedia.keys) {
             savePage(id)
             releaseWebView(id)
         }

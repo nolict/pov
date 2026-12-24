@@ -2,6 +2,7 @@ package com.pov.browser
 
 import android.widget.Toast
 import androidx.annotation.DrawableRes
+import androidx.activity.ComponentActivity
 import androidx.compose.animation.core.Animatable
 import androidx.compose.animation.core.tween
 import androidx.compose.foundation.Image
@@ -80,9 +81,11 @@ fun BrowserApp(
     onLinkOpened: () -> Unit = {},
     profileId: String? = null,
     onProfileOpened: () -> Unit = {},
+    mediaTab: Long? = null,
+    onMediaTabShown: () -> Unit = {},
 ) {
     val context = LocalContext.current
-    val activity = remember { checkNotNull(context.findActivity()) { "Activity context required" } }
+    val activity = remember { checkNotNull(context.findActivity() as? ComponentActivity) { "Activity context required" } }
     val profiles = remember { Profiles.get(context) }
     val incognitoName = stringResource(R.string.incognito_mode)
     val incognitoProfile = remember(incognitoName) {
@@ -105,13 +108,19 @@ fun BrowserApp(
     var switchingTo by remember { mutableStateOf<BrowserProfile?>(null) }
     var afterSwitch by remember { mutableStateOf<() -> Unit>({}) }
 
+    fun show(incognito: Boolean) {
+        if (incognito == showingIncognito) return
+        (if (incognito) mainController else incognitoHolder.value)?.parkMedia()
+        showingIncognito = incognito
+    }
+
     fun openIncognito() {
         if (!profiles.supported) return
         if (incognitoHolder.value == null) {
             profiles.openIncognito()
             incognitoHolder.value = BrowserController(activity, incognitoProfile)
         }
-        showingIncognito = true
+        show(incognito = true)
     }
 
     fun openInIncognito(url: String) {
@@ -148,7 +157,7 @@ fun BrowserApp(
         } else {
             if (showingIncognito) {
                 incognitoHolder.value?.exitFullscreen()
-                showingIncognito = false
+                show(incognito = false)
             }
             if (target.id != profiles.list.activeId) {
                 mainController.exitFullscreen()
@@ -158,6 +167,17 @@ fun BrowserApp(
         }
         // Last: it ends this effect.
         onProfileOpened()
+    }
+
+    // The media notification was tapped.
+    LaunchedEffect(mediaTab) {
+        val id = mediaTab ?: return@LaunchedEffect
+        val private = incognitoHolder.value?.takeIf { controller -> controller.tabs.any { it.id == id } }
+        if (private != null || mainController.tabs.any { it.id == id }) {
+            show(incognito = private != null)
+            (private ?: mainController).selectTab(id)
+        }
+        onMediaTabShown()
     }
 
     Box(Modifier.fillMaxSize()) {
@@ -190,12 +210,12 @@ fun BrowserApp(
                         null
                     },
                     onShowIncognito = if (!showingIncognito && incognitoHolder.value != null) {
-                        { showingIncognito = true }
+                        { show(incognito = true) }
                     } else {
                         null
                     },
                     onShowNormal = if (showingIncognito) {
-                        { showingIncognito = false }
+                        { show(incognito = false) }
                     } else {
                         null
                     },

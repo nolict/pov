@@ -454,4 +454,9 @@
         <item quantity="one">%1$d new bookmark</item>
         <item quantity="other">%1$d new bookmarks</item>
     </plurals>
+    <string name="media_channel">Media</string>
+    <string name="media_play">Play</string>
+    <string name="media_pause">Pause</string>
+    <string name="media_next">Next</string>
+    <string name="media_previous">Previous</string>
 </resources>

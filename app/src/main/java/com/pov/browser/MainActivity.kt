@@ -15,6 +15,7 @@ import kotlin.concurrent.thread
 class MainActivity : ComponentActivity() {
     private var link by mutableStateOf<String?>(null)
     private var profileId by mutableStateOf<String?>(null)
+    private var mediaTab by mutableStateOf<Long?>(null)
     private var welcome by mutableStateOf(false)
 
     override fun onCreate(savedInstanceState: Bundle?) {
@@ -42,7 +43,7 @@ class MainActivity : ComponentActivity() {
                         },
                     )
                 } else {
-                    BrowserApp(link, onLinkOpened = { link = null }, profileId = profileId, onProfileOpened = { profileId = null })
+                    BrowserApp(link, onLinkOpened = { link = null }, profileId = profileId, onProfileOpened = { profileId = null }, mediaTab = mediaTab, onMediaTabShown = { mediaTab = null })
                 }
             }
         }
@@ -55,6 +56,7 @@ class MainActivity : ComponentActivity() {
             welcome = false
         }
         ProfileShortcuts.profileOf(intent)?.let { profileId = it }
+        if (intent.hasExtra(EXTRA_MEDIA_TAB)) mediaTab = intent.getLongExtra(EXTRA_MEDIA_TAB, 0)
     }
 
     /** Any app can send an intent, so only web addresses pass. */

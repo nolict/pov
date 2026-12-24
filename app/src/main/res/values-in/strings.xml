@@ -449,4 +449,9 @@
     <plurals name="bookmarks_imported">
         <item quantity="other">%1$d bookmark baru</item>
     </plurals>
+    <string name="media_channel">Media</string>
+    <string name="media_play">Putar</string>
+    <string name="media_pause">Jeda</string>
+    <string name="media_next">Berikutnya</string>
+    <string name="media_previous">Sebelumnya</string>
 </resources>
