@@ -2574,6 +2574,7 @@ class BrowserController(
                 setOf("*"),
             )
             WebViewCompat.addDocumentStartJavaScript(webView, PAGE_FILE_JS, setOf("*"))
+            WebViewCompat.addDocumentStartJavaScript(webView, PAGE_POSTER_JS, setOf("*"))
             if (WebViewFeature.isFeatureSupported(WebViewFeature.WEB_MESSAGE_LISTENER)) {
                 WebViewCompat.addWebMessageListener(webView, PAGE_MEDIA_PORT, setOf("*")) { view, message, _, isMainFrame, reply ->
                     onPageMedia(tabId, view, message.data, isMainFrame, reply)
@@ -2587,6 +2588,7 @@ class BrowserController(
         if (documentStartSupported) return
         webView.evaluateJavascript(AdblockContentScript.source(activity), null)
         webView.evaluateJavascript(PAGE_FILE_JS, null)
+        webView.evaluateJavascript(PAGE_POSTER_JS, null)
     }
 
     private fun registerScriptlets(

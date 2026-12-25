@@ -60,6 +60,29 @@ private const val MAX_SECONDS = 31_536_000.0
 internal const val PAGE_MEDIA_PORT = "PovMedia"
 
 /**
+ * Gives every video without a poster an empty one. Otherwise the WebView draws its own, and with one video in each
+ * of several frames the threads that wait for that picture are all there are: nothing draws it, and no page of the
+ * app loads anymore until it restarts.
+ * shortcut: videos inside a shadow root are missed, observe those roots too if a site puts many of them there.
+ */
+internal const val PAGE_POSTER_JS = """
+(() => {
+  const empty = 'data:image/gif;base64,R0lGODlhAQABAIAAAAAAAP///yH5BAEAAAAALAAAAAABAAEAAAIBRAA7';
+  const fill = v => { if (!(v.getAttribute('poster') || '').trim()) v.setAttribute('poster', empty); };
+  document.querySelectorAll('video').forEach(fill);
+  new MutationObserver(changes => {
+    for (const { type, target, addedNodes } of changes) {
+      if (type === 'attributes') { if (target.localName === 'video') fill(target); continue; }
+      for (const node of addedNodes) {
+        if (node.localName === 'video') fill(node);
+        else if (node.firstElementChild) node.querySelectorAll('video').forEach(fill);
+      }
+    }
+  }).observe(document, { childList: true, subtree: true, attributes: true, attributeFilter: ['poster'] });
+})();
+"""
+
+/**
  * Tells Pov what plays in a frame and carries out its orders. Gives pages `navigator.mediaSession`, which the
  * WebView lacks, as that is where sites put the title, the picture and what "next" does.
  */
@@ -82,7 +105,7 @@ internal const val PAGE_MEDIA_JS = """
     const size = a => Math.max(0, ...String(a.sizes || '').split(/\s+/).map(s => parseInt(s) || 0));
     const best = ((meta && meta.artwork) || []).slice().sort((a, b) => size(b) - size(a))[0];
     const og = document.querySelector('meta[property="og:image"]');
-    const found = (best && best.src) || media.poster || (og && og.content) || '';
+    const found = (best && best.src) || (/^data:/.test(media.poster) ? '' : media.poster) || (og && og.content) || '';
     try { return found ? new URL(found, document.baseURI).href : ''; } catch (e) { return ''; }
   };
 
