@@ -85,6 +85,7 @@ import com.pov.browser.external.ExternalLinkPolicy
 import com.pov.browser.extensions.ExtensionBridge
 import com.pov.browser.extensions.ExtensionManager
 import com.pov.browser.extensions.ExtensionScripts
+import com.pov.browser.extensions.ExtensionTab
 import java.io.ByteArrayInputStream
 import java.io.File
 import java.io.FileOutputStream
@@ -239,6 +240,15 @@ class BrowserController(
     private var nextPromptId = 1L
     val adblock: AdblockManager = AdblockManager.getInstance(activity)
     val extensions: ExtensionManager = ExtensionManager.getInstance(activity)
+    private val extensionTabsProvider: () -> List<ExtensionTab> = {
+        tabs.map { ExtensionTab(it.id, it.url, it.title, it.id == activeTabId) }
+    }
+    private val extensionOpenTab: (String) -> Unit = { url ->
+        if (isWebUrl(url) || url == HOME_PAGE) newTab(url)
+    }
+    private val extensionDownloadHandler: (String, String?) -> Unit = { url, name ->
+        offerExtensionDownload(url, name)
+    }
 
     private var chosenTranslateTarget by mutableStateOf(
         if (incognito) null else store.loadTranslateTarget()?.takeIf(::isSupportedLanguage),
@@ -359,6 +369,12 @@ class BrowserController(
         activity.registerComponentCallbacks(memoryCallbacks)
         AdblockUpdateWorker.schedule(activity.applicationContext)
         adblock.initialize()
+        if (!keepsNothing) {
+            extensions.tabsProvider = extensionTabsProvider
+            extensions.openTab = extensionOpenTab
+            extensions.downloadRequest = extensionDownloadHandler
+            extensions.ensureBackgrounds()
+        }
     }
 
     private fun startWeb() {
@@ -515,6 +531,11 @@ class BrowserController(
         disposed = true
         pageFile?.file?.delete()
         pendingDownload?.file?.delete()
+        if (!keepsNothing) {
+            if (extensions.tabsProvider === extensionTabsProvider) extensions.tabsProvider = null
+            if (extensions.openTab === extensionOpenTab) extensions.openTab = null
+            if (extensions.downloadRequest === extensionDownloadHandler) extensions.downloadRequest = null
+        }
         for (tab in tabs) sitePermissions.onVisit(tab.id, null)
         activity.unregisterComponentCallbacks(memoryCallbacks)
         tabMedia.keys.toList().forEach(::endMedia)
@@ -1236,6 +1257,20 @@ class BrowserController(
         val image = hold.image?.getNow(null) ?: return downloadLink(hold, url)
         val agent = webViews[hold.tabId]?.settings?.userAgentString
         confirmDownload(hold, url, agent, LinkInfo(image.mimeType, null, image.bytes.size.toLong()))
+    }
+
+    private fun offerExtensionDownload(url: String, name: String?) {
+        if (disposed || pendingDownload != null || !isWebUrl(url)) return
+        val agent = webViews[activeTabId]?.settings?.userAgentString
+        pendingDownload = PendingDownload(
+            url = url,
+            pageUrl = activeTab?.url,
+            fileName = sanitizeFileName(name?.takeIf { it.isNotBlank() } ?: fileNameOf(url, null, null)),
+            mimeType = null,
+            userAgent = agent,
+            size = -1,
+            continues = null,
+        )
     }
 
     private fun confirmDownload(hold: PageHold, url: String, agent: String?, info: LinkInfo?) {

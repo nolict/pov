@@ -23,6 +23,8 @@ data class InstalledExtension(
     val hasBackground: Boolean,
     val sourceUrl: String?,
     val installedAt: Long,
+    val backgroundScripts: List<String> = emptyList(),
+    val popupPath: String? = null,
 ) {
     val unsupportedPermissions: List<String>
         get() = permissions.filter { it !in SUPPORTED_PERMISSIONS }

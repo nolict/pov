@@ -158,7 +158,8 @@
     <string name="extensions_background_unsupported">Background scripts are not supported</string>
     <string name="extensions_unsupported">Unsupported: %1$s</string>
     <string name="extensions_no_scripts">No content scripts, so it has nothing to run yet</string>
-    <string name="extensions_note">Chrome extensions are converted on install. Content scripts and extension storage work; other Chrome APIs may not.</string>
+    <string name="extensions_open_popup">Open popup</string>
+    <string name="extensions_note">Chrome extensions are converted on install. Content scripts, popups, background scripts, context menus and extension storage run with a partial Chrome API shim.</string>
     <string name="add_bookmark">Add bookmark</string>
     <string name="remove_bookmark">Remove bookmark</string>
     <string name="close">Close</string>

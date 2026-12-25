@@ -1,6 +1,11 @@
 package com.pov.browser
 
 import android.content.ActivityNotFoundException
+import android.net.Uri
+import android.webkit.WebResourceRequest
+import android.webkit.WebResourceResponse
+import android.webkit.WebView
+import android.webkit.WebViewClient
 import android.widget.Toast
 import androidx.activity.compose.rememberLauncherForActivityResult
 import androidx.activity.result.contract.ActivityResultContracts
@@ -42,7 +47,17 @@ import androidx.compose.ui.res.stringResource
 import androidx.compose.ui.text.input.KeyboardType
 import androidx.compose.ui.text.style.TextOverflow
 import androidx.compose.ui.unit.dp
+import androidx.compose.ui.viewinterop.AndroidView
+import androidx.compose.ui.window.Dialog
+import androidx.webkit.WebViewCompat
+import androidx.webkit.WebViewFeature
+import com.pov.browser.extensions.ExtensionHostBridge
+import com.pov.browser.extensions.ExtensionManager
+import com.pov.browser.extensions.ExtensionScripts
 import com.pov.browser.extensions.InstalledExtension
+import java.io.ByteArrayInputStream
+import java.io.FileInputStream
+import java.util.UUID
 import kotlinx.coroutines.launch
 
 @Composable
@@ -55,6 +70,7 @@ fun ExtensionsPanel(controller: BrowserController, onClose: () -> Unit) {
     var busy by remember { mutableStateOf(false) }
     var status by remember { mutableStateOf<String?>(null) }
     var failed by remember { mutableStateOf(false) }
+    var popupExtension by remember { mutableStateOf<InstalledExtension?>(null) }
 
     fun start(action: suspend () -> Result<InstalledExtension>) {
         if (busy) return
@@ -174,6 +190,7 @@ fun ExtensionsPanel(controller: BrowserController, onClose: () -> Unit) {
                             manager.remove(extension.id)
                             controller.reloadForExtensions()
                         },
+                        onPopup = { popupExtension = extension },
                     )
                 }
             } else if (!busy) {
@@ -196,6 +213,108 @@ fun ExtensionsPanel(controller: BrowserController, onClose: () -> Unit) {
             }
         }
     }
+    popupExtension?.let { extension ->
+        ExtensionPopupDialog(manager, extension) { popupExtension = null }
+    }
+}
+
+@Composable
+private fun ExtensionPopupDialog(manager: ExtensionManager, extension: InstalledExtension, onClose: () -> Unit) {
+    val token = remember(extension.id) { UUID.randomUUID().toString().replace("-", "") }
+    val baseUrl = remember(extension.id) { ExtensionScripts.baseUrl(extension.id) }
+    Dialog(onDismissRequest = onClose) {
+        Surface(
+            shape = RoundedCornerShape(20.dp),
+            color = MaterialTheme.colorScheme.surface,
+            modifier = Modifier.fillMaxWidth(),
+        ) {
+            Column(Modifier.fillMaxWidth().height(540.dp)) {
+                Row(
+                    modifier = Modifier.fillMaxWidth().padding(start = 16.dp),
+                    verticalAlignment = Alignment.CenterVertically,
+                ) {
+                    Text(
+                        text = extension.name,
+                        style = MaterialTheme.typography.titleMedium,
+                        maxLines = 1,
+                        overflow = TextOverflow.Ellipsis,
+                        modifier = Modifier.weight(1f),
+                    )
+                    IconButton(onClick = onClose) {
+                        Icon(
+                            painter = painterResource(R.drawable.ic_close),
+                            contentDescription = stringResource(R.string.close),
+                        )
+                    }
+                }
+                AndroidView(
+                    modifier = Modifier.fillMaxSize(),
+                    factory = { context ->
+                        WebView(context).apply {
+                            settings.javaScriptEnabled = true
+                            settings.domStorageEnabled = true
+                            settings.allowFileAccess = false
+                            settings.allowContentAccess = false
+                            addJavascriptInterface(ExtensionHostBridge(manager, extension.id, token), ExtensionScripts.HOST_BRIDGE)
+                            if (WebViewFeature.isFeatureSupported(WebViewFeature.DOCUMENT_START_SCRIPT)) {
+                                WebViewCompat.addDocumentStartJavaScript(
+                                    this,
+                                    ExtensionScripts.hostShim(extension.id, token, baseUrl),
+                                    setOf("*"),
+                                )
+                            }
+                            webViewClient = object : WebViewClient() {
+                                override fun shouldInterceptRequest(
+                                    view: WebView,
+                                    request: WebResourceRequest,
+                                ): WebResourceResponse? = serveExtensionAsset(manager, extension.id, request.url.toString())
+                            }
+                            loadUrl(baseUrl + (extension.popupPath ?: "").removePrefix("/"))
+                        }
+                    },
+                    onRelease = { webView ->
+                        webView.removeJavascriptInterface(ExtensionScripts.HOST_BRIDGE)
+                        webView.destroy()
+                    },
+                )
+            }
+        }
+    }
+}
+
+private fun serveExtensionAsset(manager: ExtensionManager, id: String, rawUrl: String): WebResourceResponse? {
+    val uri = Uri.parse(rawUrl)
+    if (uri.host != "pov-extension.invalid") return null
+    var path = uri.path.orEmpty()
+    if (path.startsWith("/$id/")) path = path.removePrefix("/$id/") else path = path.removePrefix("/")
+    val file = manager.extensionFile(id, path)
+        ?: return WebResourceResponse(
+            "text/plain",
+            "utf-8",
+            404,
+            "Not Found",
+            emptyMap(),
+            ByteArrayInputStream(ByteArray(0)),
+        )
+    val extension = file.extension.lowercase()
+    val mime = when (extension) {
+        "html", "htm" -> "text/html"
+        "js", "mjs" -> "application/javascript"
+        "css" -> "text/css"
+        "json" -> "application/json"
+        "png" -> "image/png"
+        "jpg", "jpeg" -> "image/jpeg"
+        "gif" -> "image/gif"
+        "svg" -> "image/svg+xml"
+        "wasm" -> "application/wasm"
+        else -> "application/octet-stream"
+    }
+    val encoding = if (mime.startsWith("text/") || mime.contains("javascript") || mime.endsWith("json") || mime.endsWith("svg+xml")) {
+        "utf-8"
+    } else {
+        null
+    }
+    return WebResourceResponse(mime, encoding, FileInputStream(file))
 }
 
 @Composable
@@ -204,6 +323,7 @@ private fun ExtensionRow(
     shape: androidx.compose.ui.graphics.Shape,
     onToggle: (Boolean) -> Unit,
     onRemove: () -> Unit,
+    onPopup: () -> Unit,
 ) {
     val scheme = MaterialTheme.colorScheme
     val unsupported = extension.unsupportedPermissions
@@ -243,14 +363,17 @@ private fun ExtensionRow(
                     modifier = Modifier.padding(end = 12.dp),
                 )
             }
-            val backgroundNote = if (extension.hasBackground) stringResource(R.string.extensions_background_unsupported) else null
             val unsupportedNote = if (unsupported.isNotEmpty()) {
                 stringResource(R.string.extensions_unsupported, unsupported.joinToString(", "))
             } else {
                 null
             }
-            val scriptsNote = if (!extension.hasContentScripts) stringResource(R.string.extensions_no_scripts) else null
-            val notes = listOfNotNull(backgroundNote, unsupportedNote, scriptsNote)
+            val scriptsNote = if (!extension.hasContentScripts && extension.backgroundScripts.isEmpty()) {
+                stringResource(R.string.extensions_no_scripts)
+            } else {
+                null
+            }
+            val notes = listOfNotNull(unsupportedNote, scriptsNote)
             if (notes.isNotEmpty()) {
                 Spacer(Modifier.height(6.dp))
                 Text(
@@ -259,6 +382,12 @@ private fun ExtensionRow(
                     color = scheme.error,
                     modifier = Modifier.padding(end = 12.dp),
                 )
+            }
+            if (extension.popupPath != null) {
+                Spacer(Modifier.height(6.dp))
+                OutlinedButton(onClick = onPopup) {
+                    Text(stringResource(R.string.extensions_open_popup))
+                }
             }
             Spacer(Modifier.height(6.dp))
             Row(

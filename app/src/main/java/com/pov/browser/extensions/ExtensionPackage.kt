@@ -97,8 +97,21 @@ internal object ExtensionPackage {
 
         val permissions = strings(manifest, "permissions")
         val background = manifest.optJSONObject("background")
-        val hasBackground = background != null &&
-            (background.has("service_worker") || background.has("scripts") || background.has("page"))
+        val backgroundScripts = mutableListOf<String>()
+        if (background != null) {
+            background.optString("service_worker").takeIf { it.isNotBlank() && safePath(dir, it) != null }?.let(backgroundScripts::add)
+            val rawBackground = background.optJSONArray("scripts")
+            if (rawBackground != null) {
+                for (i in 0 until rawBackground.length()) {
+                    val path = rawBackground.optString(i)
+                    if (path.isNotBlank() && safePath(dir, path) != null) backgroundScripts.add(path)
+                }
+            }
+        }
+        val action = manifest.optJSONObject("action") ?: manifest.optJSONObject("browser_action")
+        val popupPath = action?.optString("default_popup")
+            ?.takeIf { it.isNotBlank() && safePath(dir, it) != null }
+        val hasBackground = backgroundScripts.isNotEmpty()
 
         return InstalledExtension(
             id = id,
@@ -111,6 +124,8 @@ internal object ExtensionPackage {
             hasBackground = hasBackground,
             sourceUrl = sourceUrl,
             installedAt = installedAt,
+            backgroundScripts = backgroundScripts,
+            popupPath = popupPath,
         )
     }
 
