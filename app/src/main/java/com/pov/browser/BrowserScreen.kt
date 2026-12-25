@@ -89,6 +89,7 @@ import androidx.compose.ui.Modifier
 import androidx.compose.ui.draw.alpha
 import androidx.compose.ui.draw.clip
 import androidx.compose.ui.draw.drawBehind
+import androidx.compose.ui.draw.drawWithContent
 import androidx.compose.ui.focus.FocusRequester
 import androidx.compose.ui.focus.focusRequester
 import androidx.compose.ui.focus.onFocusChanged
@@ -328,7 +329,8 @@ fun BrowserScreen(
                         if (watched) controller.watchAddressBar(barSpace)
                     }
                     AndroidView(
-                        modifier = Modifier.fillMaxSize(),
+                        // Left out, not transparent: a clipped WebView is rendered even then, for every frame of the deck.
+                        modifier = Modifier.fillMaxSize().drawWithContent { if (motion.pageVisible && !motion.pageCovered) drawContent() },
                         update = {
                             it.barSpace = barSpace
                             // The small window has no address bar.
@@ -961,6 +963,19 @@ private fun BrowserBar(
             Surface(
                 modifier = Modifier
                     .fillMaxWidth()
+                    .pointerInput(addressFocused) {
+                        // Suggestions cover the page.
+                        if (addressFocused) return@pointerInput
+                        awaitEachGesture {
+                            awaitFirstDown(requireUnconsumed = false, pass = PointerEventPass.Initial)
+                            motion.touchBar()
+                            try {
+                                while (awaitPointerEvent(PointerEventPass.Final).changes.any { it.pressed }) Unit
+                            } finally {
+                                motion.releaseBar()
+                            }
+                        }
+                    }
                     .pointerInput(addressFocused) {
                         if (addressFocused) return@pointerInput
                         val tracker = VelocityTracker()
