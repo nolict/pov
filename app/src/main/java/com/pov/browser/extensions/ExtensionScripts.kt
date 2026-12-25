@@ -202,7 +202,8 @@ var __povLocal = {
   get: __povGet,
   set: __povSet,
   remove: __povRemove,
-  clear: function (cb) { return __povRemove(Object.keys(__povAll()), cb); }
+  clear: function (cb) { return __povRemove(Object.keys(__povAll()), cb); },
+  onChanged: __povStorageOnChanged
 };
 """.trimIndent() + "\n"
 
