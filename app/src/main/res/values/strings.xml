@@ -107,6 +107,17 @@
     <string name="default_browser">Default browser</string>
     <string name="default_browser_none">Not set</string>
     <string name="search_engine">Search engine</string>
+    <string name="search_shortcuts">Search shortcuts</string>
+    <string name="search_shortcuts_none">None</string>
+    <string name="search_shortcuts_desc">Type a prefix and your words in the address bar, such as \"yt android browser\", to search that site. Everything else is searched with %1$s.</string>
+    <string name="search_shortcut_add">Add shortcut</string>
+    <string name="search_shortcut_edit">Edit shortcut</string>
+    <string name="search_shortcut_delete">Delete %1$s</string>
+    <string name="search_shortcut_name">Name</string>
+    <string name="search_shortcut_prefix">Prefix</string>
+    <string name="search_shortcut_taken">Another shortcut already uses this prefix</string>
+    <string name="search_shortcut_address">Search address</string>
+    <string name="search_shortcut_address_desc" formatted="false">Search for something on the site, copy the address, and put %s in place of your words.</string>
     <string name="search_suggestions">Search suggestions</string>
     <string name="search_suggestions_desc">What you type is sent to %1$s. Full web addresses are not sent.</string>
     <string name="search_suggestions_unavailable">%1$s does not offer suggestions. Suggestions from your history still appear.</string>

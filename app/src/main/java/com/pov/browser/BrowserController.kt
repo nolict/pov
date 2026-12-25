@@ -1475,7 +1475,8 @@ class BrowserController(
     }
 
     /** The address that typed text opens. */
-    fun resolve(input: String): String = searchSuggestions.engine.address(input, PovCore::resolveAddress)
+    fun resolve(input: String): String = searchSuggestions.shortcuts.match(input)?.let { (site, query) -> site.searchUrl(query) }
+        ?: searchSuggestions.engine.address(input, PovCore::resolveAddress)
 
     /** Deletes what the user chose in the open profile and, when asked, in all others. */
     fun clearData(choice: ClearChoice, profiles: Profiles, onDone: () -> Unit) {

@@ -22,11 +22,18 @@ class SearchSuggestions(context: Context) {
         private set
     var enabled by mutableStateOf(prefs.getBoolean(KEY_ENABLED, true))
         private set
+    var shortcuts by mutableStateOf(parseShortcuts(prefs.getString(KEY_SHORTCUTS, null)))
+        private set
     val available: Boolean get() = engine.suggestUrl("") != null
 
     fun pick(value: SearchEngine) {
         engine = value
         prefs.edit().putString(KEY_ENGINE, value.name).apply()
+    }
+
+    fun saveShortcuts(value: List<SearchShortcut>) {
+        shortcuts = value
+        prefs.edit().putString(KEY_SHORTCUTS, value.toJson()).apply()
     }
 
     fun enable(value: Boolean) {
@@ -61,6 +68,7 @@ class SearchSuggestions(context: Context) {
     private companion object {
         const val KEY_ENABLED = "google_suggestions"
         const val KEY_ENGINE = "search_engine"
+        const val KEY_SHORTCUTS = "search_shortcuts"
         const val USER_AGENT =
             "Mozilla/5.0 (Linux; Android 10; K) AppleWebKit/537.36 (KHTML, like Gecko) Chrome/159.0.0.0 Mobile Safari/537.36"
     }

@@ -3,14 +3,15 @@ package com.pov.browser
 import java.util.Locale
 import kotlin.math.ln
 
-enum class SuggestionKind { PAGE, SEARCH, CLIPBOARD }
+/** [SITE] searches one site; see [SearchShortcut]. */
+enum class SuggestionKind { PAGE, SEARCH, SITE, CLIPBOARD }
 
 /** One row above the address bar. */
 data class Suggestion(
     val kind: SuggestionKind,
     val text: String,
     val url: String,
-    /** The address without its technical parts; empty for searches. */
+    /** The address without its technical parts, or the name of the site to search; empty for searches. */
     val detail: String = "",
     /** The tab that already shows this page. */
     val tabId: Long? = null,
@@ -94,7 +95,8 @@ class SuggestionIndex(
 
     /**
      * Rows for [typed], the best first. The first row is always what the Go key opens: [completion] when there
-     * is one, otherwise the typed text, for which [typedUrl] is the resolved address.
+     * is one, otherwise the typed text, for which [typedUrl] is the resolved address. With [site], that is
+     * the only row.
      */
     fun match(
         typed: String,
@@ -102,7 +104,9 @@ class SuggestionIndex(
         completion: Suggestion?,
         suggested: List<String>,
         openTabs: Map<String, Long>,
+        site: Pair<SearchShortcut, String>? = null,
     ): List<Suggestion> {
+        if (site != null) return listOf(Suggestion(SuggestionKind.SITE, site.second, typedUrl, site.first.name))
         val text = typed.trim()
         if (text.isEmpty()) return emptyList()
         val words = text.lowercase(Locale.ROOT).split(' ').filter { it.isNotEmpty() }

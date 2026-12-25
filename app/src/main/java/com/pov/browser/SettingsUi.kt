@@ -68,6 +68,7 @@ import java.util.Locale
 @Composable
 fun SettingsPanel(
     controller: BrowserController,
+    onSearchShortcuts: () -> Unit,
     onAdblock: () -> Unit,
     onSitePermissions: () -> Unit,
     onClearData: () -> Unit,
@@ -99,6 +100,11 @@ fun SettingsPanel(
             SettingGroup {
                 SettingRow(stringResource(R.string.default_browser), defaultBrowser ?: stringResource(R.string.default_browser_none), askDefault)
                 SettingRow(stringResource(R.string.search_engine), search.engine.label, { pickingEngine = true })
+                SettingRow(
+                    stringResource(R.string.search_shortcuts),
+                    search.shortcuts.joinToString { "${it.prefix} (${it.name})" }.ifEmpty { stringResource(R.string.search_shortcuts_none) },
+                    onSearchShortcuts,
+                )
                 if (Build.VERSION.SDK_INT >= Build.VERSION_CODES.TIRAMISU) LanguageRow(visits)
             }
             SectionTitle(stringResource(R.string.settings_privacy))

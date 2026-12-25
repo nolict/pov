@@ -147,6 +147,7 @@ private fun SuggestionRow(
                     LaunchedEffect(row.url) { controller.requestSiteIcon(row.url, fetch = false) }
                     TabFavicon(controller.siteIconFor(row.url), isHome = false, title = row.detail.ifEmpty { row.text }, size = 20.dp)
                 }
+                row.kind == SuggestionKind.SITE -> SiteSearchIcon(controller, row.url, row.detail, 20.dp)
                 row.kind == SuggestionKind.CLIPBOARD ->
                     Icon(painterResource(R.drawable.ic_paste), contentDescription = null, tint = scheme.primary, modifier = Modifier.size(18.dp))
                 row.historyUrls.isNotEmpty() ->
@@ -186,7 +187,7 @@ private fun SuggestionRow(
                     modifier = Modifier.size(18.dp),
                 )
             }
-            row.kind != SuggestionKind.PAGE && !highlighted -> IconButton(onClick = onFill) {
+            row.kind != SuggestionKind.PAGE && row.kind != SuggestionKind.SITE && !highlighted -> IconButton(onClick = onFill) {
                 Icon(
                     painterResource(R.drawable.ic_arrow_back),
                     contentDescription = if (row.kind == SuggestionKind.CLIPBOARD) {

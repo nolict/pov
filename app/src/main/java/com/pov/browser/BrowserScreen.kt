@@ -131,6 +131,7 @@ private enum class Panel(val parent: Panel? = null) {
     Extensions,
     Site,
     Settings,
+    SearchShortcuts(Settings),
     Adblock(Settings),
     SitePermissions(Settings),
     ClearData(Settings),
@@ -477,12 +478,14 @@ fun BrowserScreen(
                         )
                         Panel.Settings -> SettingsPanel(
                             controller = controller,
+                            onSearchShortcuts = { panel = Panel.SearchShortcuts },
                             onAdblock = { panel = Panel.Adblock },
                             onSitePermissions = { panel = Panel.SitePermissions },
                             onClearData = { panel = Panel.ClearData },
                             onLicenses = { panel = Panel.Licenses },
                             onClose = { panel = null },
                         )
+                        Panel.SearchShortcuts -> SearchShortcutsPanel(controller, onClose = { panel = Panel.Settings })
                         Panel.Adblock -> AdblockPanel(
                             controller = controller,
                             onClose = { panel = Panel.Settings },
@@ -867,7 +870,8 @@ private fun BrowserBar(
     var edited by remember { mutableStateOf(false) }
     var completion by remember { mutableStateOf<Suggestion?>(null) }
     val index by rememberSuggestionIndex(controller, addressFocused)
-    val suggested = rememberSearchSuggestions(controller.searchSuggestions, typed, addressFocused && edited)
+    val siteSearch = remember(typed, controller.searchSuggestions.shortcuts) { controller.searchSuggestions.shortcuts.match(typed) }
+    val suggested = rememberSearchSuggestions(controller.searchSuggestions, typed, addressFocused && edited && siteSearch == null)
     val clipboardLabel = stringResource(R.string.clipboard_open)
     var clipboardLink by remember { mutableStateOf(false) }
     val rows = remember(index, typed, edited, completion, suggested, clipboardLink) {
@@ -879,7 +883,7 @@ private fun BrowserBar(
                 val offer = Suggestion(SuggestionKind.CLIPBOARD, clipboardLabel, url = "").takeIf { clipboardLink && !edited }
                 listOfNotNull(offer) + index?.start(controller.activeTab?.url.orEmpty(), openTabs).orEmpty()
             }
-            else -> index?.match(typed, controller.resolve(typed), completion, suggested, openTabs).orEmpty()
+            else -> index?.match(typed, controller.resolve(typed), completion, suggested, openTabs, siteSearch).orEmpty()
         }
     }
 

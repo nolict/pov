@@ -107,6 +107,17 @@
     <string name="default_browser">Browser default</string>
     <string name="default_browser_none">Belum dipilih</string>
     <string name="search_engine">Mesin pencari</string>
+    <string name="search_shortcuts">Pintasan pencarian</string>
+    <string name="search_shortcuts_none">Tidak ada</string>
+    <string name="search_shortcuts_desc">Ketik awalan dan kata kunci di address bar, misalnya \"yt android browser\", untuk mencari di situs itu. Selain itu dicari dengan %1$s.</string>
+    <string name="search_shortcut_add">Tambah pintasan</string>
+    <string name="search_shortcut_edit">Ubah pintasan</string>
+    <string name="search_shortcut_delete">Hapus %1$s</string>
+    <string name="search_shortcut_name">Nama</string>
+    <string name="search_shortcut_prefix">Awalan</string>
+    <string name="search_shortcut_taken">Awalan ini sudah dipakai pintasan lain</string>
+    <string name="search_shortcut_address">Alamat pencarian</string>
+    <string name="search_shortcut_address_desc" formatted="false">Cari sesuatu di situsnya, salin alamatnya, lalu ganti kata kuncinya dengan %s.</string>
     <string name="search_suggestions">Saran pencarian</string>
     <string name="search_suggestions_desc">Teks yang kamu ketik dikirim ke %1$s. Alamat web lengkap tidak dikirim.</string>
     <string name="search_suggestions_unavailable">%1$s tidak menyediakan saran. Saran dari riwayat tetap tampil.</string>
