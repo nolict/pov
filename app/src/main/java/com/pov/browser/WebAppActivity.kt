@@ -3,7 +3,6 @@ package com.pov.browser
 import android.app.ActivityManager
 import android.os.Build
 import android.os.Bundle
-import android.view.View
 import android.widget.Toast
 import androidx.activity.ComponentActivity
 import androidx.activity.compose.BackHandler
@@ -36,9 +35,7 @@ import androidx.compose.runtime.Composable
 import androidx.compose.runtime.DisposableEffect
 import androidx.compose.runtime.SideEffect
 import androidx.compose.runtime.getValue
-import androidx.compose.runtime.mutableStateOf
 import androidx.compose.runtime.remember
-import androidx.compose.runtime.setValue
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.res.stringResource
@@ -78,7 +75,6 @@ private fun WebAppScreen(activity: ComponentActivity, app: WebApp, profile: Brow
         controller.onVisible()
         onStopOrDispose { controller.onHidden() }
     }
-    var pageHost by remember { mutableStateOf<View?>(null) }
     val tab = controller.activeTab
     val url = tab?.url.orEmpty()
     // Away from the app the user must see where they are, as anything could look like the app.
@@ -94,10 +90,7 @@ private fun WebAppScreen(activity: ComponentActivity, app: WebApp, profile: Brow
                 AndroidView(
                     modifier = Modifier.fillMaxSize(),
                     factory = { context ->
-                        PageFrame(context).also {
-                            controller.attachHost(it)
-                            pageHost = it
-                        }
+                        PageFrame(context).also(controller::attachHost)
                     },
                 )
                 if (tab?.loading == true) {
@@ -108,7 +101,7 @@ private fun WebAppScreen(activity: ComponentActivity, app: WebApp, profile: Brow
                 }
             }
         }
-        StatusBarBackground(activity.window, pageHost.takeIf { !outside && !controller.isFullscreen })
+        StatusBarBackground(activity.window)
         PageNotices(
             controller,
             Modifier.align(Alignment.BottomCenter).navigationBarsPadding().padding(16.dp),

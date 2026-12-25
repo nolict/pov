@@ -4,7 +4,6 @@ import android.app.Activity
 import android.content.Context
 import android.content.ContextWrapper
 import android.graphics.Bitmap
-import android.view.View
 import android.widget.Toast
 import androidx.activity.compose.BackHandler
 import androidx.compose.animation.AnimatedVisibility
@@ -36,6 +35,7 @@ import androidx.compose.foundation.layout.WindowInsetsSides
 import androidx.compose.foundation.layout.defaultMinSize
 import androidx.compose.foundation.layout.displayCutout
 import androidx.compose.foundation.layout.fillMaxHeight
+import androidx.compose.foundation.layout.exclude
 import androidx.compose.foundation.layout.fillMaxSize
 import androidx.compose.foundation.layout.fillMaxWidth
 import androidx.compose.foundation.layout.height
@@ -161,7 +161,7 @@ fun BrowserScreen(
         controller.onVisible()
         onStopOrDispose { controller.onHidden() }
     }
-    var pageHost by remember { mutableStateOf<View?>(null) }
+    var pageHost by remember { mutableStateOf<PageFrame?>(null) }
     var panel by remember { mutableStateOf<Panel?>(null) }
     var menuOpen by remember { mutableStateOf(false) }
     var profilesOpen by remember { mutableStateOf(false) }
@@ -315,8 +315,21 @@ fun BrowserScreen(
                     Box(Modifier.fillMaxSize().zIndex(1f).deckShield(motion, ::selectTab))
                 }
                 Box(Modifier.fillMaxSize().graphicsLayer(motion::pageLayer)) {
+                    // Not the gesture bar while the keyboard of the page search covers it.
+                    val gestureBar = WindowInsets.navigationBars.exclude(WindowInsets.navigationButtons)
+                        .let { if (controller.find != null) it.exclude(WindowInsets.imeAnimationTarget) else it }
+                    val barSpace = with(LocalDensity.current) { BOTTOM_BAR_DP.dp.roundToPx() + gestureBar.getBottom(this) }
+                    val watched = currentUrl != HOME_PAGE && !motion.deckVisible && !controller.isFullscreen && !controller.inSmallWindow
+                    LaunchedEffect(controller, controller.activeTabId, watched, barSpace) {
+                        if (watched) controller.watchAddressBar(barSpace)
+                    }
                     AndroidView(
                         modifier = Modifier.fillMaxSize(),
+                        update = {
+                            it.barSpace = barSpace
+                            // The small window has no address bar.
+                            it.setPadding(0, 0, 0, if (controller.pageEndsAboveBar && !controller.inSmallWindow) barSpace else 0)
+                        },
                         factory = { ctx ->
                             PageFrame(ctx).also { container ->
                                 controller.attachHost(container)
@@ -367,7 +380,8 @@ fun BrowserScreen(
         SideEffect { controller.pageInFront = pageShown && !menuOpen && !profilesOpen }
         // Only the video fits into the small window.
         if (controller.inSmallWindow) return@Box
-        StatusBarBackground(activity.window, pageHost.takeIf { pageShown })
+        StatusBarBackground(activity.window)
+        AddressBarBackground(activity.window, pageHost.takeIf { pageShown && controller.pageEndsAboveBar })
         DeckChrome(
             controller = controller,
             motion = motion,

@@ -30,12 +30,12 @@ import android.webkit.CookieManager
 import android.webkit.GeolocationPermissions
 import android.webkit.HttpAuthHandler
 import android.webkit.JavascriptInterface
+import android.webkit.MimeTypeMap
 import android.webkit.PermissionRequest
 import android.webkit.RenderProcessGoneDetail
-import android.webkit.SslErrorHandler
 import android.webkit.ServiceWorkerClient
 import android.webkit.ServiceWorkerController
-import android.webkit.MimeTypeMap
+import android.webkit.SslErrorHandler
 import android.webkit.ValueCallback
 import android.webkit.WebChromeClient
 import android.webkit.WebResourceError
@@ -55,11 +55,10 @@ import androidx.compose.runtime.mutableStateListOf
 import androidx.compose.runtime.mutableStateMapOf
 import androidx.compose.runtime.mutableStateOf
 import androidx.compose.runtime.setValue
-import androidx.core.view.ViewCompat
-import androidx.core.view.children
 import androidx.core.view.WindowCompat
 import androidx.core.view.WindowInsetsCompat
 import androidx.core.view.WindowInsetsControllerCompat
+import androidx.core.view.children
 import androidx.webkit.JavaScriptReplyProxy
 import androidx.webkit.ScriptHandler
 import androidx.webkit.WebStorageCompat
@@ -95,6 +94,7 @@ import kotlinx.coroutines.Dispatchers
 import kotlinx.coroutines.SupervisorJob
 import kotlinx.coroutines.cancel
 import kotlinx.coroutines.launch
+import org.json.JSONObject
 import java.io.ByteArrayInputStream
 import java.io.File
 import java.io.FileOutputStream
@@ -107,9 +107,12 @@ import java.util.concurrent.CompletableFuture
 import java.util.concurrent.ConcurrentHashMap
 import java.util.concurrent.Executors
 import java.util.concurrent.atomic.AtomicLong
-import org.json.JSONObject
 import kotlin.concurrent.thread
+import kotlin.coroutines.resume
 import kotlin.math.sqrt
+import kotlinx.coroutines.delay
+import kotlinx.coroutines.suspendCancellableCoroutine
+import kotlinx.coroutines.withTimeoutOrNull
 
 const val HOME_PAGE = "pov://home"
 
@@ -492,20 +495,32 @@ class BrowserController(
         }
     }
 
-    /** The page runs behind the floating bar, so its end and its own bottom bars must clear it. */
-    private fun keepPageAboveBar(webView: WebView) {
-        if (webApp != null) return
-        val density = activity.resources.displayMetrics.density
-        val width = webView.width / density
-        if (width <= 0f) return
-        webView.evaluateJavascript(pageInsetJs(BOTTOM_BAR_DP + navigationOverPage() / density, width), null)
-    }
+    private val tabsAboveBar = mutableStateMapOf<Long, Boolean>()
 
-    /** Pixels of the navigation bar the page runs behind: the gesture bar, never buttons, as the page ends above those. */
-    private fun navigationOverPage(): Int {
-        val insets = ViewCompat.getRootWindowInsets(activity.window.decorView) ?: return 0
-        val buttons = insets.getInsets(WindowInsetsCompat.Type.tappableElement()).bottom
-        return (insets.getInsets(WindowInsetsCompat.Type.navigationBars()).bottom - buttons).coerceAtLeast(0)
+    /** The active page would lose something behind the address bar, so it has to end above it. */
+    val pageEndsAboveBar: Boolean get() = tabsAboveBar[activeTabId] == true
+
+    /** Keeps [pageEndsAboveBar] up to date while the page is shown; [barSpace] is in pixels. */
+    suspend fun watchAddressBar(barSpace: Int) {
+        var different = 0
+        while (true) {
+            delay(BAR_CHECK_MS)
+            val id = activeTabId
+            val view = webViews[id]?.takeIf { it.width > 0 } ?: continue
+            val above = pageEndsAboveBar
+            // A renderer that died never answers.
+            val needed = withTimeoutOrNull(BAR_ANSWER_MS) {
+                suspendCancellableCoroutine { answer ->
+                    view.evaluateJavascript(barCheckJs(barSpace.toFloat() / view.width, above)) { if (answer.isActive) answer.resume(it) }
+                }
+            }?.toIntOrNull()?.also { host?.edgeMoves = it == BAR_OVER_VIDEO }?.let { it > 0 } ?: continue
+            different = if (needed == above) 0 else different + 1
+            // Slower to give the space back: bars that hide while scrolling come back soon.
+            if (different >= if (needed) 2 else 5) {
+                tabsAboveBar[id] = needed
+                different = 0
+            }
+        }
     }
 
     private class Fullscreen(
@@ -698,9 +713,6 @@ class BrowserController(
         showOnly(container, webView)
         if (existing == null) {
             loadWithAdblock(tab.id, webView, tab.url, saved = savedPages.remove(tab.id))
-        } else {
-            // A page that loaded behind another one may not have had its space yet.
-            webView.post { if (webViews[tab.id] === webView) keepPageAboveBar(webView) }
         }
     }
 
@@ -1921,12 +1933,6 @@ class BrowserController(
                 ExtensionScripts.BRIDGE,
             )
         }
-        // Rotating, or changing between buttons and gestures, changes what the bar covers.
-        webView.addOnLayoutChangeListener { _, left, top, right, bottom, oldLeft, oldTop, oldRight, oldBottom ->
-            if (right - left != oldRight - oldLeft || bottom - top != oldBottom - oldTop) {
-                webView.post { if (webViews[tabId] === webView) keepPageAboveBar(webView) }
-            }
-        }
 
         webView.webViewClient = object : WebViewClient() {
             override fun shouldInterceptRequest(
@@ -2039,7 +2045,6 @@ class BrowserController(
             }
 
             override fun onPageCommitVisible(view: WebView, url: String?) {
-                keepPageAboveBar(view)
                 applyDesktopOverrides(tabId, view)
             }
 
@@ -2785,18 +2790,19 @@ class BrowserController(
         val tab = activeTab ?: return
         val view = webViews[tab.id] ?: return
         if (tab.url == HOME_PAGE || !view.isAttachedToWindow || view.width <= 0 || view.height <= 0) return
-        val (x, y) = IntArray(2).also(view::getLocationInWindow)
-        val copy = PageCopy(tab.id, pictureFor(view))
+        val frame = view.parent as? PageFrame ?: return
+        val (x, y) = IntArray(2).also(frame::getLocationInWindow)
+        val copy = PageCopy(tab.id, pictureFor(frame))
         pageCopy = copy
         // The window has no surface while the app is in the background.
         runCatching {
-            PixelCopy.request(activity.window, Rect(x, y, x + view.width, y + view.height), copy.bitmap, { result ->
+            PixelCopy.request(activity.window, Rect(x, y, x + frame.width, y + frame.height), copy.bitmap, { result ->
                 val drawn = copy.drawn
                 when {
                     result != PixelCopy.SUCCESS -> if (pageCopy === copy) pageCopy = null
                     drawn == null -> copy.ready = true
                     tabs.any { it.id == copy.tabId } && thumbnails[copy.tabId] in setOf(drawn, null) -> {
-                        val top = copy.bitmap.height - barHeight(copy.bitmap.width.toFloat() / view.width)
+                        val top = barTop(frame, copy.bitmap)
                         val edge = Rect(0, top, copy.bitmap.width, copy.bitmap.height)
                         Canvas(copy.bitmap).drawBitmap(drawn, edge, edge, null)
                         thumbnails[copy.tabId] = copy.bitmap
@@ -2821,23 +2827,27 @@ class BrowserController(
         // An app has no tab deck.
         if (webApp != null) return
         if (!view.isAttachedToWindow || view.width <= 0 || view.height <= 0) return
+        val frame = view.parent as? PageFrame ?: return
         val copy = pageCopy?.takeIf { it.tabId == tabId }
         pageCopy = null
         if (copy?.ready == true) {
             val canvas = Canvas(copy.bitmap)
-            canvas.clipRect(0, copy.bitmap.height - barHeight(copy.bitmap.width.toFloat() / view.width), copy.bitmap.width, copy.bitmap.height)
+            canvas.clipRect(0, barTop(frame, copy.bitmap), copy.bitmap.width, copy.bitmap.height)
+            canvas.drawColor(frame.barColor)
             drawPage(view, canvas)
             thumbnails[tabId] = copy.bitmap
             return
         }
-        val bitmap = pictureFor(view)
-        drawPage(view, Canvas(bitmap))
+        val bitmap = pictureFor(frame)
+        val canvas = Canvas(bitmap)
+        canvas.drawColor(frame.barColor)
+        drawPage(view, canvas)
         copy?.drawn = bitmap
-        if (isBlankThumbnail(bitmap)) return
+        if (isBlankThumbnail(bitmap, barTop(frame, bitmap))) return
         thumbnails[tabId] = bitmap
     }
 
-    private fun pictureFor(view: WebView): Bitmap {
+    private fun pictureFor(view: View): Bitmap {
         val budgetWidth = sqrt(PICTURE_PIXEL_BUDGET.toDouble() * view.width / view.height).toInt()
         val width = minOf(view.width, budgetWidth).coerceAtLeast(1)
         val height = (view.height.toFloat() * width / view.width).toInt().coerceAtLeast(1)
@@ -2847,21 +2857,23 @@ class BrowserController(
     private fun drawPage(view: WebView, canvas: Canvas) {
         val scale = canvas.width.toFloat() / view.width
         canvas.scale(scale, scale)
+        canvas.clipRect(0, 0, view.width, view.height)
         // A view draws its whole content; its parent normally applies the scroll position.
         canvas.translate(-view.scrollX.toFloat(), -view.scrollY.toFloat())
         view.draw(canvas)
     }
 
-    /** What the address bar and its shadow cover at the lower edge of the page, at [scale]. */
-    private fun barHeight(scale: Float): Int {
-        return (((BOTTOM_BAR_DP + 6) * activity.resources.displayMetrics.density + navigationOverPage()) * scale).toInt()
+    /** Where the address bar, or its shadow on a page behind it, starts in a [picture] of [frame]. */
+    private fun barTop(frame: PageFrame, picture: Bitmap): Int {
+        val covered = if (frame.paddingBottom > 0) frame.paddingBottom else frame.barSpace + (6 * activity.resources.displayMetrics.density).toInt()
+        return picture.height - covered * picture.width / frame.width
     }
 
-    private fun isBlankThumbnail(bitmap: Bitmap): Boolean {
+    private fun isBlankThumbnail(bitmap: Bitmap, height: Int): Boolean {
         val stepX = (bitmap.width / 6).coerceAtLeast(1)
-        val stepY = (bitmap.height / 6).coerceAtLeast(1)
+        val stepY = (height / 6).coerceAtLeast(1)
         val first = bitmap.getPixel(0, 0)
-        for (y in stepY until bitmap.height step stepY) {
+        for (y in stepY until height step stepY) {
             for (x in stepX until bitmap.width step stepX) {
                 if (bitmap.getPixel(x, y) != first) return false
             }
@@ -2871,6 +2883,7 @@ class BrowserController(
 
     /** Delay only for tabs that are gone for good: late callbacks would otherwise update the tab with this [id]. */
     private fun destroyWebView(id: Long, delayMs: Long = 0) {
+        tabsAboveBar.remove(id)
         thumbnails.remove(id)
         tabIcons.remove(id)
         popupOpeners.remove(id)
@@ -3000,6 +3013,9 @@ class BrowserController(
         const val PICTURE_PIXEL_BUDGET = 1_700_000
         const val CRASH_LOOP_MS = 15_000L
         const val SMALL_PICTURE_WIDTH = 360
+        const val BAR_CHECK_MS = 300L
+        const val BAR_ANSWER_MS = 2_000L
+        const val BAR_OVER_VIDEO = 2
         const val BRIDGE_NAME = "PovTranslate"
         const val MAX_SCRIPTLET_ORIGINS = 40
         const val PORTRAIT_VIDEO_JS = "(function(){var e=document.fullscreenElement;" +
@@ -3009,45 +3025,59 @@ class BrowserController(
 }
 
 /**
- * Pads the page end and lifts elements stuck to the bottom edge by [insetDp].
- * shortcut: overlays covering the whole screen and bars inside iframes stay put, revisit if WebView exposes safe-area insets.
+ * Whether the page would lose something behind the address bar: it does not scroll as a whole, snaps to the
+ * screen, or keeps something at the lower edge. Otherwise only the end of the page gets room for the bar.
+ * Answers 0 for no, 1 for yes, and 2 for yes with a playing video at the edge.
+ * [space] is the height of the bar in widths of the page; [above] tells that the page ends above it already.
  */
-private fun pageInsetJs(insetDp: Float, widthDp: Float): String = """
+private fun barCheckJs(space: Float, above: Boolean): String = """
     (function () {
-      var started = window.__povInset;
-      window.__povInset = [$insetDp, $widthDp];
-      if (started) return;
-      var root = document.documentElement, lifted = new Map();
-      function drop(el) { el.style.removeProperty('translate'); lifted.delete(el); }
-      function tick() {
-        if (document.fullscreenElement) return;
-        var inset = Math.round(window.__povInset[0] * root.clientWidth / window.__povInset[1]), bottom = window.innerHeight;
-        root.style.setProperty('padding-bottom', inset + 'px', 'important');
-        lifted.forEach(function (by, el) {
-          var gap = el.getBoundingClientRect().bottom + by - bottom;
-          if (!el.isConnected || by !== inset || Math.abs(gap) > 2) drop(el);
-        });
-        [0.1, 0.5, 0.9].forEach(function (x) {
-          var el = document.elementFromPoint(root.clientWidth * x, bottom - 4);
-          for (; el && el !== root && el !== document.body; el = el.parentElement) {
-            var style = getComputedStyle(el), box = el.getBoundingClientRect();
-            if (style.position !== 'fixed' && style.position !== 'sticky') continue;
-            if (style.translate !== 'none' || box.top < inset || Math.abs(box.bottom - bottom) > 2) continue;
-            el.style.setProperty('translate', '0 -' + inset + 'px', 'important');
-            lifted.set(el, inset);
-            break;
-          }
-        });
+      var root = document.documentElement;
+      if (!document.body || document.readyState === 'loading' || document.fullscreenElement) return null;
+      var inset = Math.round($space * root.clientWidth), height = window.innerHeight;
+      // Always against the full height, or the answer would change with the size it leads to.
+      var full = $above ? height + inset : height;
+      var added = root.style.getPropertyPriority('padding-bottom') ? parseFloat(root.style.paddingBottom) || 0 : 0;
+      var needed = root.scrollHeight - added <= full + 1 ||
+        [root, document.body].some(function (el) { return /mandatory/.test(getComputedStyle(el).scrollSnapType); });
+      function stays(x, y) {
+        var el = seen(document, x, y);
+        for (; el && el !== root; el = el.parentElement || el.getRootNode().host) {
+          var style = getComputedStyle(el);
+          if (style.position === 'fixed' || (style.position === 'sticky' && style.bottom !== 'auto')) return true;
+        }
+        return false;
       }
-      var timer = 0;
-      function watch() {
-        clearInterval(timer);
-        if (document.hidden) return;
-        tick();
-        timer = setInterval(tick, 500);
+      // The topmost element that shows something: pages keep empty and faded boxes over their content.
+      function seen(within, x, y) {
+        var all = within.elementsFromPoint(x, y);
+        for (var i = 0; i < all.length; i++) {
+          var el = all[i], inner = el.shadowRoot && el.shadowRoot !== within ? seen(el.shadowRoot, x, y) : null;
+          if (inner && inner !== el) return inner;
+          if (paints(el) && !faded(el)) return el;
+        }
+        return null;
       }
-      document.addEventListener('visibilitychange', watch);
-      watch();
+      function paints(el) {
+        var style = getComputedStyle(el);
+        return /^(img|svg|video|canvas|iframe|object|embed|input|button|select|textarea)$/i.test(el.tagName) || el instanceof SVGElement ||
+          !/^(transparent|rgba\(.*, 0\))$/.test(style.backgroundColor) || style.backgroundImage !== 'none' ||
+          getComputedStyle(el, '::before').content !== 'none' || getComputedStyle(el, '::after').content !== 'none' ||
+          [].some.call(el.childNodes, function (node) { return node.nodeType === 3 && node.data.trim(); });
+      }
+      function faded(el) {
+        for (; el; el = el.parentElement || el.getRootNode().host) if (getComputedStyle(el).opacity < 0.05) return true;
+        return false;
+      }
+      for (var i = 0; i < 15 && !needed; i++) {
+        needed = stays(root.clientWidth * (0.06 + 0.22 * (i % 5)), height - 4 - (inset - 8) * Math.floor(i / 5) / 2);
+      }
+      if ($above) root.style.removeProperty('padding-bottom');
+      else root.style.setProperty('padding-bottom', inset + 'px', 'important');
+      var video = [].some.call(document.querySelectorAll('video'), function (el) {
+        return !el.paused && Math.abs(el.getBoundingClientRect().bottom - height) < 60;
+      });
+      return needed ? (video ? 2 : 1) : 0;
     })()
 """.trimIndent()
 

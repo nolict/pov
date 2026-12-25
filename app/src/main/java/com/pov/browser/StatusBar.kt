@@ -8,8 +8,6 @@ import android.view.PixelCopy
 import android.view.View
 import android.view.ViewTreeObserver
 import android.view.Window
-import androidx.compose.animation.animateColorAsState
-import androidx.compose.animation.core.tween
 import androidx.compose.foundation.background
 import androidx.compose.foundation.isSystemInDarkTheme
 import androidx.compose.foundation.layout.Spacer
@@ -23,13 +21,10 @@ import androidx.compose.foundation.layout.windowInsetsTopHeight
 import androidx.compose.material3.MaterialTheme
 import androidx.compose.runtime.Composable
 import androidx.compose.runtime.LaunchedEffect
-import androidx.compose.runtime.getValue
-import androidx.compose.runtime.mutableStateOf
-import androidx.compose.runtime.remember
-import androidx.compose.runtime.setValue
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.graphics.Color
 import androidx.compose.ui.graphics.luminance
+import androidx.compose.ui.graphics.toArgb
 import androidx.core.view.WindowCompat
 import kotlin.coroutines.resume
 import kotlin.math.abs
@@ -42,39 +37,16 @@ val WindowInsets.Companion.navigationButtons: WindowInsets
     // The smaller of the two: before Android 11 tappableElement can contain the keyboard.
     @Composable get() = navigationBars.exclude(navigationBars.exclude(tappableElement))
 
-/** Paints the status bar in the color at the top edge of [page], or the theme color when [page] is null. */
+/** Paints the status bar in the theme color. */
 @Composable
-fun StatusBarBackground(window: Window, page: View?) {
-    var pageColor by remember { mutableStateOf<Color?>(null) }
-    LaunchedEffect(page) {
-        if (page == null) {
-            pageColor = null
-            return@LaunchedEffect
-        }
-        val draws = Channel<Unit>(Channel.CONFLATED)
-        val listener = ViewTreeObserver.OnDrawListener { draws.trySend(Unit) }
-        draws.trySend(Unit)
-        page.viewTreeObserver.addOnDrawListener(listener)
-        try {
-            for (draw in draws) {
-                // Wait first: the frame being drawn is not on screen yet.
-                delay(SAMPLE_INTERVAL_MS)
-                pageColor = topEdgeColor(window, page)
-            }
-        } finally {
-            page.viewTreeObserver.removeOnDrawListener(listener)
-        }
-    }
-    val target = pageColor ?: MaterialTheme.colorScheme.background
-    val color by animateColorAsState(target, tween(200), label = "statusBar")
-    val darkIcons = target.luminance() > 0.4f
+fun StatusBarBackground(window: Window) {
+    val color = MaterialTheme.colorScheme.background
+    val darkIcons = color.luminance() > 0.4f
     val darkTheme = isSystemInDarkTheme()
-    // The navigation buttons stand on the theme background, not on the page.
-    val darkButtons = MaterialTheme.colorScheme.background.luminance() > 0.4f
-    LaunchedEffect(darkIcons, darkButtons, darkTheme) {
+    LaunchedEffect(darkIcons, darkTheme) {
         WindowCompat.getInsetsController(window, window.decorView).apply {
             isAppearanceLightStatusBars = darkIcons
-            isAppearanceLightNavigationBars = darkButtons
+            isAppearanceLightNavigationBars = darkIcons
         }
     }
     Spacer(
@@ -85,10 +57,34 @@ fun StatusBarBackground(window: Window, page: View?) {
     )
 }
 
-private suspend fun topEdgeColor(window: Window, page: View): Color? {
-    if (!page.isAttachedToWindow || page.width <= 0 || page.height <= EDGE_OFFSET_PX) return null
+/** Gives the space of the address bar below [page] the color at the lower edge of the page; null while there is none. */
+@Composable
+fun AddressBarBackground(window: Window, page: PageFrame?) {
+    val themeColor = MaterialTheme.colorScheme.background
+    LaunchedEffect(page, themeColor) {
+        if (page == null) return@LaunchedEffect
+        val draws = Channel<Unit>(Channel.CONFLATED)
+        val listener = ViewTreeObserver.OnDrawListener { draws.trySend(Unit) }
+        draws.trySend(Unit)
+        page.viewTreeObserver.addOnDrawListener(listener)
+        try {
+            for (draw in draws) {
+                // Wait first: the frame being drawn is not on screen yet.
+                delay(SAMPLE_INTERVAL_MS)
+                val edge = if (page.edgeMoves) null else edgeColor(window, page, page.height - page.paddingBottom - EDGE_OFFSET_PX)
+                page.barColor = (edge ?: themeColor).toArgb()
+            }
+        } finally {
+            page.viewTreeObserver.removeOnDrawListener(listener)
+        }
+    }
+}
+
+/** The color of the line at [offset] pixels from the top of [page]. */
+private suspend fun edgeColor(window: Window, page: View, offset: Int): Color? {
+    if (!page.isAttachedToWindow || page.width <= 0 || offset !in 0 until page.height) return null
     val (x, y) = IntArray(2).also(page::getLocationInWindow)
-    val edge = Rect(x, y + EDGE_OFFSET_PX, x + page.width, y + EDGE_OFFSET_PX + 1)
+    val edge = Rect(x, y + offset, x + page.width, y + offset + 1)
     val bitmap = Bitmap.createBitmap(SAMPLES, 1, Bitmap.Config.ARGB_8888)
     val copied = suspendCancellableCoroutine { result ->
         // The window has no surface while the app is in the background.
