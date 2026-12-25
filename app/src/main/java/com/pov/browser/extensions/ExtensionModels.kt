@@ -33,7 +33,7 @@ data class InstalledExtension(
         get() = scripts.any { it.js.isNotEmpty() || it.css.isNotEmpty() }
 
     companion object {
-        val SUPPORTED_PERMISSIONS = setOf("storage")
+        val SUPPORTED_PERMISSIONS = setOf("storage", "activeTab", "contextMenus", "downloads", "tabs")
     }
 }
 
