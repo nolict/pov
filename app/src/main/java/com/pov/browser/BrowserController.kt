@@ -55,8 +55,6 @@ import com.pov.browser.adblock.AdblockBridge
 import com.pov.browser.adblock.AdblockContentScript
 import com.pov.browser.adblock.AdblockManager
 import com.pov.browser.adblock.AdblockUpdateWorker
-import com.pov.browser.adblock.PopupDecision
-import com.pov.browser.adblock.PopupPolicy
 import com.pov.browser.adblock.SiteKey
 import com.pov.browser.core.PovCore
 import com.pov.browser.download.DownloadRecord
@@ -105,8 +103,6 @@ class BrowserController(
     @Volatile private var disposed = false
     private val tabPageUrls = ConcurrentHashMap<Long, String>()
     private val tabLoadGenerations = ConcurrentHashMap<Long, Long>()
-    /** Windows opened by a page that have no address yet, keyed by their future tab id. */
-    private val pendingPopups = mutableMapOf<Long, PendingPopup>()
     private val loadCounter = AtomicLong(0L)
     private var host: PageFrame? = null
 
@@ -187,8 +183,13 @@ class BrowserController(
         private set
     private var fullscreen by mutableStateOf<Fullscreen?>(null)
     val isFullscreen: Boolean get() = fullscreen != null
-    var blockedPopup by mutableStateOf<BlockedPopup?>(null)
-        private set
+    val popups = PopupWindows(
+        activity = activity,
+        filters = adblock::isFilteringEnabledFor,
+        isAd = ::isAdNavigation,
+        adopt = ::adoptPopup,
+        destroy = { destroyWebView(it) },
+    )
 
     val sitePermissions = if (incognito) {
         SitePermissions(emptyMap()) {}
@@ -1201,44 +1202,20 @@ class BrowserController(
     private val activeWebView: WebView?
         get() = activeTab?.let { webViews[it.id] }
 
-    private class PendingPopup(val openerId: Long, val openerUrl: String?, val linkUrl: String?)
-
     private fun createPopup(opener: WebView, openerId: Long, resultMsg: Message): Boolean {
         val transport = resultMsg.obj as? WebView.WebViewTransport ?: return false
         val hit = opener.hitTestResult
         val linkUrl = hit.extra?.takeIf { hit.type == WebView.HitTestResult.SRC_ANCHOR_TYPE }
         // Only one window may wait at a time, so popup floods cannot pile up.
-        pendingPopups.keys.toList().forEach(::discardPopup)
+        popups.discardAll()
         val id = nextId++
-        pendingPopups[id] = PendingPopup(openerId, tabPageUrls[openerId], linkUrl)
+        popups.add(id, PendingPopup(openerId, tabPageUrls[openerId], linkUrl))
         transport.webView = createWebView(id)
         resultMsg.sendToTarget()
         return true
     }
 
-    /** Returns true when the popup's own navigation to [url] must not continue. */
-    private fun resolvePopup(id: Long, popup: PendingPopup, url: String): Boolean {
-        val filtering = adblock.isFilteringEnabledFor(popup.openerUrl)
-        val matches = filtering && popup.openerUrl != null && isAdNavigation(url, popup.openerUrl)
-        val decision = if (filtering) {
-            PopupPolicy.decide(url, popup.openerUrl, popup.linkUrl, matches)
-        } else {
-            PopupDecision.OPEN
-        }
-        when (decision) {
-            PopupDecision.OPEN -> {
-                adoptPopup(id, popup, url)
-                scriptlets.register(id, webViews.getValue(id), url)
-                return false
-            }
-            PopupDecision.ASK -> blockedPopup = BlockedPopup(id, url)
-            PopupDecision.BLOCK -> discardPopupLater(id)
-        }
-        return true
-    }
-
     private fun adoptPopup(id: Long, popup: PendingPopup, url: String) {
-        pendingPopups.remove(id)
         popup.openerUrl?.let { popupOpeners[id] = it }
         val openerIndex = tabs.indexOfFirst { it.id == popup.openerId }
         val index = if (openerIndex >= 0) openerIndex + 1 else tabs.size
@@ -1248,30 +1225,9 @@ class BrowserController(
         persistTabs()
     }
 
-    /**
-     * Destroying a WebView inside its own callback is unsafe. Posting on the popup's own view would
-     * never run, because it is not attached to a window.
-     */
-    private fun discardPopupLater(id: Long) {
-        activity.window.decorView.post { discardPopup(id) }
-    }
-
-    private fun discardPopup(id: Long) {
-        if (pendingPopups.remove(id) == null) return
-        if (blockedPopup?.id == id) blockedPopup = null
-        destroyWebView(id)
-    }
-
     fun openBlockedPopup() {
-        val blocked = blockedPopup ?: return
-        blockedPopup = null
-        val popup = pendingPopups[blocked.id] ?: return
-        adoptPopup(blocked.id, popup, blocked.url)
+        val (blocked, popup) = popups.openBlocked() ?: return
         loadWithAdblock(blocked.id, webViews.getValue(blocked.id), blocked.url, popup.openerUrl)
-    }
-
-    fun dismissBlockedPopup() {
-        blockedPopup?.let { discardPopup(it.id) }
     }
 
     private fun createWebView(tabId: Long): WebView {
@@ -1339,22 +1295,24 @@ class BrowserController(
                 request: WebResourceRequest,
             ): Boolean {
                 val url = request.url?.toString() ?: return false
-                val popup = pendingPopups[tabId]
+                val popup = popups[tabId]
                 // Frames included: an ad frame can open another app just as well as the page.
                 if (ExternalLinkPolicy.isExternal(url)) {
                     // A popup only exists because of a tap.
                     appLinks.handle(url, tapped = popup != null || request.hasGesture())
-                    if (popup != null) discardPopupLater(tabId)
+                    if (popup != null) popups.discardLater(tabId)
                     return true
                 }
                 if (!request.isForMainFrame) return false
                 if (popup != null) {
                     if (!isWebUrl(url)) return true
                     if (popup.linkUrl == url && appLinks.openInAllowedApp(url, popup.openerUrl)) {
-                        discardPopupLater(tabId)
+                        popups.discardLater(tabId)
                         return true
                     }
-                    return resolvePopup(tabId, popup, url)
+                    if (popups.holds(tabId, popup, url)) return true
+                    scriptlets.register(tabId, view, url)
+                    return false
                 }
                 if (!isWebUrl(url)) return false
                 requestedUrls[tabId] = url
@@ -1380,14 +1338,15 @@ class BrowserController(
 
             override fun onPageStarted(view: WebView, url: String?, favicon: Bitmap?) {
                 val current = url?.takeIf { it.isNotEmpty() && it != "about:blank" }
-                val popup = pendingPopups[tabId]
+                val popup = popups[tabId]
                 if (popup != null) {
                     // Form posts reach a new window without shouldOverrideUrlLoading.
                     if (current == null || !isWebUrl(current)) return
-                    if (resolvePopup(tabId, popup, current)) {
+                    if (popups.holds(tabId, popup, current)) {
                         view.stopLoading()
                         return
                     }
+                    scriptlets.register(tabId, view, current)
                 }
                 if (current != null) mainFrameErrors.remove(tabId)
                 if (search?.tabId == tabId) closeFind()
@@ -1550,12 +1509,12 @@ class BrowserController(
                 isDialog: Boolean,
                 isUserGesture: Boolean,
                 resultMsg: Message,
-            ): Boolean = isUserGesture && !pendingPopups.containsKey(tabId) &&
+            ): Boolean = isUserGesture && tabId !in popups &&
                 createPopup(view, tabId, resultMsg)
 
             override fun onCloseWindow(window: WebView) {
                 if (webViews[tabId] !== window) return
-                window.post { if (tabId in pendingPopups) discardPopup(tabId) else closeTab(tabId) }
+                window.post { if (tabId in popups) popups.discard(tabId) else closeTab(tabId) }
             }
 
             override fun onPermissionRequest(request: PermissionRequest) {
@@ -1767,7 +1726,7 @@ class BrowserController(
             WebViewCompat.addDocumentStartJavaScript(webView, PAGE_POSTER_JS, setOf("*"))
             if (WebViewFeature.isFeatureSupported(WebViewFeature.WEB_MESSAGE_LISTENER)) {
                 WebViewCompat.addWebMessageListener(webView, PAGE_MEDIA_PORT, setOf("*")) { view, message, _, isMainFrame, reply ->
-                    if (!disposed && webViews[tabId] === view && tabId !in pendingPopups) media.onMessage(tabId, view, message.data, isMainFrame, reply)
+                    if (!disposed && webViews[tabId] === view && tabId !in popups) media.onMessage(tabId, view, message.data, isMainFrame, reply)
                 }
                 WebViewCompat.addDocumentStartJavaScript(webView, PAGE_MEDIA_JS, setOf("*"))
             }
@@ -1927,7 +1886,7 @@ class BrowserController(
     }
 
     private fun releaseHiddenPages() {
-        for (id in webViews.keys - activeTabId - pendingPopups.keys - media.tabs) {
+        for (id in webViews.keys - activeTabId - popups.tabs - media.tabs) {
             savePage(id)
             releaseWebView(id)
         }
@@ -1951,7 +1910,7 @@ class BrowserController(
     /** All pages share one renderer, so this runs for each of them. */
     private fun onRendererGone(id: Long, view: WebView, crashed: Boolean) {
         if (webViews[id] !== view) return
-        if (id in pendingPopups) return discardPopup(id)
+        if (id in popups) return popups.discard(id)
         // Only what onHidden saved can still be used.
         if (visible) savedPages.remove(id)
         releaseWebView(id)

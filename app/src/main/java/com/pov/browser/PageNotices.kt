@@ -31,7 +31,7 @@ private const val ACTION_BAR_VISIBLE_MS = 6_000L
 internal fun PageNotices(controller: BrowserController, modifier: Modifier = Modifier) {
     val context = LocalContext.current
     val appLink = controller.appLinks.blocked
-    val popup = controller.blockedPopup
+    val popup = controller.popups.blocked
     val openedTab = controller.openedTab
     val refused = controller.permissionPrompts.refused
     if (refused != null) {
@@ -62,7 +62,7 @@ internal fun PageNotices(controller: BrowserController, modifier: Modifier = Mod
             text = stringResource(R.string.popup_blocked, SiteKey.hostFromUrl(popup.url).orEmpty()),
             action = stringResource(R.string.open),
             onAction = controller::openBlockedPopup,
-            onDismiss = controller::dismissBlockedPopup,
+            onDismiss = controller.popups::dismissBlocked,
             modifier = modifier,
         )
     } else if (openedTab != null) {
