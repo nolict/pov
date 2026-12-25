@@ -70,7 +70,6 @@ fun ExtensionsPanel(controller: BrowserController, onClose: () -> Unit) {
     var busy by remember { mutableStateOf(false) }
     var status by remember { mutableStateOf<String?>(null) }
     var failed by remember { mutableStateOf(false) }
-    var popupExtension by remember { mutableStateOf<InstalledExtension?>(null) }
 
     fun start(action: suspend () -> Result<InstalledExtension>) {
         if (busy) return
@@ -190,7 +189,8 @@ fun ExtensionsPanel(controller: BrowserController, onClose: () -> Unit) {
                             manager.remove(extension.id)
                             controller.reloadForExtensions()
                         },
-                        onPopup = { popupExtension = extension },
+                        onPopup = { controller.openExtensionPopup(extension) },
+                        onOptions = { controller.openExtensionOptions(extension) },
                     )
                 }
             } else if (!busy) {
@@ -213,15 +213,18 @@ fun ExtensionsPanel(controller: BrowserController, onClose: () -> Unit) {
             }
         }
     }
-    popupExtension?.let { extension ->
-        ExtensionPopupDialog(manager, extension) { popupExtension = null }
-    }
 }
 
 @Composable
-private fun ExtensionPopupDialog(manager: ExtensionManager, extension: InstalledExtension, onClose: () -> Unit) {
-    val token = remember(extension.id) { UUID.randomUUID().toString().replace("-", "") }
-    val baseUrl = remember(extension.id) { ExtensionScripts.baseUrl(extension.id) }
+fun ExtensionPageDialog(
+    manager: ExtensionManager,
+    extensionId: String,
+    title: String,
+    path: String,
+    onClose: () -> Unit,
+) {
+    val token = remember(extensionId) { UUID.randomUUID().toString().replace("-", "") }
+    val baseUrl = remember(extensionId) { ExtensionScripts.baseUrl(extensionId) }
     Dialog(onDismissRequest = onClose) {
         Surface(
             shape = RoundedCornerShape(20.dp),
@@ -234,7 +237,7 @@ private fun ExtensionPopupDialog(manager: ExtensionManager, extension: Installed
                     verticalAlignment = Alignment.CenterVertically,
                 ) {
                     Text(
-                        text = extension.name,
+                        text = title,
                         style = MaterialTheme.typography.titleMedium,
                         maxLines = 1,
                         overflow = TextOverflow.Ellipsis,
@@ -255,11 +258,11 @@ private fun ExtensionPopupDialog(manager: ExtensionManager, extension: Installed
                             settings.domStorageEnabled = true
                             settings.allowFileAccess = false
                             settings.allowContentAccess = false
-                            addJavascriptInterface(ExtensionHostBridge(manager, extension.id, token), ExtensionScripts.HOST_BRIDGE)
+                            addJavascriptInterface(ExtensionHostBridge(manager, extensionId, token), ExtensionScripts.HOST_BRIDGE)
                             if (WebViewFeature.isFeatureSupported(WebViewFeature.DOCUMENT_START_SCRIPT)) {
                                 WebViewCompat.addDocumentStartJavaScript(
                                     this,
-                                    ExtensionScripts.hostShim(extension.id, token, baseUrl),
+                                    ExtensionScripts.hostShim(extensionId, token, baseUrl),
                                     setOf("*"),
                                 )
                             }
@@ -267,9 +270,9 @@ private fun ExtensionPopupDialog(manager: ExtensionManager, extension: Installed
                                 override fun shouldInterceptRequest(
                                     view: WebView,
                                     request: WebResourceRequest,
-                                ): WebResourceResponse? = serveExtensionAsset(manager, extension.id, request.url.toString())
+                                ): WebResourceResponse? = serveExtensionAsset(manager, extensionId, request.url.toString())
                             }
-                            loadUrl(baseUrl + (extension.popupPath ?: "").removePrefix("/"))
+                            loadUrl(baseUrl + path.removePrefix("/"))
                         }
                     },
                     onRelease = { webView ->
@@ -324,6 +327,7 @@ private fun ExtensionRow(
     onToggle: (Boolean) -> Unit,
     onRemove: () -> Unit,
     onPopup: () -> Unit,
+    onOptions: () -> Unit,
 ) {
     val scheme = MaterialTheme.colorScheme
     val unsupported = extension.unsupportedPermissions
@@ -387,6 +391,12 @@ private fun ExtensionRow(
                 Spacer(Modifier.height(6.dp))
                 OutlinedButton(onClick = onPopup) {
                     Text(stringResource(R.string.extensions_open_popup))
+                }
+            }
+            if (extension.optionsPath != null) {
+                Spacer(Modifier.height(6.dp))
+                OutlinedButton(onClick = onOptions) {
+                    Text(stringResource(R.string.extensions_open_options))
                 }
             }
             Spacer(Modifier.height(6.dp))

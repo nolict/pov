@@ -59,6 +59,16 @@ class ExtensionHostBridge(
         if (token == this.token) manager.extensionDownload(url, filename) else -1L
 
     @JavascriptInterface
+    fun openActionPopup(token: String, id: String) {
+        if (token == this.token) manager.requestActionPopup(id)
+    }
+
+    @JavascriptInterface
+    fun openOptionsPage(token: String, id: String) {
+        if (token == this.token) manager.requestOptionsPage(id)
+    }
+
+    @JavascriptInterface
     fun tabsQuery(token: String, id: String, queryJson: String): String =
         if (token == this.token) manager.tabsQuery(queryJson) else "[]"
 

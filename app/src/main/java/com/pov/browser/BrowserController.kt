@@ -86,6 +86,7 @@ import com.pov.browser.extensions.ExtensionBridge
 import com.pov.browser.extensions.ExtensionManager
 import com.pov.browser.extensions.ExtensionScripts
 import com.pov.browser.extensions.ExtensionTab
+import com.pov.browser.extensions.InstalledExtension
 import java.io.ByteArrayInputStream
 import java.io.File
 import java.io.FileOutputStream
@@ -147,6 +148,9 @@ internal fun <T> reinsertClosed(tabs: MutableList<T>, closed: List<IndexedValue<
 
 /** A popup held back until the user chooses to open it. */
 data class BlockedPopup(val id: Long, val url: String)
+
+/** An extension page shown over the browser: its popup or its options page. */
+data class ExtensionPage(val extensionId: String, val title: String, val path: String)
 
 /** A link to another app that was stopped; [label] names the app when it is known. */
 data class BlockedAppLink(val id: Long, val intent: Intent, val label: String?)
@@ -249,6 +253,12 @@ class BrowserController(
     private val extensionDownloadHandler: (String, String?) -> Unit = { url, name ->
         offerExtensionDownload(url, name)
     }
+    private val extensionPopupHandler: (String) -> Unit = { id ->
+        extensions.extensions.firstOrNull { it.id == id && it.popupPath != null }?.let(::openExtensionPopup)
+    }
+    private val extensionOptionsHandler: (String) -> Unit = { id ->
+        extensions.extensions.firstOrNull { it.id == id && it.optionsPath != null }?.let(::openExtensionOptions)
+    }
 
     private var chosenTranslateTarget by mutableStateOf(
         if (incognito) null else store.loadTranslateTarget()?.takeIf(::isSupportedLanguage),
@@ -293,6 +303,10 @@ class BrowserController(
     private var fullscreen by mutableStateOf<Fullscreen?>(null)
     val isFullscreen: Boolean get() = fullscreen != null
     var blockedPopup by mutableStateOf<BlockedPopup?>(null)
+        private set
+
+    /** The popup or options page of an extension shown over the browser. */
+    var extensionPage by mutableStateOf<ExtensionPage?>(null)
         private set
 
     val sitePermissions = if (incognito) {
@@ -373,6 +387,8 @@ class BrowserController(
             extensions.tabsProvider = extensionTabsProvider
             extensions.openTab = extensionOpenTab
             extensions.downloadRequest = extensionDownloadHandler
+            extensions.popupRequest = extensionPopupHandler
+            extensions.optionsRequest = extensionOptionsHandler
             extensions.ensureBackgrounds()
         }
     }
@@ -535,6 +551,8 @@ class BrowserController(
             if (extensions.tabsProvider === extensionTabsProvider) extensions.tabsProvider = null
             if (extensions.openTab === extensionOpenTab) extensions.openTab = null
             if (extensions.downloadRequest === extensionDownloadHandler) extensions.downloadRequest = null
+            if (extensions.popupRequest === extensionPopupHandler) extensions.popupRequest = null
+            if (extensions.optionsRequest === extensionOptionsHandler) extensions.optionsRequest = null
         }
         for (tab in tabs) sitePermissions.onVisit(tab.id, null)
         activity.unregisterComponentCallbacks(memoryCallbacks)
@@ -941,6 +959,20 @@ class BrowserController(
             val url = tabPageUrls[id] ?: continue
             if (isWebUrl(url)) view.reload()
         }
+    }
+
+    fun openExtensionPopup(extension: InstalledExtension) {
+        val path = extension.popupPath ?: return
+        extensionPage = ExtensionPage(extension.id, extension.name, path)
+    }
+
+    fun openExtensionOptions(extension: InstalledExtension) {
+        val path = extension.optionsPath ?: return
+        extensionPage = ExtensionPage(extension.id, extension.name, path)
+    }
+
+    fun closeExtensionPage() {
+        extensionPage = null
     }
 
     /** The site whose data [clearSiteData] would delete for the current page, or null when that is not possible. */

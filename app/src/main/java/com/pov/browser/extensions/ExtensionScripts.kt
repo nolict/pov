@@ -148,6 +148,11 @@ var __povChrome = {
     getURL: function (path) { return __povBase + String(path || "").replace(/^\/+/, ""); },
     getManifest: function () { return {}; },
     setUninstallURL: function () {},
+    openOptionsPage: function (cb) {
+      try { __povNative.openOptionsPage(__povToken, __povId); } catch (e) {}
+      if (typeof cb === "function") cb();
+      return Promise.resolve();
+    },
     sendMessage: function (message, cb) {
       try { __povNative.sendMessage(__povToken, __povId, JSON.stringify(message === undefined ? null : message)); } catch (e) {}
       if (typeof cb === "function") cb(undefined);
@@ -193,6 +198,15 @@ var __povChrome = {
       if (typeof cb === "function") cb(result);
       return Promise.resolve(result);
     }
+  },
+  action: {
+    openPopup: function () {
+      try { __povNative.openActionPopup(__povToken, __povId); } catch (e) {}
+      return Promise.resolve();
+    },
+    setBadgeText: function () {},
+    setBadgeBackgroundColor: function () {},
+    setTitle: function () {}
   },
   tabs: {
     query: function (query, cb) {

@@ -111,6 +111,10 @@ internal object ExtensionPackage {
         val action = manifest.optJSONObject("action") ?: manifest.optJSONObject("browser_action")
         val popupPath = action?.optString("default_popup")
             ?.takeIf { it.isNotBlank() && safePath(dir, it) != null }
+        val optionsPage = manifest.optJSONObject("options_ui")?.optString("page")
+            ?.takeIf { it.isNotBlank() }
+            ?: manifest.optString("options_page")
+        val optionsPath = optionsPage.takeIf { it.isNotBlank() && safePath(dir, it) != null }
         val hasBackground = backgroundScripts.isNotEmpty()
 
         return InstalledExtension(
@@ -126,6 +130,7 @@ internal object ExtensionPackage {
             installedAt = installedAt,
             backgroundScripts = backgroundScripts,
             popupPath = popupPath,
+            optionsPath = optionsPath,
         )
     }
 

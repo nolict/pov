@@ -70,6 +70,7 @@ fun BrowserMenu(
 ) {
     val sheetState = rememberModalBottomSheetState(skipPartiallyExpanded = true)
     val scope = rememberCoroutineScope()
+    val extensionShortcuts = controller.extensions.extensions.filter { it.enabled && it.popupPath != null }
 
     fun run(action: () -> Unit): () -> Unit = {
         action()
@@ -98,6 +99,19 @@ fun BrowserMenu(
             )
             val actions = pageActions(controller, ::run)
             TileGroup(actions.take(3), if (canInstall) actions.drop(3) + install else actions.drop(3), switches)
+            if (extensionShortcuts.isNotEmpty()) {
+                TileGroup(
+                    *extensionShortcuts.chunked(3).map { row ->
+                        row.map { extension ->
+                            Tile(
+                                R.drawable.ic_extension,
+                                extension.name,
+                                run { controller.openExtensionPopup(extension) },
+                            )
+                        }
+                    }.toTypedArray(),
+                )
+            }
             TileGroup(
                 listOfNotNull(
                     Tile(R.drawable.ic_history, stringResource(R.string.history), run(onHistory)).takeIf { !controller.incognito },

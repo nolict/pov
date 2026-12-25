@@ -46,6 +46,12 @@ class ExtensionManager private constructor(context: Context) {
     @Volatile
     var downloadRequest: ((String, String?) -> Unit)? = null
 
+    @Volatile
+    var popupRequest: ((String) -> Unit)? = null
+
+    @Volatile
+    var optionsRequest: ((String) -> Unit)? = null
+
     private class BackgroundHost(val webView: WebView, val token: String)
 
     init {
@@ -262,6 +268,16 @@ class ExtensionManager private constructor(context: Context) {
         }
     }
 
+    fun requestActionPopup(extensionId: String) {
+        val handler = popupRequest
+        mainHandler.post { handler?.invoke(extensionId) }
+    }
+
+    fun requestOptionsPage(extensionId: String) {
+        val handler = optionsRequest
+        mainHandler.post { handler?.invoke(extensionId) }
+    }
+
     fun extensionDownload(url: String, filename: String): Long {
         if (!url.startsWith("https://") && !url.startsWith("http://")) return -1L
         val id = System.currentTimeMillis()
@@ -403,6 +419,7 @@ class ExtensionManager private constructor(context: Context) {
             .put("installedAt", extension.installedAt)
             .put("backgroundScripts", JSONArray(extension.backgroundScripts))
             .put("popupPath", extension.popupPath ?: JSONObject.NULL)
+            .put("optionsPath", extension.optionsPath ?: JSONObject.NULL)
     }
 
     private fun fromJson(obj: JSONObject): InstalledExtension {
@@ -434,6 +451,7 @@ class ExtensionManager private constructor(context: Context) {
             installedAt = obj.optLong("installedAt"),
             backgroundScripts = stringList(obj.optJSONArray("backgroundScripts")),
             popupPath = if (obj.isNull("popupPath")) null else obj.optString("popupPath"),
+            optionsPath = if (obj.isNull("optionsPath")) null else obj.optString("optionsPath"),
         )
     }
 

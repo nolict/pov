@@ -158,6 +158,7 @@
     <string name="extensions_unsupported">Belum didukung: %1$s</string>
     <string name="extensions_no_scripts">Tidak ada content script, jadi belum ada yang dijalankan</string>
     <string name="extensions_open_popup">Buka popup</string>
+    <string name="extensions_open_options">Pengaturan ekstensi</string>
     <string name="extensions_note">Ekstensi Chrome dikonversi saat dipasang. Content script, popup, background script, menu konteks, dan penyimpanan ekstensi berjalan dengan shim API Chrome sebagian.</string>
     <string name="add_bookmark">Tambah bookmark</string>
     <string name="remove_bookmark">Hapus bookmark</string>

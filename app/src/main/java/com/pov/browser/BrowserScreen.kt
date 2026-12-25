@@ -674,6 +674,17 @@ internal fun PageDialogs(controller: BrowserController, onOpenInIncognito: ((Str
     controller.permissionPrompt?.let { key(it) { PermissionPromptDialog(controller, it) } }
     controller.fileRequest?.let { key(it) { FilePicker(controller, it) } }
     controller.pendingDownload?.let { DownloadSheet(controller, it) }
+    controller.extensionPage?.let { page ->
+        key(page) {
+            ExtensionPageDialog(
+                manager = controller.extensions,
+                extensionId = page.extensionId,
+                title = page.title,
+                path = page.path,
+                onClose = controller::closeExtensionPage,
+            )
+        }
+    }
 }
 
 @Composable
