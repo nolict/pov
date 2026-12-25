@@ -154,7 +154,6 @@ class BrowserController(
     }
     // Controllers of one profile share its permissions, which are kept by tab.
     private var nextId = firstTabId.also { firstTabId += 1L shl 32 }
-    private var nextPromptId = 1L
     val adblock: AdblockManager = AdblockManager.getInstance(activity)
     val extensions: ExtensionManager = ExtensionManager.getInstance(activity)
     private val scriptlets = PageScriptlets(adblock) { id -> webViews[id] }
@@ -253,12 +252,10 @@ class BrowserController(
         sharedPermissions.getOrPut(profile.id) { SitePermissions(store.loadSitePermissions(), store::saveSitePermissions) }
     }
 
+    val permissionPrompts = PermissionPrompts(activity, sitePermissions, viewOf = { id -> webViews[id] }, activeTab = { activeTabId })
+
     /** Sites, by [SiteKey], that the user wants to see as on a computer. */
     private var desktopSites by mutableStateOf(if (incognito) emptySet() else store.loadDesktopSites())
-    private val permissionPrompts = mutableStateListOf<PermissionPrompt>()
-
-    /** Pages in other tabs wait until the user looks at them. */
-    val permissionPrompt: PermissionPrompt? get() = permissionPrompts.firstOrNull { it.tabId == activeTabId }
 
     private val httpLogins = mutableStateListOf<HttpLogin>()
     val httpLogin: HttpLogin? get() = httpLogins.firstOrNull { it.tabId == activeTabId }
@@ -299,10 +296,6 @@ class BrowserController(
 
     /** The page in front wants files from the user. */
     var fileRequest by mutableStateOf<FileRequest?>(null)
-        private set
-
-    /** What Android no longer lets Pov ask for. */
-    var refusedPermission by mutableStateOf<SitePermission?>(null)
         private set
 
     /** Leaves an incognito session or an app when its last tab is gone instead of opening another home tab. */
@@ -923,67 +916,6 @@ class BrowserController(
         }
     }
 
-    private fun requestPermission(
-        tabId: Long,
-        view: WebView,
-        requester: String,
-        wanted: Set<SitePermission>,
-        source: Any,
-        answer: (Boolean) -> Unit,
-    ) {
-        val origin = SiteKey.originRule(requester)
-        // Only the page itself may ask: the user cannot see which frame is asking.
-        if (wanted.isEmpty() || origin == null || origin != SiteKey.originRule(view.url)) return answer(false)
-        submitPermission(PermissionPrompt(nextPromptId++, tabId, origin, wanted, source, answer))
-    }
-
-    private fun submitPermission(prompt: PermissionPrompt) {
-        val decisions = prompt.wanted.associateWith { sitePermissions.decision(prompt.tabId, prompt.origin, it) }
-        prompt.undecided = decisions.filterValues { it == null }.keys
-        when {
-            false in decisions.values -> prompt.answer(false)
-            prompt.undecided.isEmpty() && prompt.wanted.all { hasAndroidPermission(activity, it) } -> grantPermission(prompt)
-            else -> permissionPrompts += prompt
-        }
-    }
-
-    private fun grantPermission(prompt: PermissionPrompt) {
-        sitePermissions.markUsed(prompt.tabId, prompt.origin, prompt.wanted)
-        webViews[prompt.tabId]?.let { applyAutoplay(prompt.tabId, it, prompt.origin) }
-        prompt.answer(true)
-    }
-
-    /** In a call the pictures and voices of others must start by themselves. */
-    private fun applyAutoplay(tabId: Long, webView: WebView, origin: String?) {
-        val inCall = origin != null && listOf(SitePermission.CAMERA, SitePermission.MICROPHONE)
-            .any { sitePermissions.decision(tabId, origin, it) == true }
-        webView.settings.mediaPlaybackRequiresUserGesture = !inCall
-    }
-
-    /** Returns true when Android has to be asked next, before [finishPermission]. */
-    fun answerPermission(prompt: PermissionPrompt, answer: PermissionAnswer): Boolean {
-        if (prompt !in permissionPrompts) return false
-        sitePermissions.answer(prompt.tabId, prompt.origin, prompt.undecided, answer)
-        if (answer == PermissionAnswer.ALLOW || answer == PermissionAnswer.ONCE) return true
-        permissionPrompts -= prompt
-        prompt.answer(false)
-        resubmitPermissions(prompt.tabId)
-        return false
-    }
-
-    fun finishPermission(prompt: PermissionPrompt) {
-        if (!permissionPrompts.remove(prompt)) return
-        val missing = prompt.wanted.filterNot { hasAndroidPermission(activity, it) }
-        if (missing.isEmpty()) {
-            grantPermission(prompt)
-        } else {
-            prompt.answer(false)
-            // Android asks at most twice; after that only its settings can change the answer.
-            refusedPermission = missing.firstOrNull { it.android.none(activity::shouldShowRequestPermissionRationale) }
-        }
-        resubmitPermissions(prompt.tabId)
-    }
-
     fun answerLogin(login: HttpLogin, name: String, password: String) {
         if (httpLogins.remove(login)) login.handler.proceed(name, password)
     }
@@ -994,21 +926,10 @@ class BrowserController(
 
     private fun cancelLogins(tabId: Long) = httpLogins.filter { it.tabId == tabId }.forEach(::cancelLogin)
 
-    /** The answer just given may also settle what the same page asked next. */
-    private fun resubmitPermissions(tabId: Long) {
-        val waiting = permissionPrompts.filter { it.tabId == tabId }
-        permissionPrompts.removeAll(waiting)
-        waiting.forEach(::submitPermission)
-    }
-
     fun finishFileRequest(request: FileRequest, files: List<Uri>) {
         if (fileRequest !== request) return
         fileRequest = null
         request.callback.onReceiveValue(files.toTypedArray().takeIf { it.isNotEmpty() })
-    }
-
-    fun dismissRefusedPermission() {
-        refusedPermission = null
     }
 
     fun setSitePermission(origin: String, permission: SitePermission, allow: Boolean?) {
@@ -1993,7 +1914,7 @@ class BrowserController(
                 if (isWebUrl(url)) tabPageUrls[tabId] = url
                 val origin = SiteKey.originRule(url)
                 sitePermissions.onVisit(tabId, origin)
-                applyAutoplay(tabId, view, origin)
+                permissionPrompts.applyAutoplay(tabId, view, origin)
                 updateTab(tabId) {
                     it.copy(
                         url = url,
@@ -2086,7 +2007,7 @@ class BrowserController(
                         else -> return request.deny()
                     }
                 }.toSet()
-                requestPermission(tabId, webView, request.origin.toString(), wanted, request) { allowed ->
+                permissionPrompts.request(tabId, webView, request.origin.toString(), wanted, request) { allowed ->
                     if (allowed) request.grant(request.resources) else request.deny()
                 }
             }
@@ -2105,17 +2026,17 @@ class BrowserController(
             }
 
             override fun onPermissionRequestCanceled(request: PermissionRequest) {
-                permissionPrompts.removeAll { it.source === request }
+                permissionPrompts.withdraw(request)
             }
 
             override fun onGeolocationPermissionsShowPrompt(origin: String, callback: GeolocationPermissions.Callback) =
-                requestPermission(tabId, webView, origin, setOf(SitePermission.LOCATION), webView) { allowed ->
+                permissionPrompts.request(tabId, webView, origin, setOf(SitePermission.LOCATION), webView) { allowed ->
                     // Pov remembers the choice itself, so the WebView must not.
                     callback.invoke(origin, allowed, false)
                 }
 
             override fun onGeolocationPermissionsHidePrompt() {
-                permissionPrompts.removeAll { it.source === webView }
+                permissionPrompts.withdraw(webView)
             }
 
             override fun onProgressChanged(view: WebView, newProgress: Int) {
@@ -2419,7 +2340,7 @@ class BrowserController(
         tabLoadGenerations[id] = loadCounter.incrementAndGet()
         scriptlets.forget(id)
         tabPageUrls.remove(id)
-        permissionPrompts.removeAll { it.tabId == id }
+        permissionPrompts.forget(id)
         cancelLogins(id)
         endMedia(id)
         if (search?.tabId == id) closeFind()

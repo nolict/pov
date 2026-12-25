@@ -33,17 +33,17 @@ internal fun PageNotices(controller: BrowserController, modifier: Modifier = Mod
     val appLink = controller.blockedAppLink
     val popup = controller.blockedPopup
     val openedTab = controller.openedTab
-    val refused = controller.refusedPermission
+    val refused = controller.permissionPrompts.refused
     if (refused != null) {
         ActionBar(
             id = refused.ordinal.toLong(),
             text = stringResource(R.string.permission_refused, stringResource(refused.label)),
             action = stringResource(R.string.settings),
             onAction = {
-                controller.dismissRefusedPermission()
+                controller.permissionPrompts.dismissRefused()
                 context.startActivity(appPermissionSettings(context))
             },
-            onDismiss = controller::dismissRefusedPermission,
+            onDismiss = controller.permissionPrompts::dismissRefused,
             modifier = modifier,
         )
     } else if (appLink != null) {
@@ -101,7 +101,7 @@ internal fun Dismissible(id: Any?, onDismiss: () -> Unit, modifier: Modifier = M
 internal fun PageDialogs(controller: BrowserController, onOpenInIncognito: ((String) -> Unit)?) {
     controller.pageHold?.let { key(it) { PageHoldSheet(controller, it, onOpenInIncognito) } }
     controller.httpLogin?.let { key(it) { HttpLoginDialog(controller, it) } }
-    controller.permissionPrompt?.let { key(it) { PermissionPromptDialog(controller, it) } }
+    controller.permissionPrompts.current?.let { key(it) { PermissionPromptDialog(controller, it) } }
     controller.fileRequest?.let { key(it) { FilePicker(controller, it) } }
     controller.pendingDownload?.let { DownloadSheet(controller, it) }
     controller.extensionPage?.let { page ->

@@ -54,17 +54,17 @@ fun PermissionPromptDialog(controller: BrowserController, prompt: PermissionProm
     val context = LocalContext.current
     var asking by remember { mutableStateOf(prompt.undecided.isNotEmpty()) }
     val android = rememberLauncherForActivityResult(ActivityResultContracts.RequestMultiplePermissions()) {
-        controller.finishPermission(prompt)
+        controller.permissionPrompts.finish(prompt)
     }
 
     fun askAndroid() {
         val missing = prompt.wanted.filterNot { hasAndroidPermission(context, it) }.flatMap { it.android }
-        if (missing.isEmpty()) controller.finishPermission(prompt) else android.launch(missing.toTypedArray())
+        if (missing.isEmpty()) controller.permissionPrompts.finish(prompt) else android.launch(missing.toTypedArray())
     }
 
     fun answer(answer: PermissionAnswer) {
         asking = false
-        if (controller.answerPermission(prompt, answer)) askAndroid()
+        if (controller.permissionPrompts.answer(prompt, answer)) askAndroid()
     }
 
     if (!asking) {
