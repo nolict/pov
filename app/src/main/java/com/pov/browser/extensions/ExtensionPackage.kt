@@ -115,6 +115,8 @@ internal object ExtensionPackage {
             ?.takeIf { it.isNotBlank() }
             ?: manifest.optString("options_page")
         val optionsPath = optionsPage.takeIf { it.isNotBlank() && safePath(dir, it) != null }
+        val sidePanelPath = manifest.optJSONObject("side_panel")?.optString("default_path")
+            ?.takeIf { it.isNotBlank() && safePath(dir, it) != null }
         val hasBackground = backgroundScripts.isNotEmpty()
 
         return InstalledExtension(
@@ -131,6 +133,7 @@ internal object ExtensionPackage {
             backgroundScripts = backgroundScripts,
             popupPath = popupPath,
             optionsPath = optionsPath,
+            sidePanelPath = sidePanelPath,
         )
     }
 

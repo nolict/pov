@@ -52,6 +52,12 @@ class ExtensionManager private constructor(context: Context) {
     @Volatile
     var optionsRequest: ((String) -> Unit)? = null
 
+    @Volatile
+    var sidePanelRequest: ((String, String?) -> Unit)? = null
+
+    @Volatile
+    var scriptingRequest: ((ExtensionScriptingRequest) -> Unit)? = null
+
     private class BackgroundHost(val webView: WebView, val token: String)
 
     init {
@@ -278,6 +284,41 @@ class ExtensionManager private constructor(context: Context) {
         mainHandler.post { handler?.invoke(extensionId) }
     }
 
+    fun requestSidePanel(extensionId: String, path: String?) {
+        val handler = sidePanelRequest
+        mainHandler.post { handler?.invoke(extensionId, path?.takeIf { it.isNotBlank() }) }
+    }
+
+    /** Runs a `chrome.scripting` call in a browser tab. Only the tabId target is supported. */
+    fun scripting(extensionId: String, requestJson: String) {
+        val obj = runCatching { JSONObject(requestJson) }.getOrNull() ?: return
+        val method = obj.optString("method")
+        val tabId = obj.optJSONObject("target")?.optLong("tabId", -1L) ?: -1L
+        if (tabId <= 0) return
+        val files = jsonStrings(obj.optJSONArray("files"))
+        val code = if (method == "executeScript") {
+            if (files.isNotEmpty()) {
+                files.mapNotNull { path ->
+                    val file = extensionFile(extensionId, path) ?: return@mapNotNull null
+                    if (file.length() > MAX_SCRIPT_BYTES) return@mapNotNull null
+                    runCatching { file.readText() }.getOrNull()
+                }.joinToString("\n;\n")
+            } else {
+                val func = if (obj.isNull("func")) null else obj.optString("func")
+                if (func.isNullOrBlank()) "" else {
+                    val args = obj.optJSONArray("args") ?: JSONArray()
+                    "(" + func + ").apply(null, " + args.toString() + ")"
+                }
+            }
+        } else {
+            null
+        }
+        val css = if (method == "insertCSS") obj.optString("css").takeIf { it.isNotEmpty() } else null
+        val request = ExtensionScriptingRequest(extensionId, method, tabId, code, css)
+        val handler = scriptingRequest
+        mainHandler.post { handler?.invoke(request) }
+    }
+
     fun extensionDownload(url: String, filename: String): Long {
         if (!url.startsWith("https://") && !url.startsWith("http://")) return -1L
         val id = System.currentTimeMillis()
@@ -426,6 +467,7 @@ class ExtensionManager private constructor(context: Context) {
             .put("backgroundScripts", JSONArray(extension.backgroundScripts))
             .put("popupPath", extension.popupPath ?: JSONObject.NULL)
             .put("optionsPath", extension.optionsPath ?: JSONObject.NULL)
+            .put("sidePanelPath", extension.sidePanelPath ?: JSONObject.NULL)
     }
 
     private fun fromJson(obj: JSONObject): InstalledExtension {
@@ -458,6 +500,7 @@ class ExtensionManager private constructor(context: Context) {
             backgroundScripts = stringList(obj.optJSONArray("backgroundScripts")),
             popupPath = if (obj.isNull("popupPath")) null else obj.optString("popupPath"),
             optionsPath = if (obj.isNull("optionsPath")) null else obj.optString("optionsPath"),
+            sidePanelPath = if (obj.isNull("sidePanelPath")) null else obj.optString("sidePanelPath"),
         )
     }
 

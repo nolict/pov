@@ -26,6 +26,7 @@ data class InstalledExtension(
     val backgroundScripts: List<String> = emptyList(),
     val popupPath: String? = null,
     val optionsPath: String? = null,
+    val sidePanelPath: String? = null,
 ) {
     val unsupportedPermissions: List<String>
         get() = permissions.filter { it !in SUPPORTED_PERMISSIONS }
@@ -34,7 +35,16 @@ data class InstalledExtension(
         get() = scripts.any { it.js.isNotEmpty() || it.css.isNotEmpty() }
 
     companion object {
-        val SUPPORTED_PERMISSIONS = setOf("storage", "activeTab", "contextMenus", "downloads", "tabs")
+        val SUPPORTED_PERMISSIONS = setOf(
+            "storage",
+            "activeTab",
+            "contextMenus",
+            "downloads",
+            "tabs",
+            "scripting",
+            "alarms",
+            "sidePanel",
+        )
     }
 }
 

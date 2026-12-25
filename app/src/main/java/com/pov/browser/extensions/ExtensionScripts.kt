@@ -142,6 +142,130 @@ var __povChrome = {
     private val HOST_API_JS = """
 var __povInstalled = [], __povMenu = [];
 function __povCall(fn, args) { try { fn.apply(null, args); } catch (e) { try { __povNative.log(__povToken, __povId, String(e && e.stack || e)); } catch (_) {} } }
+var __povAlarmTimers = {};
+var __povAlarmSpecs = {};
+var __povAlarmListeners = [];
+function __povAlarmFire(name) {
+  var item = __povAlarmSpecs[name];
+  if (!item) return;
+  var alarm = { name: name, scheduledTime: Date.now(), periodInMinutes: item.periodInMinutes };
+  for (var i = 0; i < __povAlarmListeners.length; i++) __povCall(__povAlarmListeners[i], [alarm]);
+}
+function __povAlarmSchedule(name, info) {
+  if (__povAlarmTimers[name]) { clearTimeout(__povAlarmTimers[name]); clearInterval(__povAlarmTimers[name]); delete __povAlarmTimers[name]; }
+  info = info || {};
+  __povAlarmSpecs[name] = info;
+  var delay;
+  if (typeof info.when === "number") delay = Math.max(0, info.when - Date.now());
+  else if (typeof info.delayInMinutes === "number") delay = Math.max(1000, info.delayInMinutes * 60000);
+  else delay = 60000;
+  var period = typeof info.periodInMinutes === "number" && info.periodInMinutes > 0 ? Math.max(1000, info.periodInMinutes * 60000) : 0;
+  __povAlarmTimers[name] = setTimeout(function () {
+    __povAlarmFire(name);
+    if (period) __povAlarmTimers[name] = setInterval(function () { __povAlarmFire(name); }, period);
+  }, delay);
+}
+var __povAlarms = {
+  create: function (name, info, cb) {
+    if (typeof name === "object" && name !== null) { cb = info; info = name; name = ""; }
+    if (typeof info === "function") { cb = info; info = {}; }
+    __povAlarmSchedule(String(name == null ? "" : name), info || {});
+    if (typeof cb === "function") cb();
+    return Promise.resolve();
+  },
+  get: function (name, cb) {
+    if (typeof name === "function") { cb = name; name = ""; }
+    name = String(name == null ? "" : name);
+    var item = __povAlarmSpecs[name];
+    var alarm = item ? { name: name, scheduledTime: Date.now(), periodInMinutes: item.periodInMinutes } : undefined;
+    if (typeof cb === "function") cb(alarm);
+    return Promise.resolve(alarm);
+  },
+  getAll: function (cb) {
+    var list = [];
+    for (var k in __povAlarmSpecs) if (Object.prototype.hasOwnProperty.call(__povAlarmSpecs, k)) {
+      list.push({ name: k, scheduledTime: Date.now(), periodInMinutes: __povAlarmSpecs[k].periodInMinutes });
+    }
+    if (typeof cb === "function") cb(list);
+    return Promise.resolve(list);
+  },
+  clear: function (name, cb) {
+    name = String(name == null ? "" : name);
+    var had = !!__povAlarmSpecs[name];
+    if (__povAlarmTimers[name]) { clearTimeout(__povAlarmTimers[name]); clearInterval(__povAlarmTimers[name]); delete __povAlarmTimers[name]; }
+    delete __povAlarmSpecs[name];
+    if (typeof cb === "function") cb(had);
+    return Promise.resolve(had);
+  },
+  clearAll: function (cb) {
+    var had = false;
+    for (var k in __povAlarmSpecs) had = true;
+    for (var j in __povAlarmTimers) { clearTimeout(__povAlarmTimers[j]); clearInterval(__povAlarmTimers[j]); }
+    __povAlarmTimers = {};
+    __povAlarmSpecs = {};
+    if (typeof cb === "function") cb(had);
+    return Promise.resolve(had);
+  },
+  onAlarm: { addListener: function (fn) { __povAlarmListeners.push(fn); } }
+};
+var __povSidePanelPath = null;
+var __povScripting = {
+  executeScript: function (injection, cb) {
+    injection = injection || {};
+    var payload = {
+      method: "executeScript",
+      target: injection.target || {},
+      files: injection.files || [],
+      func: typeof injection.func === "function" ? injection.func.toString() : (injection.func ? String(injection.func) : null),
+      args: injection.args || []
+    };
+    try { __povNative.scripting(__povToken, __povId, JSON.stringify(payload)); } catch (e) {}
+    if (typeof cb === "function") cb([]);
+    return Promise.resolve([]);
+  },
+  insertCSS: function (injection, cb) {
+    injection = injection || {};
+    try {
+      __povNative.scripting(__povToken, __povId, JSON.stringify({
+        method: "insertCSS", target: injection.target || {}, css: String(injection.css || "")
+      }));
+    } catch (e) {}
+    if (typeof cb === "function") cb();
+    return Promise.resolve();
+  },
+  removeCSS: function (injection, cb) {
+    injection = injection || {};
+    try {
+      __povNative.scripting(__povToken, __povId, JSON.stringify({
+        method: "removeCSS", target: injection.target || {}, css: String(injection.css || "")
+      }));
+    } catch (e) {}
+    if (typeof cb === "function") cb();
+    return Promise.resolve();
+  }
+};
+var __povSidePanel = {
+  open: function (options, cb) {
+    try { __povNative.openSidePanel(__povToken, __povId, (options && options.path) || __povSidePanelPath || ""); } catch (e) {}
+    if (typeof cb === "function") cb();
+    return Promise.resolve();
+  },
+  setOptions: function (options, cb) {
+    if (options && options.path) __povSidePanelPath = String(options.path);
+    if (typeof cb === "function") cb();
+    return Promise.resolve();
+  },
+  getOptions: function (options, cb) {
+    var value = { enabled: true };
+    if (__povSidePanelPath) value.path = __povSidePanelPath;
+    if (typeof cb === "function") cb(value);
+    return Promise.resolve(value);
+  },
+  setPanelBehavior: function (options, cb) {
+    if (typeof cb === "function") cb();
+    return Promise.resolve();
+  }
+};
 var __povChrome = {
   runtime: {
     id: __povId,
@@ -208,6 +332,9 @@ var __povChrome = {
     setBadgeBackgroundColor: function () {},
     setTitle: function () {}
   },
+  alarms: __povAlarms,
+  scripting: __povScripting,
+  sidePanel: __povSidePanel,
   tabs: {
     query: function (query, cb) {
       var tabs = [];

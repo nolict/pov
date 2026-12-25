@@ -70,7 +70,9 @@ fun BrowserMenu(
 ) {
     val sheetState = rememberModalBottomSheetState(skipPartiallyExpanded = true)
     val scope = rememberCoroutineScope()
-    val extensionShortcuts = controller.extensions.extensions.filter { it.enabled && it.popupPath != null }
+    val extensionShortcuts = controller.extensions.extensions.filter {
+        it.enabled && (it.popupPath != null || it.sidePanelPath != null)
+    }
 
     fun run(action: () -> Unit): () -> Unit = {
         action()
@@ -106,7 +108,7 @@ fun BrowserMenu(
                             Tile(
                                 R.drawable.ic_extension,
                                 extension.name,
-                                run { controller.openExtensionPopup(extension) },
+                                run { controller.openExtensionAction(extension) },
                             )
                         }
                     }.toTypedArray(),

@@ -160,6 +160,7 @@
     <string name="extensions_no_scripts">No content scripts, so it has nothing to run yet</string>
     <string name="extensions_open_popup">Open popup</string>
     <string name="extensions_open_options">Extension settings</string>
+    <string name="extensions_open_side_panel">Open side panel</string>
     <string name="extensions_note">Chrome extensions are converted on install. Content scripts, popups, background scripts, context menus and extension storage run with a partial Chrome API shim.</string>
     <string name="add_bookmark">Add bookmark</string>
     <string name="remove_bookmark">Remove bookmark</string>

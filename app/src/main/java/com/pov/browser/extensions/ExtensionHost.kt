@@ -14,6 +14,14 @@ data class ExtensionContextMenu(
 
 data class ExtensionTab(val id: Long, val url: String, val title: String, val active: Boolean)
 
+data class ExtensionScriptingRequest(
+    val extensionId: String,
+    val method: String,
+    val tabId: Long,
+    val code: String?,
+    val css: String?,
+)
+
 /** Bridge for hidden background hosts and popup pages. */
 class ExtensionHostBridge(
     private val manager: ExtensionManager,
@@ -66,6 +74,16 @@ class ExtensionHostBridge(
     @JavascriptInterface
     fun openOptionsPage(token: String, id: String) {
         if (token == this.token) manager.requestOptionsPage(id)
+    }
+
+    @JavascriptInterface
+    fun openSidePanel(token: String, id: String, path: String) {
+        if (token == this.token) manager.requestSidePanel(id, path)
+    }
+
+    @JavascriptInterface
+    fun scripting(token: String, id: String, requestJson: String) {
+        if (token == this.token) manager.scripting(id, requestJson)
     }
 
     @JavascriptInterface

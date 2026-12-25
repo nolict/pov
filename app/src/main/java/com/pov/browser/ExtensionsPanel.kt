@@ -191,6 +191,7 @@ fun ExtensionsPanel(controller: BrowserController, onClose: () -> Unit) {
                         },
                         onPopup = { controller.openExtensionPopup(extension) },
                         onOptions = { controller.openExtensionOptions(extension) },
+                        onSidePanel = { controller.openExtensionSidePanel(extension) },
                     )
                 }
             } else if (!busy) {
@@ -328,6 +329,7 @@ private fun ExtensionRow(
     onRemove: () -> Unit,
     onPopup: () -> Unit,
     onOptions: () -> Unit,
+    onSidePanel: () -> Unit,
 ) {
     val scheme = MaterialTheme.colorScheme
     val unsupported = extension.unsupportedPermissions
@@ -397,6 +399,12 @@ private fun ExtensionRow(
                 Spacer(Modifier.height(6.dp))
                 OutlinedButton(onClick = onOptions) {
                     Text(stringResource(R.string.extensions_open_options))
+                }
+            }
+            if (extension.sidePanelPath != null) {
+                Spacer(Modifier.height(6.dp))
+                OutlinedButton(onClick = onSidePanel) {
+                    Text(stringResource(R.string.extensions_open_side_panel))
                 }
             }
             Spacer(Modifier.height(6.dp))

@@ -84,6 +84,7 @@ import com.pov.browser.external.ExternalLinkDecision
 import com.pov.browser.external.ExternalLinkPolicy
 import com.pov.browser.extensions.ExtensionBridge
 import com.pov.browser.extensions.ExtensionManager
+import com.pov.browser.extensions.ExtensionScriptingRequest
 import com.pov.browser.extensions.ExtensionScripts
 import com.pov.browser.extensions.ExtensionTab
 import com.pov.browser.extensions.InstalledExtension
@@ -259,6 +260,14 @@ class BrowserController(
     private val extensionOptionsHandler: (String) -> Unit = { id ->
         extensions.extensions.firstOrNull { it.id == id && it.optionsPath != null }?.let(::openExtensionOptions)
     }
+    private val extensionSidePanelHandler: (String, String?) -> Unit = { id, path ->
+        val extension = extensions.extensions.firstOrNull { it.id == id }
+        val target = path ?: extension?.sidePanelPath
+        if (extension != null && target != null) {
+            extensionPage = ExtensionPage(extension.id, extension.name, target)
+        }
+    }
+    private val extensionScriptingHandler: (ExtensionScriptingRequest) -> Unit = { runExtensionScripting(it) }
 
     private var chosenTranslateTarget by mutableStateOf(
         if (incognito) null else store.loadTranslateTarget()?.takeIf(::isSupportedLanguage),
@@ -389,6 +398,8 @@ class BrowserController(
             extensions.downloadRequest = extensionDownloadHandler
             extensions.popupRequest = extensionPopupHandler
             extensions.optionsRequest = extensionOptionsHandler
+            extensions.sidePanelRequest = extensionSidePanelHandler
+            extensions.scriptingRequest = extensionScriptingHandler
             extensions.ensureBackgrounds()
         }
     }
@@ -553,6 +564,8 @@ class BrowserController(
             if (extensions.downloadRequest === extensionDownloadHandler) extensions.downloadRequest = null
             if (extensions.popupRequest === extensionPopupHandler) extensions.popupRequest = null
             if (extensions.optionsRequest === extensionOptionsHandler) extensions.optionsRequest = null
+            if (extensions.sidePanelRequest === extensionSidePanelHandler) extensions.sidePanelRequest = null
+            if (extensions.scriptingRequest === extensionScriptingHandler) extensions.scriptingRequest = null
         }
         for (tab in tabs) sitePermissions.onVisit(tab.id, null)
         activity.unregisterComponentCallbacks(memoryCallbacks)
@@ -969,6 +982,40 @@ class BrowserController(
     fun openExtensionOptions(extension: InstalledExtension) {
         val path = extension.optionsPath ?: return
         extensionPage = ExtensionPage(extension.id, extension.name, path)
+    }
+
+    fun openExtensionSidePanel(extension: InstalledExtension) {
+        val path = extension.sidePanelPath ?: return
+        extensionPage = ExtensionPage(extension.id, extension.name, path)
+    }
+
+    /** The action tile in the browser menu: popup when there is one, otherwise the side panel. */
+    fun openExtensionAction(extension: InstalledExtension) {
+        if (extension.popupPath != null) openExtensionPopup(extension) else openExtensionSidePanel(extension)
+    }
+
+    private fun runExtensionScripting(request: ExtensionScriptingRequest) {
+        val view = webViews[request.tabId] ?: return
+        when (request.method) {
+            "executeScript" -> {
+                val code = request.code?.takeIf { it.isNotBlank() } ?: return
+                view.evaluateJavascript("(function(){try{\n$code\n}catch(e){}})();", null)
+            }
+            "insertCSS" -> {
+                val css = request.css ?: return
+                val styleId = JSONObject.quote("pov-ext-css-" + request.extensionId)
+                view.evaluateJavascript(
+                    "(function(){var s=document.getElementById($styleId);" +
+                        "if(!s){s=document.createElement('style');s.id=$styleId;(document.head||document.documentElement).appendChild(s);}" +
+                        "s.textContent=${JSONObject.quote(css)};})();",
+                    null,
+                )
+            }
+            "removeCSS" -> {
+                val styleId = JSONObject.quote("pov-ext-css-" + request.extensionId)
+                view.evaluateJavascript("(function(){var s=document.getElementById($styleId);if(s)s.remove();})();", null)
+            }
+        }
     }
 
     fun closeExtensionPage() {
