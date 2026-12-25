@@ -44,6 +44,7 @@ flowchart LR
 | `app/src/main/java/com/pov/browser/AppLinks.kt` | Tautan milik aplikasi lain: buka, tanya, atau abaikan |
 | `app/src/main/java/com/pov/browser/PopupWindows.kt` | Jendela popup yang belum menjadi tab: lolos, ditanya, atau dibuang |
 | `app/src/main/java/com/pov/browser/PageSettings.kt` | Pengaturan awal setiap WebView, termasuk batas keamanannya (file/content access mati, mixed content diblokir) |
+| `app/src/main/java/com/pov/browser/PageClient.kt` | `WebViewClient` per tab: navigasi, popup, tautan aplikasi, adblock, error, login, dan sertifikat |
 | `app/src/main/java/com/pov/browser/BrowserController.kt` | State tab (termasuk `desktopMode`), WebView per tab, navigasi, home page internal (`HOME_PAGE = "pov://home"`), penawaran unduhan, riwayat + hitungan kunjungan, bookmark, halaman error, sesi/bridge terjemahan in-page, pengaturan UA dan viewport mode desktop |
 | `app/src/main/java/com/pov/browser/PullRefreshWebView.kt` | WebView dengan tarik-untuk-refresh: seret ke bawah saat halaman di paling atas memicu `reload()`, tetapi hanya kalau halaman tidak memakai seretan itu (`onOverScrolled`), jadi slider, peta, dan daftar di dalam halaman tidak ikut memuat ulang; indikator lingkaran di atas halaman hilang saat halaman selesai dimuat atau gagal |
 | `app/src/main/java/com/pov/browser/Profiles.kt` + `ProfileList.kt` | Daftar profil, profil aktif, profil WebView (`ProfileStore`) di baliknya, penghapusan profil, dan cookie profil untuk unduhan. `ProfileList` adalah logika murni yang diuji unit test |

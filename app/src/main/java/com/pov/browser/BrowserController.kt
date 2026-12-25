@@ -8,7 +8,6 @@ import android.content.res.Configuration
 import android.graphics.Bitmap
 import android.graphics.Color
 import android.net.Uri
-import android.net.http.SslError
 import android.os.Build
 import android.os.Bundle
 import android.os.Handler
@@ -19,22 +18,17 @@ import android.view.View
 import android.view.ViewGroup
 import android.webkit.CookieManager
 import android.webkit.GeolocationPermissions
-import android.webkit.HttpAuthHandler
 import android.webkit.JavascriptInterface
 import android.webkit.PermissionRequest
-import android.webkit.RenderProcessGoneDetail
 import android.webkit.ServiceWorkerClient
 import android.webkit.ServiceWorkerController
-import android.webkit.SslErrorHandler
 import android.webkit.ValueCallback
 import android.webkit.WebChromeClient
-import android.webkit.WebResourceError
 import android.webkit.WebResourceRequest
 import android.webkit.WebResourceResponse
 import android.webkit.WebSettings
 import android.webkit.WebStorage
 import android.webkit.WebView
-import android.webkit.WebViewClient
 import android.widget.FrameLayout
 import androidx.activity.ComponentActivity
 import androidx.annotation.StringRes
@@ -62,11 +56,8 @@ import com.pov.browser.download.DownloadState
 import com.pov.browser.download.Downloads
 import com.pov.browser.download.HttpRules
 import com.pov.browser.external.ExternalApps
-import com.pov.browser.external.ExternalLinkPolicy
 import com.pov.browser.extensions.ExtensionManager
 import com.pov.browser.extensions.ExtensionTab
-import com.pov.browser.extensions.serveExtensionAsset
-import kotlinx.coroutines.cancel
 import java.net.URLEncoder
 import java.util.concurrent.CompletableFuture
 import java.util.concurrent.ConcurrentHashMap
@@ -88,7 +79,7 @@ class BrowserController(
     private val webApp: WebApp? = null,
 ) {
     val incognito: Boolean = profile.incognito
-    private val keepsNothing = incognito || webApp != null
+    internal val keepsNothing = incognito || webApp != null
     private val store = BrowserStore(activity.applicationContext, profile.id)
     // These start the WebView, so nothing may use them before the first frame.
     private val webProfile by lazy { Profiles.get(activity).webProfile(profile) }
@@ -96,12 +87,9 @@ class BrowserController(
     private var webStarted = false
     private val webViews = mutableMapOf<Long, WebView>()
     private val baseUserAgents = mutableMapOf<Long, String>()
-    private val mainFrameErrors = mutableSetOf<Long>()
-    private val httpErrors = mutableMapOf<Long, Int>()
-    /** Where the page of a tab last asked to go, which a redirect changes before the page is there. */
-    private val requestedUrls = mutableMapOf<Long, String>()
+    internal val mainFrameErrors = mutableSetOf<Long>()
     @Volatile private var disposed = false
-    private val tabPageUrls = ConcurrentHashMap<Long, String>()
+    internal val tabPageUrls = ConcurrentHashMap<Long, String>()
     private val tabLoadGenerations = ConcurrentHashMap<Long, Long>()
     private val loadCounter = AtomicLong(0L)
     private var host: PageFrame? = null
@@ -133,13 +121,13 @@ class BrowserController(
     private var nextId = firstTabId.also { firstTabId += 1L shl 32 }
     val adblock: AdblockManager = AdblockManager.getInstance(activity)
     val extensions: ExtensionManager = ExtensionManager.getInstance(activity)
-    private val scriptlets = PageScriptlets(adblock) { id -> webViews[id] }
+    internal val scriptlets = PageScriptlets(adblock) { id -> webViews[id] }
     val tabs = mutableStateListOf<BrowserTab>()
     var activeTabId by mutableLongStateOf(0L)
         private set
     val history = mutableStateListOf<HistoryEntry>()
     val bookmarks = mutableStateListOf<Bookmark>()
-    private val pictures = TabPictures(activity) { id -> tabs.any { it.id == id } }
+    internal val pictures = TabPictures(activity) { id -> tabs.any { it.id == id } }
     private val tabIcons = mutableStateMapOf<Long, Bitmap>()
     val pageExtensions = PageExtensions(
         activity = activity,
@@ -151,7 +139,7 @@ class BrowserController(
         download = ::offerExtensionDownload,
     )
 
-    private val translator = PageTranslator(
+    internal val translator = PageTranslator(
         activity = activity,
         store = store.takeUnless { incognito },
         urlOf = { id -> tabs.firstOrNull { it.id == id }?.url },
@@ -208,7 +196,7 @@ class BrowserController(
     private var search by mutableStateOf<FindInPage?>(null)
     val find: FindInPage? get() = search?.takeIf { it.tabId == activeTabId }
 
-    private val media = TabMedia(
+    internal val media = TabMedia(
         activity = activity,
         incognito = incognito,
         openIntent = { id ->
@@ -507,6 +495,10 @@ class BrowserController(
             setFindListener(null)
             clearMatches()
         }
+    }
+
+    internal fun closeFindIn(tabId: Long) {
+        if (search?.tabId == tabId) closeFind()
     }
 
     private fun showActiveTab() {
@@ -1250,221 +1242,7 @@ class BrowserController(
         installContentScript(tabId, webView)
         pageExtensions.install(tabId, webView)
 
-        webView.webViewClient = object : WebViewClient() {
-            override fun shouldInterceptRequest(
-                view: WebView,
-                request: WebResourceRequest,
-            ): WebResourceResponse? {
-                if (!keepsNothing) {
-                    serveExtensionAsset(extensions, request.url.toString())?.let { return it }
-                }
-                if (request.isForMainFrame) return null
-                val response = filterRequest(adblock, request, tabPageUrls[tabId])
-                if (response == null && acceptsHtml(request)) {
-                    val frameUrl = request.url.toString()
-                    view.post { scriptlets.register(tabId, view, frameUrl) }
-                }
-                return response
-            }
-
-            override fun shouldOverrideUrlLoading(
-                view: WebView,
-                request: WebResourceRequest,
-            ): Boolean {
-                val url = request.url?.toString() ?: return false
-                val popup = popups[tabId]
-                // Frames included: an ad frame can open another app just as well as the page.
-                if (ExternalLinkPolicy.isExternal(url)) {
-                    // A popup only exists because of a tap.
-                    appLinks.handle(url, tapped = popup != null || request.hasGesture())
-                    if (popup != null) popups.discardLater(tabId)
-                    return true
-                }
-                if (!request.isForMainFrame) return false
-                if (popup != null) {
-                    if (!isWebUrl(url)) return true
-                    if (popup.linkUrl == url && appLinks.openInAllowedApp(url, popup.openerUrl)) {
-                        popups.discardLater(tabId)
-                        return true
-                    }
-                    if (popups.holds(tabId, popup, url)) return true
-                    scriptlets.register(tabId, view, url)
-                    return false
-                }
-                if (!isWebUrl(url)) return false
-                requestedUrls[tabId] = url
-                val current = tabPageUrls[tabId]
-                if (request.hasGesture() && appLinks.openInAllowedApp(url, current)) return true
-                val isGet = request.method.equals("GET", ignoreCase = true)
-                // The user agent has to change before the request is sent.
-                val switches = isGet && isDesktopSite(url) != hasDesktopAgent(tabId, view)
-                if (!adblock.isReady() || !adblock.isFilteringEnabledFor(url)) {
-                    if (switches) loadWithAdblock(tabId, view, url, referer = current)
-                    return switches
-                }
-                if (current != null && isAdNavigation(url, current)) return true
-                // A redirect may re-add stripped parameters, so only clean direct navigations.
-                val cleaned = if (isGet && !request.isRedirect) cleanUrl(url, current) else url
-                if (cleaned != url || switches) {
-                    loadWithAdblock(tabId, view, cleaned, referer = current)
-                    return true
-                }
-                scriptlets.register(tabId, view, url)
-                return false
-            }
-
-            override fun onPageStarted(view: WebView, url: String?, favicon: Bitmap?) {
-                val current = url?.takeIf { it.isNotEmpty() && it != "about:blank" }
-                val popup = popups[tabId]
-                if (popup != null) {
-                    // Form posts reach a new window without shouldOverrideUrlLoading.
-                    if (current == null || !isWebUrl(current)) return
-                    if (popups.holds(tabId, popup, current)) {
-                        view.stopLoading()
-                        return
-                    }
-                    scriptlets.register(tabId, view, current)
-                }
-                if (current != null) mainFrameErrors.remove(tabId)
-                if (search?.tabId == tabId) closeFind()
-                httpLogins.cancelAll(tabId)
-                media.end(tabId)
-                translator.reset(tabId)
-                if (favicon != null) {
-                    tabIcons[tabId] = favicon
-                    siteIcons.record(current ?: view.url, favicon)
-                }
-                pictures.remove(tabId)
-                if (current != null && isWebUrl(current)) {
-                    tabPageUrls[tabId] = current
-                    injectContentScriptFallback(view)
-                    // Back, forward and new windows do not pass shouldOverrideUrlLoading.
-                    if (isDesktopSite(current) != hasDesktopAgent(tabId, view)) {
-                        applyDesktopMode(tabId, view, current)
-                        view.reload()
-                    }
-                }
-                updateTab(tabId) {
-                    it.copy(
-                        url = current ?: it.url,
-                        // The end of an error page is not always reported.
-                        loading = tabId !in mainFrameErrors,
-                        progress = 0,
-                        canGoBack = view.canGoBack(),
-                        canGoForward = view.canGoForward(),
-                    )
-                }
-                persistTabs()
-            }
-
-            // Without this Android closes the whole app when the renderer dies.
-            override fun onRenderProcessGone(view: WebView, detail: RenderProcessGoneDetail): Boolean {
-                onRendererGone(tabId, view, detail.didCrash())
-                return true
-            }
-
-            override fun onPageCommitVisible(view: WebView, url: String?) {
-                applyDesktopOverrides(tabId, view)
-            }
-
-            override fun onPageFinished(view: WebView, url: String?) {
-                (view as? PullRefreshWebView)?.finishRefresh()
-                httpErrors.remove(tabId)?.let { status ->
-                    view.evaluateJavascript("location.protocol") { protocol ->
-                        if (webViews[tabId] === view && protocol == "\"chrome-error:\"") showError(tabId, view, url.orEmpty(), "HTTP $status")
-                    }
-                }
-                val current = url?.takeIf { it.isNotEmpty() && it != "about:blank" }
-                if (current != null && isWebUrl(current)) {
-                    tabPageUrls[tabId] = current
-                }
-                updateTab(tabId) {
-                    it.copy(
-                        url = current ?: it.url,
-                        loading = false,
-                        progress = 100,
-                        canGoBack = view.canGoBack(),
-                        canGoForward = view.canGoForward(),
-                    )
-                }
-                if (current != null && isWebUrl(current)) {
-                    recordVisit(current, view.title?.trim().orEmpty())
-                }
-                view.post {
-                    // A picture taken from the screen is on its way.
-                    if (webViews[tabId] === view && !pictures.copies(tabId)) captureThumbnail(tabId, view)
-                }
-                if (current != null && isWebUrl(current)) {
-                    applyDesktopOverrides(tabId, view)
-                }
-                if (current != null && isWebUrl(current) && tabId !in mainFrameErrors) {
-                    if (webApp == null) translator.detect(tabId, view)
-                }
-                if (current != null) pageExtensions.inject(tabId, view, current)
-                persistTabs()
-            }
-
-            override fun doUpdateVisitedHistory(view: WebView, url: String?, isReload: Boolean) {
-                if (url.isNullOrEmpty() || url == "about:blank") return
-                val previousUrl = tabs.firstOrNull { it.id == tabId }?.url
-                val isLoading = tabs.firstOrNull { it.id == tabId }?.loading == true
-                if (isWebUrl(url)) tabPageUrls[tabId] = url
-                val origin = SiteKey.originRule(url)
-                sitePermissions.onVisit(tabId, origin)
-                permissionPrompts.applyAutoplay(tabId, view, origin)
-                updateTab(tabId) {
-                    it.copy(
-                        url = url,
-                        canGoBack = view.canGoBack(),
-                        canGoForward = view.canGoForward(),
-                    )
-                }
-                if (url != previousUrl && isWebUrl(url)) {
-                    translator.reset(tabId)
-                    if (!isLoading) {
-                        view.postDelayed({
-                            if (!disposed && webApp == null) translator.detect(tabId, view)
-                        }, 400L)
-                    }
-                }
-            }
-
-            override fun onReceivedHttpAuthRequest(view: WebView, handler: HttpAuthHandler, host: String, realm: String) {
-                val addresses = listOf(tabPageUrls[tabId], requestedUrls[tabId], tabs.firstOrNull { it.id == tabId }?.url)
-                // Not for a part from elsewhere, such as a picture: the user would think that the page asks.
-                if (addresses.none { it != null && Uri.parse(it).host.equals(host, ignoreCase = true) }) return handler.cancel()
-                httpLogins.add(HttpLogin(tabId, host, refused = !handler.useHttpAuthUsernamePassword(), handler))
-            }
-
-            /** Android cancels these too, but says nothing more and leaves the page empty. */
-            override fun onReceivedSslError(view: WebView, handler: SslErrorHandler, error: SslError) {
-                handler.cancel()
-                val failed = stripFragment(error.url)
-                // It does not tell whether this was the page or only a part of it.
-                if (listOf(tabPageUrls[tabId], requestedUrls[tabId], view.url).none { it != null && stripFragment(it) == failed }) return
-                val code = when (error.primaryError) {
-                    SslError.SSL_EXPIRED, SslError.SSL_NOTYETVALID, SslError.SSL_DATE_INVALID -> "ERR_CERT_DATE_INVALID"
-                    SslError.SSL_IDMISMATCH -> "ERR_CERT_COMMON_NAME_INVALID"
-                    SslError.SSL_UNTRUSTED -> "ERR_CERT_AUTHORITY_INVALID"
-                    else -> "ERR_CERT_INVALID"
-                }
-                showError(tabId, view, error.url, code)
-            }
-
-            /** Without content of its own such an answer becomes Android's error page, which onReceivedError does not report. */
-            override fun onReceivedHttpError(view: WebView, request: WebResourceRequest, response: WebResourceResponse) {
-                if (request.isForMainFrame) httpErrors[tabId] = response.statusCode
-            }
-
-            override fun onReceivedError(
-                view: WebView,
-                request: WebResourceRequest,
-                error: WebResourceError,
-            ) {
-                if (request.isForMainFrame) showError(tabId, view, request.url?.toString().orEmpty(), error.description?.toString().orEmpty())
-            }
-        }
-
+        webView.webViewClient = PageClient(tabId, this)
         webView.webChromeClient = object : WebChromeClient() {
             override fun onReceivedIcon(view: WebView, icon: Bitmap?) {
                 if (icon != null) {
@@ -1563,23 +1341,6 @@ class BrowserController(
         return webView
     }
 
-    private fun showError(tabId: Long, view: WebView, url: String, code: String) {
-        (view as? PullRefreshWebView)?.finishRefresh()
-        mainFrameErrors.add(tabId)
-        translator.reset(tabId)
-        updateTab(tabId) {
-            it.copy(
-                url = url.ifEmpty { it.url },
-                loading = false,
-                progress = 0,
-                canGoBack = view.canGoBack(),
-                canGoForward = view.canGoForward(),
-            )
-        }
-        view.loadDataWithBaseURL("about:blank", errorPageHtml(activity, url, code), "text/html", "utf-8", null)
-        persistTabs()
-    }
-
     fun translationFor(tabId: Long?): TranslationUiState = translator.stateOf(tabId)
 
     fun selectTranslateTarget(code: String) = translator.pickTarget(activeTab?.id, code)
@@ -1618,17 +1379,17 @@ class BrowserController(
         if (!incognito) store.saveDesktopSites(sites)
     }
 
-    private fun hasDesktopAgent(tabId: Long, webView: WebView): Boolean =
+    internal fun hasDesktopAgent(tabId: Long, webView: WebView): Boolean =
         webView.settings.userAgentString != baseUserAgents[tabId]
 
-    private fun applyDesktopMode(tabId: Long, webView: WebView, url: String) {
+    internal fun applyDesktopMode(tabId: Long, webView: WebView, url: String) {
         val base = baseUserAgents[tabId] ?: return
         val agent = if (isDesktopSite(url)) desktopUserAgent(base) else base
         // Setting it reloads a page that is still loading, even when nothing changes.
         if (webView.settings.userAgentString != agent) webView.settings.userAgentString = agent
     }
 
-    private fun applyDesktopOverrides(tabId: Long, webView: WebView) {
+    internal fun applyDesktopOverrides(tabId: Long, webView: WebView) {
         if (hasDesktopAgent(tabId, webView)) {
             webView.evaluateJavascript(DESKTOP_MODE_JS, null)
         }
@@ -1640,7 +1401,7 @@ class BrowserController(
             "Chrome/$version Safari/537.36"
     }
 
-    private fun loadWithAdblock(
+    internal fun loadWithAdblock(
         tabId: Long,
         webView: WebView,
         url: String,
@@ -1670,20 +1431,6 @@ class BrowserController(
         }
     }
 
-    private fun acceptsHtml(request: WebResourceRequest): Boolean =
-        request.requestHeaders.orEmpty().any { (name, value) ->
-            name.equals("Accept", ignoreCase = true) && value.contains("text/html")
-        }
-
-    /** Matches `$popup` and `$document` rules for a navigation to another site. */
-    private fun isAdNavigation(url: String, sourceUrl: String): Boolean =
-        SiteKey.fromUrl(url) != SiteKey.fromUrl(sourceUrl) &&
-            runCatching { PovCore.nativeCheckNetwork(url, sourceUrl, "popup,document", "GET") }
-                .getOrNull() != null
-
-    private fun cleanUrl(url: String, sourceUrl: String?): String =
-        runCatching { PovCore.nativeRewriteNavigation(url, sourceUrl.orEmpty()) }.getOrNull() ?: url
-
     // ---- Adblock content scripts ----
 
     @SuppressLint("JavascriptInterface")
@@ -1710,7 +1457,7 @@ class BrowserController(
         }
     }
 
-    private fun injectContentScriptFallback(webView: WebView) {
+    internal fun injectContentScriptFallback(webView: WebView) {
         if (documentStartSupported) return
         webView.evaluateJavascript(AdblockContentScript.source(activity), null)
         webView.evaluateJavascript(PAGE_FILE_JS, null)
@@ -1751,12 +1498,12 @@ class BrowserController(
         if (hadWebUrl && before != after) reload()
     }
 
-    private fun updateTab(id: Long, transform: (BrowserTab) -> BrowserTab) {
+    internal fun updateTab(id: Long, transform: (BrowserTab) -> BrowserTab) {
         val index = tabs.indexOfFirst { it.id == id }
         if (index >= 0) tabs[index] = transform(tabs[index])
     }
 
-    private fun recordVisit(url: String, title: String) {
+    internal fun recordVisit(url: String, title: String) {
         if (keepsNothing || !isWebUrl(url)) return
         val existing = history.indexOfFirst { it.url == url }
         val previous = if (existing >= 0) history.removeAt(existing) else null
@@ -1808,7 +1555,19 @@ class BrowserController(
         webViews[tab.id]?.let { captureThumbnail(tab.id, it) }
     }
 
-    private fun captureThumbnail(tabId: Long, view: WebView) {
+    internal fun isPageOf(tabId: Long, view: WebView): Boolean = webViews[tabId] === view
+
+    internal fun onIcon(tabId: Long, url: String?, icon: Bitmap) {
+        tabIcons[tabId] = icon
+        siteIcons.record(url, icon)
+    }
+
+    /** An app does not offer translations. */
+    internal fun detectLanguage(tabId: Long, view: WebView) {
+        if (!disposed && webApp == null) translator.detect(tabId, view)
+    }
+
+    internal fun captureThumbnail(tabId: Long, view: WebView) {
         // An app has no tab deck.
         if (webApp == null) pictures.capture(tabId, view)
     }
@@ -1831,8 +1590,6 @@ class BrowserController(
         if (fullscreen?.tabId == id) exitFullscreen()
         baseUserAgents.remove(id)
         mainFrameErrors.remove(id)
-        requestedUrls.remove(id)
-        httpErrors.remove(id)
         translator.reset(id)
         tabLoadGenerations[id] = loadCounter.incrementAndGet()
         scriptlets.forget(id)
@@ -1840,7 +1597,7 @@ class BrowserController(
         permissionPrompts.forget(id)
         httpLogins.cancelAll(id)
         media.end(id)
-        if (search?.tabId == id) closeFind()
+        closeFindIn(id)
         if (fileRequest?.tabId == id) fileRequest = null
         val webView = webViews.remove(id) ?: return
         webView.removeJavascriptInterface(BRIDGE_NAME)
@@ -1885,7 +1642,7 @@ class BrowserController(
     }
 
     /** All pages share one renderer, so this runs for each of them. */
-    private fun onRendererGone(id: Long, view: WebView, crashed: Boolean) {
+    internal fun onRendererGone(id: Long, view: WebView, crashed: Boolean) {
         if (webViews[id] !== view) return
         if (id in popups) return popups.discard(id)
         // Only what onHidden saved can still be used.
@@ -1908,13 +1665,11 @@ class BrowserController(
         }
     }
 
-    private fun persistTabs() {
+    internal fun persistTabs() {
         if (keepsNothing) return
         val activeIndex = tabs.indexOfFirst { it.id == activeTabId }.coerceAtLeast(0)
         store.saveTabs(tabs, activeIndex)
     }
-
-    private fun stripFragment(url: String): String = url.substringBefore('#')
 
     private companion object {
         private var firstTabId = 1L

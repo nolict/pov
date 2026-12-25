@@ -5,6 +5,7 @@ import android.webkit.WebResourceRequest
 import android.webkit.WebResourceResponse
 import com.pov.browser.adblock.AdblockManager
 import com.pov.browser.adblock.AdblockRequestClassifier
+import com.pov.browser.adblock.SiteKey
 import com.pov.browser.core.PovCore
 import java.io.ByteArrayInputStream
 import java.util.Locale
@@ -64,3 +65,13 @@ private fun redirectResponse(dataUrl: String, origin: String?): WebResourceRespo
     val mime = dataUrl.removePrefix("data:").substringBefore(';')
     return WebResourceResponse(mime, "utf-8", 200, "OK", headers, ByteArrayInputStream(body))
 }
+
+/** Matches `$popup` and `$document` rules for a navigation to another site. */
+internal fun isAdNavigation(url: String, sourceUrl: String): Boolean =
+    SiteKey.fromUrl(url) != SiteKey.fromUrl(sourceUrl) &&
+        runCatching { PovCore.nativeCheckNetwork(url, sourceUrl, "popup,document", "GET") }
+            .getOrNull() != null
+
+
+internal fun cleanUrl(url: String, sourceUrl: String?): String =
+    runCatching { PovCore.nativeRewriteNavigation(url, sourceUrl.orEmpty()) }.getOrNull() ?: url
