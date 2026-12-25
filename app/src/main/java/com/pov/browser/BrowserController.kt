@@ -82,6 +82,9 @@ import com.pov.browser.download.HttpRules
 import com.pov.browser.external.ExternalApps
 import com.pov.browser.external.ExternalLinkDecision
 import com.pov.browser.external.ExternalLinkPolicy
+import com.pov.browser.extensions.ExtensionBridge
+import com.pov.browser.extensions.ExtensionManager
+import com.pov.browser.extensions.ExtensionScripts
 import java.io.ByteArrayInputStream
 import java.io.File
 import java.io.FileOutputStream
@@ -201,6 +204,8 @@ class BrowserController(
     private val tabPageUrls = ConcurrentHashMap<Long, String>()
     private val tabLoadGenerations = ConcurrentHashMap<Long, Long>()
     private val tabScriptlets = mutableMapOf<Long, TabScriptlets>()
+    private val tabExtensionTokens = mutableMapOf<Long, String>()
+    private val extensionInjections = mutableMapOf<Long, ExtensionInjection>()
     /** Windows opened by a page that have no address yet, keyed by their future tab id. */
     private val pendingPopups = mutableMapOf<Long, PendingPopup>()
     private val loadCounter = AtomicLong(0L)
@@ -233,6 +238,7 @@ class BrowserController(
     private var nextId = firstTabId.also { firstTabId += 1L shl 32 }
     private var nextPromptId = 1L
     val adblock: AdblockManager = AdblockManager.getInstance(activity)
+    val extensions: ExtensionManager = ExtensionManager.getInstance(activity)
 
     private var chosenTranslateTarget by mutableStateOf(
         if (incognito) null else store.loadTranslateTarget()?.takeIf(::isSupportedLanguage),
@@ -904,6 +910,15 @@ class BrowserController(
             if (isWebUrl(tab.url)) loadWithAdblock(tab.id, webView, tab.url) else webView.reload()
         } else if (tab?.url != HOME_PAGE) {
             showActiveTab()
+        }
+    }
+
+    /** Reloads open pages so a new, toggled or removed extension takes effect. */
+    fun reloadForExtensions() {
+        if (keepsNothing) return
+        for ((id, view) in webViews.toList()) {
+            val url = tabPageUrls[id] ?: continue
+            if (isWebUrl(url)) view.reload()
         }
     }
 
@@ -1834,6 +1849,7 @@ class BrowserController(
             override fun onPageCommitVisible(view: WebView, url: String?) {
                 keepPageAboveBar(view)
                 applyDesktopOverrides(tabId, view)
+                injectExtensions(tabId, view, tabPageUrls[tabId] ?: url, start = true)
             }
 
             override fun onPageFinished(view: WebView, url: String?) {
@@ -1865,6 +1881,7 @@ class BrowserController(
                 }
                 if (current != null && isWebUrl(current)) {
                     applyDesktopOverrides(tabId, view)
+                    injectExtensions(tabId, view, current, start = false)
                 }
                 if (current != null && isWebUrl(current) && tabId !in mainFrameErrors) {
                     detectTranslation(tabId, view)
@@ -1877,6 +1894,9 @@ class BrowserController(
                 val previousUrl = tabs.firstOrNull { it.id == tabId }?.url
                 val isLoading = tabs.firstOrNull { it.id == tabId }?.loading == true
                 if (isWebUrl(url)) tabPageUrls[tabId] = url
+                if (url != previousUrl && isWebUrl(url) && !isLoading) {
+                    injectExtensions(tabId, view, url, start = false)
+                }
                 val origin = SiteKey.originRule(url)
                 sitePermissions.onVisit(tabId, origin)
                 applyAutoplay(tabId, view, origin)
@@ -2349,6 +2369,11 @@ class BrowserController(
             AdblockBridge(adblock) { tabPageUrls[tabId] },
             AdblockContentScript.bridgeName,
         )
+        if (!keepsNothing) {
+            val token = UUID.randomUUID().toString().replace("-", "")
+            tabExtensionTokens[tabId] = token
+            webView.addJavascriptInterface(ExtensionBridge(extensions, token), ExtensionScripts.BRIDGE)
+        }
         // Must stay the first registered script: it disables scriptlets on excepted sites.
         if (documentStartSupported) {
             WebViewCompat.addDocumentStartJavaScript(
@@ -2370,6 +2395,26 @@ class BrowserController(
         if (documentStartSupported) return
         webView.evaluateJavascript(AdblockContentScript.source(activity), null)
         webView.evaluateJavascript(PAGE_FILE_JS, null)
+    }
+
+    // ---- Extensions ----
+
+    private class ExtensionInjection(val url: String, var start: Boolean = false, var end: Boolean = false)
+
+    /** Runs the scripts of enabled extensions matching [url] in the right phase. */
+    private fun injectExtensions(tabId: Long, view: WebView, url: String?, start: Boolean) {
+        if (keepsNothing || url == null || !isWebUrl(url)) return
+        val token = tabExtensionTokens[tabId] ?: return
+        var state = extensionInjections[tabId]
+        if (state == null || state.url != url) {
+            state = ExtensionInjection(url)
+            extensionInjections[tabId] = state
+        }
+        if (start && state.start) return
+        if (!start && state.end) return
+        val script = extensions.scriptFor(url, start, token)
+        if (start) state.start = true else state.end = true
+        if (script != null) view.evaluateJavascript(script, null)
     }
 
     private fun registerScriptlets(
@@ -2684,6 +2729,8 @@ class BrowserController(
         tabLoadGenerations[id] = loadCounter.incrementAndGet()
         tabScriptlets.remove(id)
         tabPageUrls.remove(id)
+        tabExtensionTokens.remove(id)
+        extensionInjections.remove(id)
         permissionPrompts.removeAll { it.tabId == id }
         cancelLogins(id)
         endMedia(id)
@@ -2692,6 +2739,7 @@ class BrowserController(
         val webView = webViews.remove(id) ?: return
         webView.removeJavascriptInterface(BRIDGE_NAME)
         webView.removeJavascriptInterface(PAGE_FILE_BRIDGE)
+        webView.removeJavascriptInterface(ExtensionScripts.BRIDGE)
         (webView.parent as? ViewGroup)?.removeView(webView)
         webView.stopLoading()
         if (delayMs == 0L) {

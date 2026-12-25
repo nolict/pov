@@ -64,6 +64,7 @@ fun BrowserMenu(
     onDownloads: () -> Unit,
     onHistory: () -> Unit,
     onBookmarks: () -> Unit,
+    onExtensions: () -> Unit,
     onSettings: () -> Unit,
     onClose: () -> Unit,
 ) {
@@ -102,6 +103,7 @@ fun BrowserMenu(
                     Tile(R.drawable.ic_history, stringResource(R.string.history), run(onHistory)).takeIf { !controller.incognito },
                     Tile(R.drawable.ic_bookmarks, stringResource(R.string.bookmarks), run(onBookmarks)).takeIf { !controller.incognito },
                     Tile(R.drawable.ic_download, stringResource(R.string.downloads), run(onDownloads)),
+                    Tile(R.drawable.ic_extension, stringResource(R.string.extensions), run(onExtensions)).takeIf { !controller.incognito },
                     Tile(R.drawable.ic_settings, stringResource(R.string.settings), run(onSettings)),
                 ),
             )
