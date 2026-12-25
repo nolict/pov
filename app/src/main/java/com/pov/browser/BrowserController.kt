@@ -98,8 +98,6 @@ import org.json.JSONObject
 import java.io.ByteArrayInputStream
 import java.io.File
 import java.io.FileOutputStream
-import java.net.HttpURLConnection
-import java.net.URL
 import java.net.URLEncoder
 import java.util.Locale
 import java.util.UUID
@@ -208,6 +206,9 @@ class BrowserController(
     private val webViews = mutableMapOf<Long, WebView>()
     private val translationExecutor = Executors.newFixedThreadPool(3)
     private val iconExecutor = Executors.newSingleThreadExecutor()
+
+    /** Apart from [iconExecutor], so that a slow site does not hold up the saved icons. */
+    private val iconFetcher = Executors.newFixedThreadPool(3)
     private val translationSessions = mutableMapOf<Long, TranslationSession>()
     private val translationStates = mutableStateMapOf<Long, TranslationUiState>()
     private val detectionGenerations = mutableMapOf<Long, Long>()
@@ -631,6 +632,7 @@ class BrowserController(
         mainFrameErrors.clear()
         translationExecutor.shutdownNow()
         iconExecutor.shutdownNow()
+        iconFetcher.shutdownNow()
         if (webStarted) cookies.flush()
     }
 
@@ -2703,20 +2705,21 @@ class BrowserController(
 
     fun siteIconFor(url: String): Bitmap? = siteHost(url)?.let { siteIcons[it] }
 
-    /** Loads the saved icon of a site; with [fetch] a missing one is looked up online. */
+    /** Loads the saved icon of a site; with [fetch] a missing one is asked from the site itself. */
     fun requestSiteIcon(url: String, fetch: Boolean = true) {
         // Incognito keeps only icons the page itself provides; no network fetch, no disk cache.
         if (incognito) return
         val host = siteHost(url) ?: return
         if (siteIcons.containsKey(host) || !requestedSiteIcons.add(host)) return
         val submitted = submitIconTask {
-            val file = siteIconFile(host)
-            val cached = runCatching { BitmapFactory.decodeFile(file.path) }.getOrNull()
-            val icon = cached ?: if (fetch) fetchSiteIcon(host)?.also { saveSiteIcon(host, it) } else null
+            val icon = runCatching { BitmapFactory.decodeFile(siteIconFile(host).path) }.getOrNull()
+            if (icon == null && fetch) {
+                runCatching { iconFetcher.execute { fetchSiteIcon(host) } }
+                return@submitIconTask
+            }
             activity.runOnUiThread {
                 if (disposed) return@runOnUiThread
-                if (icon != null && !icon.isRecycled) siteIcons[host] = icon
-                if (icon == null && !fetch) requestedSiteIcons.remove(host)
+                if (icon != null) siteIcons[host] = icon else requestedSiteIcons.remove(host)
             }
         }
         if (!submitted) requestedSiteIcons.remove(host)
@@ -2743,21 +2746,20 @@ class BrowserController(
         }
     }
 
-    private fun fetchSiteIcon(host: String): Bitmap? {
-        val encoded = URLEncoder.encode(host, Charsets.UTF_8.name())
-        val connection = runCatching {
-            URL("https://www.google.com/s2/favicons?domain=$encoded&sz=64")
-                .openConnection() as HttpURLConnection
-        }.getOrNull() ?: return null
-        return try {
-            connection.connectTimeout = 5000
-            connection.readTimeout = 5000
-            connection.instanceFollowRedirects = true
-            connection.inputStream.use { BitmapFactory.decodeStream(it) }
-        } catch (_: Exception) {
-            null
-        } finally {
-            connection.disconnect()
+    private fun fetchSiteIcon(host: String) {
+        val icon = runCatching {
+            val bytes = loadBytes("https://$host/favicon.ico", MAX_ICON_BYTES) { mapOf("User-Agent" to "Mozilla/5.0") } ?: return
+            val options = BitmapFactory.Options().apply { inJustDecodeBounds = true }
+            BitmapFactory.decodeByteArray(bytes, 0, bytes.size, options)
+            options.inJustDecodeBounds = false
+            options.inSampleSize = (minOf(options.outWidth, options.outHeight) / ICON_PX).coerceAtLeast(1)
+            BitmapFactory.decodeByteArray(bytes, 0, bytes.size, options)
+        }.getOrNull() ?: return
+        activity.runOnUiThread {
+            // The page itself may have given one in the meantime.
+            if (disposed || siteIcons.containsKey(host)) return@runOnUiThread
+            siteIcons[host] = icon
+            submitIconTask { saveSiteIcon(host, icon) }
         }
     }
 
@@ -3014,6 +3016,8 @@ class BrowserController(
         const val PICTURE_PIXEL_BUDGET = 1_700_000
         const val CRASH_LOOP_MS = 15_000L
         const val SMALL_PICTURE_WIDTH = 360
+        const val MAX_ICON_BYTES = 256 shl 10
+        const val ICON_PX = 64
         const val BAR_CHECK_MS = 300L
         const val BAR_ANSWER_MS = 2_000L
         const val BAR_OVER_VIDEO = 2
