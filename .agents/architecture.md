@@ -35,6 +35,7 @@ flowchart LR
 | `app/src/main/java/com/pov/browser/RequestFilter.kt` | Jawaban adblock untuk tiap request halaman dan service worker (blokir, `$redirect`); berjalan di thread WebView |
 | `app/src/main/java/com/pov/browser/SiteIcons.kt` | Ikon situs per host: di memori, tersimpan per profil, dan diminta dari situsnya |
 | `app/src/main/java/com/pov/browser/TabPictures.kt` | Gambar terakhir tiap tab untuk kartu deck: salinan layar atau gambar ulang WebView |
+| `app/src/main/java/com/pov/browser/PageTranslator.kt` | Sesi dan status terjemahan per tab, serta bridge `PovTranslate` |
 | `app/src/main/java/com/pov/browser/BrowserController.kt` | State tab (termasuk `desktopMode`), WebView per tab, navigasi, home page internal (`HOME_PAGE = "pov://home"`), penawaran unduhan, riwayat + hitungan kunjungan, bookmark, halaman error, sesi/bridge terjemahan in-page, pengaturan UA dan viewport mode desktop |
 | `app/src/main/java/com/pov/browser/PullRefreshWebView.kt` | WebView dengan tarik-untuk-refresh: seret ke bawah saat halaman di paling atas memicu `reload()`, tetapi hanya kalau halaman tidak memakai seretan itu (`onOverScrolled`), jadi slider, peta, dan daftar di dalam halaman tidak ikut memuat ulang; indikator lingkaran di atas halaman hilang saat halaman selesai dimuat atau gagal |
 | `app/src/main/java/com/pov/browser/Profiles.kt` + `ProfileList.kt` | Daftar profil, profil aktif, profil WebView (`ProfileStore`) di baliknya, penghapusan profil, dan cookie profil untuk unduhan. `ProfileList` adalah logika murni yang diuji unit test |
