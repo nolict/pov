@@ -13,6 +13,7 @@ import androidx.compose.material3.Text
 import androidx.compose.material3.TextButton
 import androidx.compose.runtime.Composable
 import androidx.compose.runtime.getValue
+import androidx.compose.runtime.mutableStateListOf
 import androidx.compose.runtime.mutableStateOf
 import androidx.compose.runtime.remember
 import androidx.compose.runtime.setValue
@@ -32,14 +33,34 @@ class HttpLogin(
     val handler: HttpAuthHandler,
 )
 
+/** Sites that wait for a name and a password. */
+class HttpLogins(private val activeTab: () -> Long) {
+    private val logins = mutableStateListOf<HttpLogin>()
+    val current: HttpLogin? get() = logins.firstOrNull { it.tabId == activeTab() }
+
+    fun add(login: HttpLogin) {
+        logins += login
+    }
+
+    fun answer(login: HttpLogin, name: String, password: String) {
+        if (logins.remove(login)) login.handler.proceed(name, password)
+    }
+
+    fun cancel(login: HttpLogin) {
+        if (logins.remove(login)) login.handler.cancel()
+    }
+
+    fun cancelAll(tabId: Long) = logins.filter { it.tabId == tabId }.forEach(::cancel)
+}
+
 /** What the server says about itself is left out: it could be made to look like a message from Pov. */
 @Composable
 internal fun HttpLoginDialog(controller: BrowserController, login: HttpLogin) {
     var name by remember { mutableStateOf("") }
     var password by remember { mutableStateOf("") }
-    fun send() = controller.answerLogin(login, name, password)
+    fun send() = controller.httpLogins.answer(login, name, password)
     AlertDialog(
-        onDismissRequest = { controller.cancelLogin(login) },
+        onDismissRequest = { controller.httpLogins.cancel(login) },
         title = { Text(stringResource(R.string.login_title, login.host)) },
         text = {
             Column(verticalArrangement = Arrangement.spacedBy(12.dp)) {
@@ -70,7 +91,7 @@ internal fun HttpLoginDialog(controller: BrowserController, login: HttpLogin) {
         },
         confirmButton = { TextButton(onClick = ::send) { Text(stringResource(R.string.login_confirm)) } },
         dismissButton = {
-            TextButton(onClick = { controller.cancelLogin(login) }) { Text(stringResource(R.string.cancel)) }
+            TextButton(onClick = { controller.httpLogins.cancel(login) }) { Text(stringResource(R.string.cancel)) }
         },
     )
 }

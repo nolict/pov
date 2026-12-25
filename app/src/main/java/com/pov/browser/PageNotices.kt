@@ -100,7 +100,7 @@ internal fun Dismissible(id: Any?, onDismiss: () -> Unit, modifier: Modifier = M
 @Composable
 internal fun PageDialogs(controller: BrowserController, onOpenInIncognito: ((String) -> Unit)?) {
     controller.pageHold?.let { key(it) { PageHoldSheet(controller, it, onOpenInIncognito) } }
-    controller.httpLogin?.let { key(it) { HttpLoginDialog(controller, it) } }
+    controller.httpLogins.current?.let { key(it) { HttpLoginDialog(controller, it) } }
     controller.permissionPrompts.current?.let { key(it) { PermissionPromptDialog(controller, it) } }
     controller.fileRequest?.let { key(it) { FilePicker(controller, it) } }
     controller.downloadOffers.offered?.let { DownloadSheet(controller, it) }

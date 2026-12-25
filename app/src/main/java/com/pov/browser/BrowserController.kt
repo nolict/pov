@@ -205,8 +205,7 @@ class BrowserController(
     /** Sites, by [SiteKey], that the user wants to see as on a computer. */
     private var desktopSites by mutableStateOf(if (incognito) emptySet() else store.loadDesktopSites())
 
-    private val httpLogins = mutableStateListOf<HttpLogin>()
-    val httpLogin: HttpLogin? get() = httpLogins.firstOrNull { it.tabId == activeTabId }
+    val httpLogins = HttpLogins { activeTabId }
 
     private var search by mutableStateOf<FindInPage?>(null)
     val find: FindInPage? get() = search?.takeIf { it.tabId == activeTabId }
@@ -766,16 +765,6 @@ class BrowserController(
             onDone()
         }
     }
-
-    fun answerLogin(login: HttpLogin, name: String, password: String) {
-        if (httpLogins.remove(login)) login.handler.proceed(name, password)
-    }
-
-    fun cancelLogin(login: HttpLogin) {
-        if (httpLogins.remove(login)) login.handler.cancel()
-    }
-
-    private fun cancelLogins(tabId: Long) = httpLogins.filter { it.tabId == tabId }.forEach(::cancelLogin)
 
     fun finishFileRequest(request: FileRequest, files: List<Uri>) {
         if (fileRequest !== request) return
@@ -1443,7 +1432,7 @@ class BrowserController(
                 }
                 if (current != null) mainFrameErrors.remove(tabId)
                 if (search?.tabId == tabId) closeFind()
-                cancelLogins(tabId)
+                httpLogins.cancelAll(tabId)
                 media.end(tabId)
                 translator.reset(tabId)
                 if (favicon != null) {
@@ -1549,7 +1538,7 @@ class BrowserController(
                 val addresses = listOf(tabPageUrls[tabId], requestedUrls[tabId], tabs.firstOrNull { it.id == tabId }?.url)
                 // Not for a part from elsewhere, such as a picture: the user would think that the page asks.
                 if (addresses.none { it != null && Uri.parse(it).host.equals(host, ignoreCase = true) }) return handler.cancel()
-                httpLogins += HttpLogin(tabId, host, refused = !handler.useHttpAuthUsernamePassword(), handler)
+                httpLogins.add(HttpLogin(tabId, host, refused = !handler.useHttpAuthUsernamePassword(), handler))
             }
 
             /** Android cancels these too, but says nothing more and leaves the page empty. */
@@ -1954,7 +1943,7 @@ class BrowserController(
         scriptlets.forget(id)
         tabPageUrls.remove(id)
         permissionPrompts.forget(id)
-        cancelLogins(id)
+        httpLogins.cancelAll(id)
         media.end(id)
         if (search?.tabId == id) closeFind()
         if (fileRequest?.tabId == id) fileRequest = null
