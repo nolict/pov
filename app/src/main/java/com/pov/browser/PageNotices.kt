@@ -103,7 +103,7 @@ internal fun PageDialogs(controller: BrowserController, onOpenInIncognito: ((Str
     controller.httpLogin?.let { key(it) { HttpLoginDialog(controller, it) } }
     controller.permissionPrompts.current?.let { key(it) { PermissionPromptDialog(controller, it) } }
     controller.fileRequest?.let { key(it) { FilePicker(controller, it) } }
-    controller.pendingDownload?.let { DownloadSheet(controller, it) }
+    controller.downloadOffers.offered?.let { DownloadSheet(controller, it) }
     controller.pageExtensions.page?.let { page ->
         key(page) {
             ExtensionPageDialog(

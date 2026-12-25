@@ -93,7 +93,7 @@ fun DownloadsPanel(controller: BrowserController, onClose: () -> Unit) {
     // Null until the system has answered.
     var older by remember { mutableStateOf<List<DownloadItem>?>(null) }
     var olderChanges by remember { mutableIntStateOf(0) }
-    LaunchedEffect(olderChanges) { older = withContext(Dispatchers.IO) { controller.listDownloads() } }
+    LaunchedEffect(olderChanges) { older = withContext(Dispatchers.IO) { controller.downloadOffers.listSystem() } }
     var settings by remember { mutableStateOf(false) }
     var deleting by remember { mutableStateOf<DownloadRecord?>(null) }
     val previews = remember { DownloadPreviews(context) }
@@ -132,7 +132,7 @@ fun DownloadsPanel(controller: BrowserController, onClose: () -> Unit) {
                         last = index == records.lastIndex,
                         onPause = { downloads.pause(record.id) },
                         onResume = { downloads.resume(record.id) },
-                        onOpen = { controller.openDownload(record) },
+                        onOpen = { controller.downloadOffers.open(record) },
                         onRenew = {
                             controller.renewLink(record)
                             onClose()
@@ -161,13 +161,13 @@ fun DownloadsPanel(controller: BrowserController, onClose: () -> Unit) {
                     first = index == 0,
                     last = index == olderItems.lastIndex,
                     onOpen = if (item.status == DownloadManager.STATUS_SUCCESSFUL) {
-                        { controller.openDownload(item) }
+                        { controller.downloadOffers.open(item) }
                     } else {
                         null
                     },
                     deleteLabel = R.string.delete,
                     onDelete = {
-                        controller.removeDownload(item.id)
+                        controller.downloadOffers.removeSystem(item.id)
                         olderChanges++
                     },
                     preview = { FilePreview(previews, item.title, item.mimeType, item.contentUri) },
@@ -454,9 +454,9 @@ fun DownloadSheet(controller: BrowserController, pending: PendingDownload) {
     fun start() {
         val old = pending.continues
         if (resumeOld && old != null) {
-            controller.continueDownload(old, pending)
+            controller.downloadOffers.continueOld(old, pending)
         } else {
-            controller.startDownload(pending, name.text.toString())
+            controller.downloadOffers.start(pending, name.text.toString())
         }
     }
 
@@ -470,7 +470,7 @@ fun DownloadSheet(controller: BrowserController, pending: PendingDownload) {
         if (granted || permission != Manifest.permission.WRITE_EXTERNAL_STORAGE) {
             start()
         } else {
-            controller.onStorageDenied()
+            controller.downloadOffers.onStorageDenied()
         }
     }
 
@@ -484,7 +484,7 @@ fun DownloadSheet(controller: BrowserController, pending: PendingDownload) {
     }
 
     ModalBottomSheet(
-        onDismissRequest = controller::dismissDownload,
+        onDismissRequest = controller.downloadOffers::dismiss,
         sheetState = rememberModalBottomSheetState(skipPartiallyExpanded = true),
     ) {
         Column(
@@ -525,7 +525,7 @@ fun DownloadSheet(controller: BrowserController, pending: PendingDownload) {
                 horizontalArrangement = Arrangement.spacedBy(8.dp, Alignment.End),
                 verticalAlignment = Alignment.CenterVertically,
             ) {
-                TextButton(onClick = controller::dismissDownload) { Text(stringResource(R.string.cancel)) }
+                TextButton(onClick = controller.downloadOffers::dismiss) { Text(stringResource(R.string.cancel)) }
                 Button(onClick = { confirm(false) }, enabled = name.text.isNotBlank()) {
                     Text(stringResource(R.string.download_start))
                 }

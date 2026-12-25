@@ -1,7 +1,6 @@
 package com.pov.browser
 
 import android.annotation.SuppressLint
-import android.app.DownloadManager
 import android.app.PendingIntent
 import android.content.ActivityNotFoundException
 import android.content.ComponentCallbacks2
@@ -24,7 +23,6 @@ import android.webkit.CookieManager
 import android.webkit.GeolocationPermissions
 import android.webkit.HttpAuthHandler
 import android.webkit.JavascriptInterface
-import android.webkit.MimeTypeMap
 import android.webkit.PermissionRequest
 import android.webkit.RenderProcessGoneDetail
 import android.webkit.ServiceWorkerClient
@@ -40,7 +38,6 @@ import android.webkit.WebStorage
 import android.webkit.WebView
 import android.webkit.WebViewClient
 import android.widget.FrameLayout
-import android.widget.Toast
 import androidx.activity.ComponentActivity
 import androidx.annotation.StringRes
 import androidx.compose.runtime.getValue
@@ -65,7 +62,6 @@ import com.pov.browser.adblock.PopupDecision
 import com.pov.browser.adblock.PopupPolicy
 import com.pov.browser.adblock.SiteKey
 import com.pov.browser.core.PovCore
-import com.pov.browser.download.DownloadNotifications
 import com.pov.browser.download.DownloadRecord
 import com.pov.browser.download.DownloadState
 import com.pov.browser.download.Downloads
@@ -173,6 +169,7 @@ class BrowserController(
     val translateTarget: String get() = translator.target
     private val siteIcons = SiteIcons(activity, keeps = !incognito) { Profiles.iconDir(activity, profile.id) }
     val downloads: Downloads = Downloads.getInstance(activity)
+    val downloadOffers = DownloadOffers(activity, profile.id, downloads)
     val externalApps = ExternalApps(activity)
     val searchSuggestions = SearchSuggestions(activity)
     val links = PageLinks(activity)
@@ -183,9 +180,6 @@ class BrowserController(
         private set
     var blockedAppLink by mutableStateOf<BlockedAppLink?>(null)
         private set
-    @Volatile private var pageFile: PageFile? = null
-    var pendingDownload by mutableStateOf<PendingDownload?>(null)
-        private set
     /** The link or image whose menu is open. */
     var pageHold by mutableStateOf<PageHold?>(null)
         private set
@@ -194,7 +188,6 @@ class BrowserController(
     var openedTab by mutableStateOf<Long?>(null)
         private set
     private val linkOpeners = mutableMapOf<Long, Long>()
-    private var renewingId: Long? = null
     private val popupOpeners = mutableMapOf<Long, String>()
     var closedTabs by mutableStateOf<ClosedTabs?>(null)
         private set
@@ -438,8 +431,7 @@ class BrowserController(
 
     fun dispose() {
         disposed = true
-        pageFile?.file?.delete()
-        pendingDownload?.file?.delete()
+        downloadOffers.dispose()
         pageExtensions.dispose()
         for (tab in tabs) sitePermissions.onVisit(tab.id, null)
         activity.unregisterComponentCallbacks(memoryCallbacks)
@@ -888,7 +880,7 @@ class BrowserController(
         webView.evaluateJavascript(script) { result ->
             if (disposed || activeTab?.id != tab.id || activeTab?.url != tab.url) return@evaluateJavascript
             reader = parseReaderArticle(tab.url, result)
-            if (reader == null) toast(R.string.reader_unavailable)
+            if (reader == null) activity.toast(R.string.reader_unavailable)
         }
     }
 
@@ -961,7 +953,7 @@ class BrowserController(
 
     /** Newer versions show their own confirmation. */
     private fun confirmCopy(@StringRes message: Int) {
-        if (Build.VERSION.SDK_INT < Build.VERSION_CODES.TIRAMISU) toast(message)
+        if (Build.VERSION.SDK_INT < Build.VERSION_CODES.TIRAMISU) activity.toast(message)
     }
 
     // ---- Holding a link or image ----
@@ -1076,9 +1068,9 @@ class BrowserController(
     }
 
     private fun offerExtensionDownload(url: String, name: String?) {
-        if (disposed || pendingDownload != null || !isWebUrl(url)) return
+        if (!isWebUrl(url)) return
         val agent = webViews[activeTabId]?.settings?.userAgentString
-        pendingDownload = PendingDownload(
+        downloadOffers.offer(PendingDownload(
             url = url,
             pageUrl = activeTab?.url,
             fileName = sanitizeFileName(name?.takeIf { it.isNotBlank() } ?: fileNameOf(url, null, null)),
@@ -1086,12 +1078,11 @@ class BrowserController(
             userAgent = agent,
             size = -1,
             continues = null,
-        )
+        ))
     }
 
     private fun confirmDownload(hold: PageHold, url: String, agent: String?, info: LinkInfo?) {
-        if (disposed || pendingDownload != null) return
-        pendingDownload = PendingDownload(
+        downloadOffers.offer(PendingDownload(
             url = url,
             pageUrl = hold.pageUrl,
             fileName = fileNameOf(url, info?.disposition, info?.mimeType),
@@ -1099,7 +1090,7 @@ class BrowserController(
             userAgent = agent,
             size = info?.size ?: -1,
             continues = null,
-        )
+        ))
     }
 
     fun copyImage(hold: PageHold) = withImageFile(hold) { uri, mimeType ->
@@ -1116,7 +1107,7 @@ class BrowserController(
                 when {
                     // The session ended while the image was written.
                     disposed -> if (incognito) SharedImages.clearIncognito(activity)
-                    uri == null -> toast(R.string.image_failed)
+                    uri == null -> activity.toast(R.string.image_failed)
                     else -> use(uri, image.mimeType)
                 }
             }
@@ -1221,7 +1212,7 @@ class BrowserController(
             val done = runCatching {
                 checkNotNull(activity.contentResolver.openOutputStream(file, "wt")).use { it.write(html.toByteArray()) }
             }.isSuccess
-            activity.runOnUiThread { toast(if (done) R.string.bookmarks_exported else R.string.bookmarks_export_failed) }
+            activity.runOnUiThread { activity.toast(if (done) R.string.bookmarks_exported else R.string.bookmarks_export_failed) }
         }
     }
 
@@ -1235,14 +1226,14 @@ class BrowserController(
             activity.runOnUiThread {
                 if (disposed) return@runOnUiThread
                 if (read.isNullOrEmpty()) {
-                    toast(if (read == null) R.string.bookmarks_import_failed else R.string.bookmarks_import_none)
+                    activity.toast(if (read == null) R.string.bookmarks_import_failed else R.string.bookmarks_import_none)
                     return@runOnUiThread
                 }
                 val known = bookmarks.mapTo(mutableSetOf()) { it.url }
                 val new = read.filter { it.url !in known }
                 bookmarks.addAll(new)
                 store.saveBookmarks(bookmarks)
-                toast(activity.resources.getQuantityString(R.plurals.bookmarks_imported, new.size, new.size))
+                activity.toast(activity.resources.getQuantityString(R.plurals.bookmarks_imported, new.size, new.size))
             }
         }
     }
@@ -1258,16 +1249,15 @@ class BrowserController(
         size: Long,
     ) {
         if (!isWebUrl(url)) {
-            if (url.startsWith("blob:") || url.startsWith("data:")) takePageFile(view, url) else toast(R.string.download_unsupported)
+            if (url.startsWith("blob:") || url.startsWith("data:")) downloadOffers.takePageFile(view, url) else activity.toast(R.string.download_unsupported)
             return
         }
         // The address already points at the file; go back to the page that is still on screen.
         val shown = view.copyBackForwardList().currentItem?.url?.takeIf { isWebUrl(it) && it != url }
         restoreAddress(tabId, view, shown)
-        if (pendingDownload != null) return
         val page = shown ?: popupOpeners[tabId]
-        val old = downloads.items.firstOrNull { it.id == renewingId && !it.isActive && it.state != DownloadState.COMPLETED }
-        pendingDownload = PendingDownload(
+        val old = downloadOffers.renewed()
+        downloadOffers.offer(PendingDownload(
             url = url,
             pageUrl = page,
             fileName = fileNameOf(url, disposition, mimeType),
@@ -1275,7 +1265,7 @@ class BrowserController(
             userAgent = userAgent,
             size = size,
             continues = old?.takeIf { size <= 0 || it.total <= 0 || size == it.total },
-        )
+        ))
     }
 
     private fun restoreAddress(tabId: Long, view: WebView, shown: String?) {
@@ -1290,142 +1280,11 @@ class BrowserController(
         persistTabs()
     }
 
-    /** Only the page can read it, so it is copied before the user is asked; the page may be gone by then. */
-    private fun takePageFile(view: WebView, url: String) {
-        if (pendingDownload != null) return
-        pageFile?.file?.delete()
-        val page = PageFile(downloads.newPageFile())
-        pageFile = page
-        view.evaluateJavascript(sendPageFileJs(page.token, url), null)
-    }
-
-    private fun onPageFile(tabId: Long, page: PageFile, name: String, mimeType: String, complete: Boolean) {
-        if (pageFile !== page) return
-        pageFile = null
-        // An empty file was never written.
-        val exists = complete && runCatching { page.file.createNewFile() }.isSuccess
-        if (!exists || disposed || pendingDownload != null) {
-            page.file.delete()
-            if (!complete && !disposed) toast(R.string.download_unsupported)
-            return
-        }
-        pendingDownload = PendingDownload(
-            url = "blob:",
-            pageUrl = tabPageUrls[tabId],
-            fileName = if (name.isBlank()) fileNameOf("", null, mimeType) else sanitizeFileName(name),
-            mimeType = mimeType.ifBlank { null },
-            userAgent = null,
-            size = page.file.length(),
-            continues = null,
-            file = page.file,
-        )
-    }
-
-    fun startDownload(pending: PendingDownload, name: String) {
-        pendingDownload = null
-        val fileName = sanitizeFileName(name)
-        if (pending.file != null) {
-            downloads.addFile(profile.id, pending.pageUrl, fileName, pending.mimeType, pending.file)
-        } else {
-            downloads.add(profile.id, pending.url, pending.pageUrl, fileName, pending.mimeType, pending.userAgent)
-        }
-        toast(activity.getString(R.string.download_started, fileName))
-    }
-
-    fun continueDownload(old: DownloadRecord, pending: PendingDownload) {
-        pendingDownload = null
-        renewingId = null
-        downloads.replaceLink(old.id, profile.id, pending.url, pending.userAgent)
-        toast(activity.getString(R.string.download_started, old.fileName))
-    }
-
-    fun dismissDownload() {
-        pendingDownload?.file?.delete()
-        pendingDownload = null
-    }
-
-    fun onStorageDenied() {
-        dismissDownload()
-        toast(R.string.download_storage_denied)
-    }
-
     /** Opens the page a download came from; the next download there may continue the old file. */
     fun renewLink(record: DownloadRecord) {
-        renewingId = record.id
+        downloadOffers.renewingId = record.id
         newTab(record.pageUrl ?: return, openerId = activeTabId)
-        toast(R.string.download_renew_hint)
-    }
-
-    fun openDownload(record: DownloadRecord) {
-        val uri = record.contentUri?.let(Uri::parse)
-        val exists = uri != null && runCatching {
-            activity.contentResolver.openFileDescriptor(uri, "r")?.close()
-        }.isSuccess
-        if (uri == null || !exists) {
-            toast(R.string.download_file_missing)
-            return
-        }
-        try {
-            activity.startActivity(DownloadNotifications.viewIntent(activity, uri, record.mimeType))
-        } catch (_: ActivityNotFoundException) {
-            toast(R.string.download_open_failed)
-        }
-    }
-
-    /** Files from the system downloader, which Pov used before it had its own. Asks the system, so not for the main thread. */
-    fun listDownloads(): List<DownloadItem> {
-        val manager = activity.getSystemService(DownloadManager::class.java) ?: return emptyList()
-        val cursor = manager.query(DownloadManager.Query()) ?: return emptyList()
-        return cursor.use { c ->
-            val idCol = c.getColumnIndex(DownloadManager.COLUMN_ID)
-            val titleCol = c.getColumnIndex(DownloadManager.COLUMN_TITLE)
-            val statusCol = c.getColumnIndex(DownloadManager.COLUMN_STATUS)
-            val mimeCol = c.getColumnIndex(DownloadManager.COLUMN_MEDIA_TYPE)
-            buildList {
-                while (c.moveToNext()) {
-                    val status = c.getInt(statusCol)
-                    val id = c.getLong(idCol)
-                    add(
-                        DownloadItem(
-                            id = id,
-                            title = c.getString(titleCol).orEmpty().ifBlank {
-                                activity.getString(R.string.downloads)
-                            },
-                            status = status,
-                            mimeType = c.getString(mimeCol),
-                            contentUri = if (status == DownloadManager.STATUS_SUCCESSFUL) {
-                                manager.getUriForDownloadedFile(id)?.toString()
-                            } else {
-                                null
-                            },
-                        ),
-                    )
-                }
-            }
-        }.sortedByDescending { it.id }
-    }
-
-    fun openDownload(item: DownloadItem) {
-        val manager = activity.getSystemService(DownloadManager::class.java) ?: return
-        val uri = manager.getUriForDownloadedFile(item.id)
-        if (uri == null) {
-            toast(R.string.download_file_missing)
-            return
-        }
-        val intent = Intent(Intent.ACTION_VIEW).apply {
-            setDataAndType(uri, item.mimeType?.takeIf { it.isNotBlank() } ?: "*/*")
-            addFlags(Intent.FLAG_GRANT_READ_URI_PERMISSION)
-        }
-        try {
-            activity.startActivity(intent)
-        } catch (e: ActivityNotFoundException) {
-            toast(R.string.download_open_failed)
-        }
-    }
-
-    fun removeDownload(id: Long) {
-        val manager = activity.getSystemService(DownloadManager::class.java) ?: return
-        manager.remove(id)
+        activity.toast(R.string.download_renew_hint)
     }
 
     private val activeWebView: WebView?
@@ -1467,10 +1326,10 @@ class BrowserController(
         activity.startActivity(intent)
         true
     } catch (_: ActivityNotFoundException) {
-        toast(R.string.app_link_failed)
+        activity.toast(R.string.app_link_failed)
         false
     } catch (_: SecurityException) {
-        toast(R.string.app_link_failed)
+        activity.toast(R.string.app_link_failed)
         false
     }
 
@@ -1577,8 +1436,8 @@ class BrowserController(
         }
         baseUserAgents[tabId] = webView.settings.userAgentString
         webView.addJavascriptInterface(translator.Bridge(tabId), BRIDGE_NAME)
-        val pageFiles = PageFileBridge({ pageFile }) { page, name, mimeType, complete ->
-            activity.runOnUiThread { onPageFile(tabId, page, name, mimeType, complete) }
+        val pageFiles = PageFileBridge({ downloadOffers.pageFile }) { page, name, mimeType, complete ->
+            activity.runOnUiThread { downloadOffers.onPageFile(page, tabPageUrls[tabId], name, mimeType, complete) }
         }
         webView.addJavascriptInterface(pageFiles, PAGE_FILE_BRIDGE)
         cookies.setAcceptCookie(true)
@@ -2246,23 +2105,7 @@ class BrowserController(
         store.saveTabs(tabs, activeIndex)
     }
 
-    private fun fileNameOf(url: String, disposition: String?, mimeType: String?): String =
-        sanitizeFileName(HttpRules.fileName(url, disposition, mimeType, MimeTypeMap.getSingleton()::getExtensionFromMimeType))
-
-    private fun sanitizeFileName(name: String): String {
-        val cleaned = name.replace(Regex("""[\\/:*?"<>|\p{Cntrl}]"""), "_").trim().trim('.')
-        return cleaned.ifEmpty { "download.bin" }.take(120)
-    }
-
     private fun stripFragment(url: String): String = url.substringBefore('#')
-
-    private fun toast(message: String) {
-        Toast.makeText(activity, message, Toast.LENGTH_SHORT).show()
-    }
-
-    private fun toast(@StringRes resId: Int) {
-        Toast.makeText(activity, resId, Toast.LENGTH_SHORT).show()
-    }
 
     private companion object {
         private var firstTabId = 1L
