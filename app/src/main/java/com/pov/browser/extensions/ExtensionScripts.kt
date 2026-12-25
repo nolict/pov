@@ -87,14 +87,48 @@ function __povGet(keys, cb) {
   }
   return Promise.resolve(out);
 }
+var __povStorageListeners = [];
+var __povStorageOnChanged = {
+  addListener: function (fn) {
+    if (typeof fn === "function" && __povStorageListeners.indexOf(fn) < 0) __povStorageListeners.push(fn);
+  },
+  removeListener: function (fn) {
+    var i = __povStorageListeners.indexOf(fn);
+    if (i >= 0) __povStorageListeners.splice(i, 1);
+  },
+  hasListener: function (fn) { return __povStorageListeners.indexOf(fn) >= 0; }
+};
+function __povNotifyStorage(changes) {
+  if (!changes || Object.keys(changes).length === 0) return;
+  for (var i = 0; i < __povStorageListeners.length; i++) {
+    try { __povStorageListeners[i](changes, "local"); } catch (e) {}
+  }
+}
 function __povSet(items, cb) {
-  try { __povNative.storageSet(__povToken, __povId, JSON.stringify(items || {})); } catch (e) {}
+  var before = __povAll();
+  items = items || {};
+  try { __povNative.storageSet(__povToken, __povId, JSON.stringify(items)); } catch (e) {}
+  var changes = {};
+  for (var k in items) {
+    if (!Object.prototype.hasOwnProperty.call(items, k)) continue;
+    var oldValue = before[k];
+    if (JSON.stringify(oldValue) !== JSON.stringify(items[k])) {
+      changes[k] = { oldValue: oldValue, newValue: items[k] };
+    }
+  }
+  __povNotifyStorage(changes);
   if (typeof cb === "function") { try { cb(); } catch (e) { setTimeout(function () { throw e; }, 0); } }
   return Promise.resolve();
 }
 function __povRemove(keys, cb) {
+  var before = __povAll();
   var list = typeof keys === "string" ? [keys] : (keys || []);
   try { __povNative.storageRemove(__povToken, __povId, JSON.stringify(list)); } catch (e) {}
+  var changes = {};
+  for (var i = 0; i < list.length; i++) {
+    if (Object.prototype.hasOwnProperty.call(before, list[i])) changes[list[i]] = { oldValue: before[list[i]] };
+  }
+  __povNotifyStorage(changes);
   if (typeof cb === "function") { try { cb(); } catch (e) { setTimeout(function () { throw e; }, 0); } }
   return Promise.resolve();
 }
@@ -135,7 +169,7 @@ var __povChrome = {
       }
     }
   },
-  storage: { local: __povLocal, sync: __povLocal }
+  storage: { local: __povLocal, sync: __povLocal, session: __povLocal, onChanged: __povStorageOnChanged }
 };
 """.trimIndent() + "\n"
 
@@ -282,10 +316,44 @@ var __povChrome = {
       if (typeof cb === "function") cb(undefined);
       return Promise.resolve(undefined);
     },
-    onInstalled: { addListener: function (fn) { if (typeof fn === "function") __povInstalled.push(fn); } },
-    onMessage: { addListener: function (fn) { if (typeof fn === "function") __povListeners.push(fn); } }
+    onInstalled: {
+      addListener: function (fn) { if (typeof fn === "function") __povInstalled.push(fn); },
+      removeListener: function (fn) {
+        var i = __povInstalled.indexOf(fn);
+        if (i >= 0) __povInstalled.splice(i, 1);
+      }
+    },
+    onMessage: {
+      addListener: function (fn) { if (typeof fn === "function") __povListeners.push(fn); },
+      removeListener: function (fn) {
+        var i = __povListeners.indexOf(fn);
+        if (i >= 0) __povListeners.splice(i, 1);
+      }
+    }
   },
-  storage: { local: __povLocal, sync: __povLocal },
+  storage: { local: __povLocal, sync: __povLocal, session: __povLocal, onChanged: __povStorageOnChanged },
+  extension: {
+    getURL: function (path) { return __povBase + String(path || "").replace(/^\/+/, ""); },
+    getViews: function () { return []; },
+    inIncognitoContext: false
+  },
+  windows: {
+    WINDOW_ID_NONE: -1,
+    getCurrent: function (options, cb) {
+      if (typeof options === "function") { cb = options; options = {}; }
+      var win = { id: 1, type: "normal", focused: true };
+      if (typeof cb === "function") cb(win);
+      return Promise.resolve(win);
+    },
+    create: function (props, cb) {
+      var url = (props && props.url) || "";
+      var target = Array.isArray(url) ? url[0] : url;
+      try { __povNative.tabsCreate(__povToken, __povId, String(target || "")); } catch (e) {}
+      var win = { id: 1, type: (props && props.type) || "normal", focused: true };
+      if (typeof cb === "function") cb(win);
+      return Promise.resolve(win);
+    }
+  },
   contextMenus: {
     create: function (props, cb) {
       var options = props || {};
@@ -336,6 +404,16 @@ var __povChrome = {
   scripting: __povScripting,
   sidePanel: __povSidePanel,
   tabs: {
+    onUpdated: { addListener: function () {}, removeListener: function () {} },
+    onActivated: { addListener: function () {}, removeListener: function () {} },
+    onRemoved: { addListener: function () {}, removeListener: function () {} },
+    sendMessage: function (tabId, message, cb) {
+      if (typeof cb === "function") cb(undefined);
+      return Promise.resolve(undefined);
+    },
+    captureVisibleTab: function () {
+      return Promise.reject(new Error("captureVisibleTab is not supported"));
+    },
     query: function (query, cb) {
       var tabs = [];
       try { tabs = JSON.parse(__povNative.tabsQuery(__povToken, __povId, JSON.stringify(query || {})) || "[]"); } catch (e) {}
