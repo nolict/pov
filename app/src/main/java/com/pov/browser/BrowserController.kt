@@ -1,7 +1,6 @@
 package com.pov.browser
 
 import android.annotation.SuppressLint
-import android.app.PendingIntent
 import android.content.ActivityNotFoundException
 import android.content.ComponentCallbacks2
 import android.content.Intent
@@ -50,7 +49,6 @@ import androidx.core.view.WindowCompat
 import androidx.core.view.WindowInsetsCompat
 import androidx.core.view.WindowInsetsControllerCompat
 import androidx.core.view.children
-import androidx.webkit.JavaScriptReplyProxy
 import androidx.webkit.WebStorageCompat
 import androidx.webkit.WebViewCompat
 import androidx.webkit.WebViewFeature
@@ -73,7 +71,6 @@ import com.pov.browser.extensions.ExtensionManager
 import com.pov.browser.extensions.ExtensionTab
 import com.pov.browser.extensions.serveExtensionAsset
 import kotlinx.coroutines.cancel
-import org.json.JSONObject
 import java.net.URLEncoder
 import java.util.concurrent.CompletableFuture
 import java.util.concurrent.ConcurrentHashMap
@@ -214,19 +211,22 @@ class BrowserController(
     private var search by mutableStateOf<FindInPage?>(null)
     val find: FindInPage? get() = search?.takeIf { it.tabId == activeTabId }
 
-    private class TabMedia(val frame: String, val source: MediaSource, var now: NowPlaying) {
-        var place: VideoPlace? = null
-        var art: Bitmap? = null
-        /** Empty until the first look for a picture. */
-        var artUrl: String? = ""
-    }
-
-    /** What the tabs play; only the one behind the media notification is here. */
-    private val tabMedia = mutableStateMapOf<Long, TabMedia>()
-    private val playback = MediaPlayback.get(activity)
-    val hasMedia: Boolean get() = tabMedia.isNotEmpty()
+    private val media = TabMedia(
+        activity = activity,
+        incognito = incognito,
+        openIntent = { id ->
+            webApp?.intent(activity)
+                ?: Intent(activity, activity.javaClass).addFlags(Intent.FLAG_ACTIVITY_SINGLE_TOP).putExtra(EXTRA_MEDIA_TAB, id)
+        },
+        viewOf = { id -> webViews[id] },
+        activeTab = { activeTabId },
+        iconOf = { id -> tabPageUrls[id]?.let(::siteIconFor) },
+        headersFor = { id, view -> tabPageUrls[id]?.let { headersFor(it, view.settings.userAgentString, crossSiteCookies = false) } },
+        onChange = ::offerSmallWindow,
+    )
+    val hasMedia: Boolean get() = media.any
     private val smallWindow = SmallWindow(activity) { closed ->
-        if (closed) tabMedia[activeTabId]?.source?.send?.invoke("pause", 0.0)
+        if (closed) media.pause(activeTabId)
         offerSmallWindow()
     }
 
@@ -435,7 +435,7 @@ class BrowserController(
         pageExtensions.dispose()
         for (tab in tabs) sitePermissions.onVisit(tab.id, null)
         activity.unregisterComponentCallbacks(memoryCallbacks)
-        tabMedia.keys.toList().forEach(::endMedia)
+        media.endAll()
         smallWindow.close()
         exitFullscreen()
         detachHost()
@@ -549,92 +549,17 @@ class BrowserController(
         offerSmallWindow()
     }
 
-    private fun onPageMedia(tabId: Long, view: WebView, message: String?, fromPage: Boolean, reply: JavaScriptReplyProxy) {
-        if (disposed || webViews[tabId] !== view || tabId in pendingPopups) return
-        val data = runCatching { JSONObject(message.orEmpty()) }.getOrNull() ?: return
-        val known = tabMedia[tabId]
-        val frame = data.optString("frame")
-        when (data.optString("type")) {
-            "gone" -> if (known?.frame == frame) endMedia(tabId)
-            "place" -> if (known != null && fromPage) {
-                known.place = parseVideoPlace(data)
-                offerSmallWindow()
-            }
-            "state" -> {
-                val now = parseNowPlaying(data).let {
-                    // The notification can be read by anyone who sees the phone.
-                    if (incognito) it.copy(title = activity.getString(R.string.incognito_mode), artist = "", album = "", art = null) else it
-                }
-                val media = known?.takeIf { it.frame == frame } ?: run {
-                    if (!now.playing) return
-                    TabMedia(frame, mediaSource(tabId, reply), now).also {
-                        it.place = known?.place
-                        tabMedia[tabId] = it
-                    }
-                }
-                media.now = now
-                (view as? PullRefreshWebView)?.keepsPlaying = true
-                playback.update(media.source, now, media.art)
-                loadArt(tabId, media, view)
-                offerSmallWindow()
-            }
-        }
-    }
-
-    private fun mediaSource(tabId: Long, reply: JavaScriptReplyProxy): MediaSource {
-        lateinit var source: MediaSource
-        val open = webApp?.intent(activity)
-            ?: Intent(activity, activity.javaClass).addFlags(Intent.FLAG_ACTIVITY_SINGLE_TOP).putExtra(EXTRA_MEDIA_TAB, tabId)
-        source = MediaSource(
-            open = PendingIntent.getActivity(activity, 0, open, PendingIntent.FLAG_IMMUTABLE or PendingIntent.FLAG_UPDATE_CURRENT),
-            send = { action, time -> reply.postMessage(JSONObject().put("action", action).put("time", time).toString()) },
-            released = {
-                // Another frame of the same page may have taken over.
-                if (tabMedia[tabId]?.source === source) {
-                    tabMedia.remove(tabId)
-                    val view = webViews[tabId] as? PullRefreshWebView
-                    view?.keepsPlaying = false
-                    if (view != null && tabId != activeTabId) (view.parent as? ViewGroup)?.removeView(view)
-                    offerSmallWindow()
-                }
-            },
-        )
-        return source
-    }
-
-    private fun loadArt(tabId: Long, media: TabMedia, view: WebView) {
-        val url = media.now.art
-        if (url == media.artUrl) return
-        media.artUrl = url
-        media.art = null
-        val page = tabPageUrls[tabId] ?: return
-        val icon = if (incognito) null else siteIconFor(page)
-        val headers = headersFor(page, view.settings.userAgentString, crossSiteCookies = false)
-        CompletableFuture.supplyAsync { url?.let { runCatching { loadHeldImage(it, headers)?.preview }.getOrNull() } ?: icon }
-            .thenAccept { art ->
-                activity.runOnUiThread {
-                    if (art == null || tabMedia[tabId] !== media || media.artUrl != url) return@runOnUiThread
-                    media.art = art
-                    playback.update(media.source, media.now, art)
-                }
-            }
-    }
-
-    private fun endMedia(tabId: Long) {
-        tabMedia[tabId]?.let { playback.end(it.source) }
-    }
-
     /** Lets Android show the video in a small window when the user leaves Pov while it plays. */
     private fun offerSmallWindow() {
-        val media = tabMedia[activeTabId]?.takeIf { it.now.playing && it.now.ratio > 0f }
+        val video = media.video(activeTabId)
         val view = webViews[activeTabId]
         when {
-            media == null || view == null || deckOpen -> smallWindow.offer(null, null)
+            video == null || view == null || deckOpen -> smallWindow.offer(null, null)
             fullscreen?.tabId == activeTabId -> {
                 val screen = fullscreen?.view?.getChildAt(0)
-                smallWindow.offer(screen, screen?.takeIf { it.height > 0 }?.let { centeredVideo(media.now.ratio, it.width.toFloat() / it.height) })
+                smallWindow.offer(screen, screen?.takeIf { it.height > 0 }?.let { centeredVideo(video.now.ratio, it.width.toFloat() / it.height) })
             }
-            else -> smallWindow.offer(view, media.place.takeIf { pageInFront && activeTab?.url != HOME_PAGE })
+            else -> smallWindow.offer(view, video.place.takeIf { pageInFront && activeTab?.url != HOME_PAGE })
         }
     }
 
@@ -1519,7 +1444,7 @@ class BrowserController(
                 if (current != null) mainFrameErrors.remove(tabId)
                 if (search?.tabId == tabId) closeFind()
                 cancelLogins(tabId)
-                endMedia(tabId)
+                media.end(tabId)
                 translator.reset(tabId)
                 if (favicon != null) {
                     tabIcons[tabId] = favicon
@@ -1894,7 +1819,7 @@ class BrowserController(
             WebViewCompat.addDocumentStartJavaScript(webView, PAGE_POSTER_JS, setOf("*"))
             if (WebViewFeature.isFeatureSupported(WebViewFeature.WEB_MESSAGE_LISTENER)) {
                 WebViewCompat.addWebMessageListener(webView, PAGE_MEDIA_PORT, setOf("*")) { view, message, _, isMainFrame, reply ->
-                    onPageMedia(tabId, view, message.data, isMainFrame, reply)
+                    if (!disposed && webViews[tabId] === view && tabId !in pendingPopups) media.onMessage(tabId, view, message.data, isMainFrame, reply)
                 }
                 WebViewCompat.addDocumentStartJavaScript(webView, PAGE_MEDIA_JS, setOf("*"))
             }
@@ -2030,7 +1955,7 @@ class BrowserController(
         tabPageUrls.remove(id)
         permissionPrompts.forget(id)
         cancelLogins(id)
-        endMedia(id)
+        media.end(id)
         if (search?.tabId == id) closeFind()
         if (fileRequest?.tabId == id) fileRequest = null
         val webView = webViews.remove(id) ?: return
@@ -2054,7 +1979,7 @@ class BrowserController(
     }
 
     private fun releaseHiddenPages() {
-        for (id in webViews.keys - activeTabId - pendingPopups.keys - tabMedia.keys) {
+        for (id in webViews.keys - activeTabId - pendingPopups.keys - media.tabs) {
             savePage(id)
             releaseWebView(id)
         }
