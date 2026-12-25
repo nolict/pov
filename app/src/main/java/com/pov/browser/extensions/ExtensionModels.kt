@@ -44,6 +44,11 @@ data class InstalledExtension(
             "scripting",
             "alarms",
             "sidePanel",
+            "clipboardWrite",
+            "clipboardRead",
+            "commands",
+            "declarativeNetRequest",
+            "declarativeNetRequestWithHostAccess",
         )
     }
 }

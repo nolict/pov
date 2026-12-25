@@ -27,6 +27,7 @@ class ExtensionManager private constructor(context: Context) {
     private val storagePrefs = appContext.getSharedPreferences("pov_extension_storage", Context.MODE_PRIVATE)
     private val root = File(appContext.filesDir, "extensions")
     private val loadedContents = ConcurrentHashMap<String, Map<String, String>>()
+    private val pendingReplies = ConcurrentHashMap<String, (String, String) -> Unit>()
     private val mainHandler = Handler(Looper.getMainLooper())
     private val backgroundHosts = mutableMapOf<String, BackgroundHost>()
 
@@ -184,7 +185,17 @@ class ExtensionManager private constructor(context: Context) {
         webView.settings.domStorageEnabled = true
         webView.settings.allowFileAccess = false
         webView.settings.allowContentAccess = false
-        webView.addJavascriptInterface(ExtensionHostBridge(this, extension.id, token), ExtensionScripts.HOST_BRIDGE)
+        webView.addJavascriptInterface(
+            ExtensionHostBridge(this, extension.id, token) { requestId, responseJson ->
+                webView.post {
+                    webView.evaluateJavascript(
+                        "window.__povDeliverReply&&window.__povDeliverReply(${JSONObject.quote(requestId)},${JSONObject.quote(responseJson)})",
+                        null,
+                    )
+                }
+            },
+            ExtensionScripts.HOST_BRIDGE,
+        )
         backgroundHosts[extension.id] = BackgroundHost(webView, token)
         webView.webViewClient = object : WebViewClient() {
             private var injected = false
@@ -264,14 +275,32 @@ class ExtensionManager private constructor(context: Context) {
         }
     }
 
-    fun dispatchMessage(extensionId: String, messageJson: String) {
+    fun sendMessage(
+        extensionId: String,
+        requestId: String,
+        messageJson: String,
+        originToken: String,
+        deliver: (String, String) -> Unit,
+    ) {
+        pendingReplies[requestId] = deliver
         mainHandler.post {
-            val host = backgroundHosts[extensionId] ?: return@post
+            val host = backgroundHosts[extensionId]
+            if (host == null || host.token == originToken) {
+                pendingReplies.remove(requestId)
+                deliver(requestId, "null")
+                return@post
+            }
             host.webView.evaluateJavascript(
-                "window.__povExtensionMessage&&window.__povExtensionMessage(${JSONObject.quote(messageJson)})",
+                "window.__povExtensionMessageDispatch&&window.__povExtensionMessageDispatch(" +
+                    "${JSONObject.quote(requestId)},${JSONObject.quote(messageJson)})",
                 null,
             )
         }
+    }
+
+    fun deliverReply(requestId: String, responseJson: String) {
+        val deliver = pendingReplies.remove(requestId) ?: return
+        deliver(requestId, responseJson)
     }
 
     fun requestActionPopup(extensionId: String) {
@@ -530,7 +559,11 @@ class ExtensionManager private constructor(context: Context) {
 }
 
 /** Bridge exposed to extension scripts; every call must carry the token of the tab. */
-class ExtensionBridge(private val manager: ExtensionManager, private val token: String) {
+class ExtensionBridge(
+    private val manager: ExtensionManager,
+    private val token: String,
+    private val deliver: (String, String) -> Unit,
+) {
     @android.webkit.JavascriptInterface
     fun storageAll(token: String, id: String): String =
         if (token == this.token) manager.storageAll(id) else "{}"
@@ -546,8 +579,8 @@ class ExtensionBridge(private val manager: ExtensionManager, private val token: 
     }
 
     @android.webkit.JavascriptInterface
-    fun sendMessage(token: String, id: String, messageJson: String) {
-        if (token == this.token) manager.dispatchMessage(id, messageJson)
+    fun sendMessage(token: String, id: String, requestId: String, messageJson: String) {
+        if (token == this.token) manager.sendMessage(id, requestId, messageJson, this.token, deliver)
     }
 
     @android.webkit.JavascriptInterface

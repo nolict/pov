@@ -55,6 +55,7 @@ import com.pov.browser.extensions.ExtensionHostBridge
 import com.pov.browser.extensions.ExtensionManager
 import com.pov.browser.extensions.ExtensionScripts
 import com.pov.browser.extensions.InstalledExtension
+import org.json.JSONObject
 import java.io.ByteArrayInputStream
 import java.io.FileInputStream
 import java.util.UUID
@@ -259,7 +260,18 @@ fun ExtensionPageDialog(
                             settings.domStorageEnabled = true
                             settings.allowFileAccess = false
                             settings.allowContentAccess = false
-                            addJavascriptInterface(ExtensionHostBridge(manager, extensionId, token), ExtensionScripts.HOST_BRIDGE)
+                            val webViewRef = this
+                            addJavascriptInterface(
+                                ExtensionHostBridge(manager, extensionId, token) { requestId, responseJson ->
+                                    webViewRef.post {
+                                        webViewRef.evaluateJavascript(
+                                            "window.__povDeliverReply&&window.__povDeliverReply(${JSONObject.quote(requestId)},${JSONObject.quote(responseJson)})",
+                                            null,
+                                        )
+                                    }
+                                },
+                                ExtensionScripts.HOST_BRIDGE,
+                            )
                             if (WebViewFeature.isFeatureSupported(WebViewFeature.DOCUMENT_START_SCRIPT)) {
                                 WebViewCompat.addDocumentStartJavaScript(
                                     this,
@@ -318,7 +330,14 @@ private fun serveExtensionAsset(manager: ExtensionManager, id: String, rawUrl: S
     } else {
         null
     }
-    return WebResourceResponse(mime, encoding, FileInputStream(file))
+    return WebResourceResponse(
+        mime,
+        encoding,
+        200,
+        "OK",
+        mapOf("Access-Control-Allow-Origin" to "*", "Cache-Control" to "no-store"),
+        FileInputStream(file),
+    )
 }
 
 @Composable

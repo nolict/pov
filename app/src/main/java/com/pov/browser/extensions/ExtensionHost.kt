@@ -27,6 +27,7 @@ class ExtensionHostBridge(
     private val manager: ExtensionManager,
     private val extensionId: String,
     private val token: String,
+    private val deliver: (String, String) -> Unit = { _, _ -> },
 ) {
     @JavascriptInterface
     fun storageAll(token: String, id: String): String =
@@ -43,8 +44,13 @@ class ExtensionHostBridge(
     }
 
     @JavascriptInterface
-    fun sendMessage(token: String, id: String, messageJson: String) {
-        if (token == this.token) manager.dispatchMessage(id, messageJson)
+    fun sendMessage(token: String, id: String, requestId: String, messageJson: String) {
+        if (token == this.token) manager.sendMessage(id, requestId, messageJson, this.token, deliver)
+    }
+
+    @JavascriptInterface
+    fun sendReply(token: String, id: String, requestId: String, responseJson: String) {
+        if (token == this.token) manager.deliverReply(requestId, responseJson)
     }
 
     @JavascriptInterface

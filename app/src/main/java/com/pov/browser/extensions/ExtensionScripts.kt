@@ -132,6 +132,32 @@ function __povRemove(keys, cb) {
   if (typeof cb === "function") { try { cb(); } catch (e) { setTimeout(function () { throw e; }, 0); } }
   return Promise.resolve();
 }
+var __povPending = {};
+var __povSeq = 0;
+window.__povDeliverReply = function (requestId, responseJson) {
+  var handler = __povPending[requestId];
+  if (!handler) return;
+  delete __povPending[requestId];
+  var response;
+  try { response = JSON.parse(responseJson); } catch (e) { response = undefined; }
+  handler(response);
+};
+function __povSend(message, cb) {
+  var requestId = __povId + ":" + (++__povSeq) + ":" + Math.random().toString(36).slice(2);
+  return new Promise(function (resolve) {
+    __povPending[requestId] = function (response) {
+      resolve(response);
+      if (typeof cb === "function") { try { cb(response); } catch (e) {} }
+    };
+    try {
+      __povNative.sendMessage(__povToken, __povId, requestId, JSON.stringify(message === undefined ? null : message));
+    } catch (e) {
+      var handler = __povPending[requestId];
+      delete __povPending[requestId];
+      handler(undefined);
+    }
+  });
+}
 var __povLocal = {
   get: __povGet,
   set: __povSet,
@@ -147,20 +173,7 @@ var __povChrome = {
     getURL: function (path) {
       return "https://pov-extension.invalid/" + __povId + "/" + String(path || "").replace(/^\/+/, "");
     },
-    sendMessage: function (message, cb) {
-      var replied = false;
-      function reply(value) {
-        if (replied) return;
-        replied = true;
-        if (typeof cb === "function") cb(value);
-      }
-      try { __povNative.sendMessage(__povToken, __povId, JSON.stringify(message === undefined ? null : message)); } catch (e) {}
-      for (var i = 0; i < __povListeners.length; i++) {
-        try { __povListeners[i](message, { id: __povId }, reply); } catch (e) {}
-      }
-      if (__povListeners.length === 0 && typeof cb === "function") cb(undefined);
-      return Promise.resolve(undefined);
-    },
+    sendMessage: function (message, cb) { return __povSend(message, cb); },
     onMessage: {
       addListener: function (fn) { if (typeof fn === "function") __povListeners.push(fn); },
       removeListener: function (fn) {
@@ -311,11 +324,7 @@ var __povChrome = {
       if (typeof cb === "function") cb();
       return Promise.resolve();
     },
-    sendMessage: function (message, cb) {
-      try { __povNative.sendMessage(__povToken, __povId, JSON.stringify(message === undefined ? null : message)); } catch (e) {}
-      if (typeof cb === "function") cb(undefined);
-      return Promise.resolve(undefined);
-    },
+    sendMessage: function (message, cb) { return __povSend(message, cb); },
     onInstalled: {
       addListener: function (fn) { if (typeof fn === "function") __povInstalled.push(fn); },
       removeListener: function (fn) {
@@ -403,6 +412,65 @@ var __povChrome = {
   alarms: __povAlarms,
   scripting: __povScripting,
   sidePanel: __povSidePanel,
+  commands: {
+    getAll: function (cb) {
+      if (typeof cb === "function") cb([]);
+      return Promise.resolve([]);
+    },
+    onCommand: { addListener: function () {}, removeListener: function () {} }
+  },
+  declarativeNetRequest: (function () {
+    var sessionRules = [], dynamicRules = [];
+    function update(rules, options) {
+      options = options || {};
+      var removeIds = options.removeRuleIds || [];
+      var next = rules.filter(function (rule) { return removeIds.indexOf(rule.id) < 0; });
+      var additions = options.addRules || [];
+      for (var i = 0; i < additions.length; i++) {
+        var id = additions[i] && additions[i].id;
+        next = next.filter(function (rule) { return rule.id !== id; });
+        next.push(additions[i]);
+      }
+      return next;
+    }
+    return {
+      MAX_NUMBER_OF_DYNAMIC_RULES: 5000,
+      MAX_NUMBER_OF_SESSION_RULES: 5000,
+      MAX_NUMBER_OF_REGEX_RULES: 1000,
+      getSessionRules: function (filter, cb) {
+        if (typeof filter === "function") cb = filter;
+        if (typeof cb === "function") cb(sessionRules.slice());
+        return Promise.resolve(sessionRules.slice());
+      },
+      updateSessionRules: function (options, cb) {
+        sessionRules = update(sessionRules, options);
+        if (typeof cb === "function") cb();
+        return Promise.resolve();
+      },
+      getDynamicRules: function (filter, cb) {
+        if (typeof filter === "function") cb = filter;
+        if (typeof cb === "function") cb(dynamicRules.slice());
+        return Promise.resolve(dynamicRules.slice());
+      },
+      updateDynamicRules: function (options, cb) {
+        dynamicRules = update(dynamicRules, options);
+        if (typeof cb === "function") cb();
+        return Promise.resolve();
+      },
+      getEnabledRulesets: function (cb) {
+        if (typeof cb === "function") cb([]);
+        return Promise.resolve([]);
+      },
+      updateEnabledRulesets: function (options, cb) {
+        if (typeof cb === "function") cb();
+        return Promise.resolve();
+      },
+      setEnabledRulesets: function (options, cb) {
+        if (typeof cb === "function") cb();
+        return Promise.resolve();
+      }
+    };
+  })(),
   tabs: {
     onUpdated: { addListener: function () {}, removeListener: function () {} },
     onActivated: { addListener: function () {}, removeListener: function () {} },
@@ -431,9 +499,29 @@ var __povChrome = {
 };
 window.chrome = __povChrome;
 window.__povExtensionInstalled = function () { for (var i = 0; i < __povInstalled.length; i++) __povCall(__povInstalled[i], [{ reason: "install" }]); };
-window.__povExtensionMessage = function (json) {
+window.__povExtensionMessageDispatch = function (requestId, json) {
   var message; try { message = JSON.parse(json); } catch (e) { message = json; }
-  for (var i = 0; i < __povListeners.length; i++) __povCall(__povListeners[i], [message, { id: "background" }, function () {}]);
+  var responded = false;
+  var pending = false;
+  function respond(value) {
+    if (responded) return;
+    responded = true;
+    var encoded;
+    try { encoded = JSON.stringify(value === undefined ? null : value); } catch (e) { encoded = "null"; }
+    try { __povNative.sendReply(__povToken, __povId, requestId, encoded); } catch (e) {}
+  }
+  var sender = { id: __povId };
+  for (var i = 0; i < __povListeners.length; i++) {
+    try {
+      var result = __povListeners[i](message, sender, respond);
+      if (result === true) pending = true;
+      else if (result && typeof result.then === "function") {
+        pending = true;
+        result.then(respond, function () { respond(undefined); });
+      }
+    } catch (e) {}
+  }
+  if (!responded) setTimeout(function () { respond(undefined); }, pending ? 5000 : 0);
 };
 window.__povExtensionContextMenu = function (itemId, pageUrl) {
   var info = { menuItemId: itemId, pageUrl: pageUrl, frameUrl: pageUrl };

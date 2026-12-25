@@ -2486,7 +2486,17 @@ class BrowserController(
         if (!keepsNothing) {
             val token = UUID.randomUUID().toString().replace("-", "")
             tabExtensionTokens[tabId] = token
-            webView.addJavascriptInterface(ExtensionBridge(extensions, token), ExtensionScripts.BRIDGE)
+            webView.addJavascriptInterface(
+                ExtensionBridge(extensions, token) { requestId, responseJson ->
+                    webView.post {
+                        webView.evaluateJavascript(
+                            "window.__povDeliverReply&&window.__povDeliverReply(${JSONObject.quote(requestId)},${JSONObject.quote(responseJson)})",
+                            null,
+                        )
+                    }
+                },
+                ExtensionScripts.BRIDGE,
+            )
         }
         // Must stay the first registered script: it disables scriptlets on excepted sites.
         if (documentStartSupported) {

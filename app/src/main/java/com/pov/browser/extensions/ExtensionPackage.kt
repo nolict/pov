@@ -109,14 +109,12 @@ internal object ExtensionPackage {
             }
         }
         val action = manifest.optJSONObject("action") ?: manifest.optJSONObject("browser_action")
-        val popupPath = action?.optString("default_popup")
-            ?.takeIf { it.isNotBlank() && safePath(dir, it) != null }
+        val popupPath = entryPath(dir, action?.optString("default_popup"))
         val optionsPage = manifest.optJSONObject("options_ui")?.optString("page")
             ?.takeIf { it.isNotBlank() }
             ?: manifest.optString("options_page")
-        val optionsPath = optionsPage.takeIf { it.isNotBlank() && safePath(dir, it) != null }
-        val sidePanelPath = manifest.optJSONObject("side_panel")?.optString("default_path")
-            ?.takeIf { it.isNotBlank() && safePath(dir, it) != null }
+        val optionsPath = entryPath(dir, optionsPage)
+        val sidePanelPath = entryPath(dir, manifest.optJSONObject("side_panel")?.optString("default_path"))
         val hasBackground = backgroundScripts.isNotEmpty()
 
         return InstalledExtension(
@@ -135,6 +133,14 @@ internal object ExtensionPackage {
             optionsPath = optionsPath,
             sidePanelPath = sidePanelPath,
         )
+    }
+
+    /** A manifest entry ("page.html?mode") whose file part exists inside [dir]. */
+    private fun entryPath(dir: File, raw: String?): String? {
+        val value = raw?.trim().orEmpty()
+        if (value.isEmpty()) return null
+        val file = value.substringBefore('?').substringBefore('#')
+        return value.takeIf { safePath(dir, file) != null }
     }
 
     /** A file inside the extension, or null when the manifest names a path outside it. */
