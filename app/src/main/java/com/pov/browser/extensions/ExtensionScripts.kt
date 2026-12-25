@@ -55,7 +55,8 @@ internal object ExtensionScripts {
         append("if(!__povNative)return;\n")
         append(STORAGE_JS)
         append(HOST_API_JS)
-        append("}catch(e){}})();\n")
+        append("window.__povExtensionReady=function(){try{__povNative.backgroundReady(__povToken,__povId);}catch(e){}};\n")
+        append("}catch(e){try{window.").append(HOST_BRIDGE).append(".log(__povToken,__povId,String(e&&e.stack||e));}catch(_){}}})();\n")
     }
 
     /** Runs background scripts in the hidden host and reports them as installed. */
