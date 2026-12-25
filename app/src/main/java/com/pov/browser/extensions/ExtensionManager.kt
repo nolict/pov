@@ -389,7 +389,13 @@ class ExtensionManager private constructor(context: Context) {
         for (i in 0 until array.length()) {
             val obj = array.optJSONObject(i) ?: continue
             val extension = runCatching { fromJson(obj) }.getOrNull() ?: continue
-            if (File(root, extension.id).isDirectory) extensions.add(extension)
+            val dir = File(root, extension.id)
+            if (!dir.isDirectory) continue
+            // Re-read the manifest so fields added in newer versions (background, popup, options) appear.
+            val refreshed = runCatching {
+                ExtensionPackage.parse(dir, extension.id, extension.sourceUrl, extension.installedAt)
+            }.getOrNull()
+            extensions.add(refreshed?.copy(enabled = extension.enabled) ?: extension)
         }
     }
 
