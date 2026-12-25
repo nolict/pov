@@ -9,9 +9,7 @@ import android.content.Intent
 import android.content.pm.ActivityInfo
 import android.content.res.Configuration
 import android.graphics.Bitmap
-import android.graphics.Canvas
 import android.graphics.Color
-import android.graphics.Rect
 import android.net.Uri
 import android.net.http.SslError
 import android.os.Build
@@ -20,7 +18,6 @@ import android.os.Handler
 import android.os.Looper
 import android.os.Message
 import android.os.SystemClock
-import android.view.PixelCopy
 import android.view.View
 import android.view.ViewGroup
 import android.webkit.CookieManager
@@ -99,7 +96,6 @@ import java.util.concurrent.Executors
 import java.util.concurrent.atomic.AtomicLong
 import kotlin.concurrent.thread
 import kotlin.coroutines.resume
-import kotlin.math.sqrt
 import kotlinx.coroutines.delay
 import kotlinx.coroutines.suspendCancellableCoroutine
 import kotlinx.coroutines.withTimeoutOrNull
@@ -216,7 +212,7 @@ class BrowserController(
         private set
     val history = mutableStateListOf<HistoryEntry>()
     val bookmarks = mutableStateListOf<Bookmark>()
-    private val thumbnails = mutableStateMapOf<Long, Bitmap>()
+    private val pictures = TabPictures(activity) { id -> tabs.any { it.id == id } }
     private val tabIcons = mutableStateMapOf<Long, Bitmap>()
     private val siteIcons = SiteIcons(activity, keeps = !incognito) { Profiles.iconDir(activity, profile.id) }
     val downloads: Downloads = Downloads.getInstance(activity)
@@ -534,7 +530,7 @@ class BrowserController(
             webView.destroy()
         }
         webViews.clear()
-        thumbnails.clear()
+        pictures.clear()
         tabIcons.clear()
         siteIcons.dispose()
         translationSessions.clear()
@@ -812,7 +808,7 @@ class BrowserController(
             tabs = before?.tabs.orEmpty() + kept,
             activeId = before?.activeId ?: activeTabId,
             pictures = before?.pictures.orEmpty() +
-                kept.mapNotNull { (_, tab) -> thumbnails[tab.id]?.let { tab.id to it } },
+                kept.mapNotNull { (_, tab) -> pictures.of(tab.id)?.let { tab.id to it } },
             placeholderId = before?.placeholderId,
         )
     }
@@ -846,7 +842,7 @@ class BrowserController(
                 ),
             )
         }
-        for ((id, picture) in closed.pictures) thumbnails[ids.getValue(id)] = picture
+        for ((id, picture) in closed.pictures) pictures.restore(ids.getValue(id), picture)
         reinsertClosed(tabs, restored)
         activeTabId = ids[closed.activeId] ?: closed.activeId.takeIf { id -> tabs.any { it.id == id } } ?: tabs.last().id
         showActiveTab()
@@ -1927,7 +1923,7 @@ class BrowserController(
                     tabIcons[tabId] = favicon
                     siteIcons.record(current ?: view.url, favicon)
                 }
-                thumbnails.remove(tabId)
+                pictures.remove(tabId)
                 if (current != null && isWebUrl(current)) {
                     tabPageUrls[tabId] = current
                     injectContentScriptFallback(view)
@@ -1985,7 +1981,7 @@ class BrowserController(
                 }
                 view.post {
                     // A picture taken from the screen is on its way.
-                    if (webViews[tabId] === view && pageCopy?.tabId != tabId) captureThumbnail(tabId, view)
+                    if (webViews[tabId] === view && !pictures.copies(tabId)) captureThumbnail(tabId, view)
                 }
                 if (current != null && isWebUrl(current)) {
                     applyDesktopOverrides(tabId, view)
@@ -2611,7 +2607,7 @@ class BrowserController(
         store.saveHistory(history)
     }
 
-    fun thumbnailFor(id: Long): Bitmap? = thumbnails[id]
+    fun thumbnailFor(id: Long): Bitmap? = pictures.of(id)
 
     fun iconFor(id: Long): Bitmap? = tabIcons[id]
 
@@ -2620,51 +2616,15 @@ class BrowserController(
     /** Loads the saved icon of a site; with [fetch] a missing one is asked from the site itself. */
     fun requestSiteIcon(url: String, fetch: Boolean = true) = siteIcons.request(url, fetch)
 
-    /** The page as it was on the screen, with the address bar still over its lower edge. */
-    private class PageCopy(val tabId: Long, val bitmap: Bitmap) {
-        var ready = false
-
-        /** Drawn in the meantime when the picture could not wait; its lower edge completes the copy. */
-        var drawn: Bitmap? = null
-    }
-
-    private var pageCopy: PageCopy? = null
-
-    /**
-     * Copies the pixels of the page from the screen. Call before anything moves or covers it. Drawing the
-     * WebView into a bitmap instead leaves out videos and WebGL.
-     */
+    /** Copies the page from the screen; call before anything moves or covers it. */
     fun copyPage() {
-        pageCopy = null
+        pictures.dropCopy()
         val tab = activeTab ?: return
         val view = webViews[tab.id] ?: return
-        if (tab.url == HOME_PAGE || !view.isAttachedToWindow || view.width <= 0 || view.height <= 0) return
-        val frame = view.parent as? PageFrame ?: return
-        val (x, y) = IntArray(2).also(frame::getLocationInWindow)
-        val copy = PageCopy(tab.id, pictureFor(frame))
-        pageCopy = copy
-        // The window has no surface while the app is in the background.
-        runCatching {
-            PixelCopy.request(activity.window, Rect(x, y, x + frame.width, y + frame.height), copy.bitmap, { result ->
-                val drawn = copy.drawn
-                when {
-                    result != PixelCopy.SUCCESS -> if (pageCopy === copy) pageCopy = null
-                    drawn == null -> copy.ready = true
-                    tabs.any { it.id == copy.tabId } && thumbnails[copy.tabId] in setOf(drawn, null) -> {
-                        val top = barTop(frame, copy.bitmap)
-                        val edge = Rect(0, top, copy.bitmap.width, copy.bitmap.height)
-                        Canvas(copy.bitmap).drawBitmap(drawn, edge, edge, null)
-                        thumbnails[copy.tabId] = copy.bitmap
-                    }
-                }
-            }, Handler(Looper.getMainLooper()))
-        }.onFailure { pageCopy = null }
+        if (tab.url != HOME_PAGE) pictures.copy(tab.id, view)
     }
 
-    /** The page went on without a new picture, so the copy is out of date. */
-    fun dropPageCopy() {
-        pageCopy = null
-    }
+    fun dropPageCopy() = pictures.dropCopy()
 
     fun captureActiveThumbnail() {
         val tab = activeTab ?: return
@@ -2674,66 +2634,13 @@ class BrowserController(
 
     private fun captureThumbnail(tabId: Long, view: WebView) {
         // An app has no tab deck.
-        if (webApp != null) return
-        if (!view.isAttachedToWindow || view.width <= 0 || view.height <= 0) return
-        val frame = view.parent as? PageFrame ?: return
-        val copy = pageCopy?.takeIf { it.tabId == tabId }
-        pageCopy = null
-        if (copy?.ready == true) {
-            val canvas = Canvas(copy.bitmap)
-            canvas.clipRect(0, barTop(frame, copy.bitmap), copy.bitmap.width, copy.bitmap.height)
-            canvas.drawColor(frame.barColor)
-            drawPage(view, canvas)
-            thumbnails[tabId] = copy.bitmap
-            return
-        }
-        val bitmap = pictureFor(frame)
-        val canvas = Canvas(bitmap)
-        canvas.drawColor(frame.barColor)
-        drawPage(view, canvas)
-        copy?.drawn = bitmap
-        if (isBlankThumbnail(bitmap, barTop(frame, bitmap))) return
-        thumbnails[tabId] = bitmap
-    }
-
-    private fun pictureFor(view: View): Bitmap {
-        val budgetWidth = sqrt(PICTURE_PIXEL_BUDGET.toDouble() * view.width / view.height).toInt()
-        val width = minOf(view.width, budgetWidth).coerceAtLeast(1)
-        val height = (view.height.toFloat() * width / view.width).toInt().coerceAtLeast(1)
-        return Bitmap.createBitmap(width, height, Bitmap.Config.ARGB_8888)
-    }
-
-    private fun drawPage(view: WebView, canvas: Canvas) {
-        val scale = canvas.width.toFloat() / view.width
-        canvas.scale(scale, scale)
-        canvas.clipRect(0, 0, view.width, view.height)
-        // A view draws its whole content; its parent normally applies the scroll position.
-        canvas.translate(-view.scrollX.toFloat(), -view.scrollY.toFloat())
-        view.draw(canvas)
-    }
-
-    /** Where the address bar, or its shadow on a page behind it, starts in a [picture] of [frame]. */
-    private fun barTop(frame: PageFrame, picture: Bitmap): Int {
-        val covered = if (frame.paddingBottom > 0) frame.paddingBottom else frame.barSpace + (6 * activity.resources.displayMetrics.density).toInt()
-        return picture.height - covered * picture.width / frame.width
-    }
-
-    private fun isBlankThumbnail(bitmap: Bitmap, height: Int): Boolean {
-        val stepX = (bitmap.width / 6).coerceAtLeast(1)
-        val stepY = (height / 6).coerceAtLeast(1)
-        val first = bitmap.getPixel(0, 0)
-        for (y in stepY until height step stepY) {
-            for (x in stepX until bitmap.width step stepX) {
-                if (bitmap.getPixel(x, y) != first) return false
-            }
-        }
-        return true
+        if (webApp == null) pictures.capture(tabId, view)
     }
 
     /** Delay only for tabs that are gone for good: late callbacks would otherwise update the tab with this [id]. */
     private fun destroyWebView(id: Long, delayMs: Long = 0) {
         tabsAboveBar.remove(id)
-        thumbnails.remove(id)
+        pictures.remove(id)
         tabIcons.remove(id)
         popupOpeners.remove(id)
         linkOpeners.remove(id)
@@ -2784,11 +2691,7 @@ class BrowserController(
             savePage(id)
             releaseWebView(id)
         }
-        // Up to 7 MB each; a small one still shows which tab it is.
-        for ((id, picture) in thumbnails.toMap()) {
-            if (id == activeTabId || picture.width <= SMALL_PICTURE_WIDTH) continue
-            thumbnails[id] = Bitmap.createScaledBitmap(picture, SMALL_PICTURE_WIDTH, picture.height * SMALL_PICTURE_WIDTH / picture.width, true)
-        }
+        pictures.shrinkExcept(activeTabId)
     }
 
     fun onVisible() {
@@ -2858,10 +2761,7 @@ class BrowserController(
         private val sharedPermissions = mutableMapOf<String, SitePermissions>()
 
         const val MAX_HISTORY = 1_000
-        /** Enough for a card to be as sharp as the page. */
-        const val PICTURE_PIXEL_BUDGET = 1_700_000
         const val CRASH_LOOP_MS = 15_000L
-        const val SMALL_PICTURE_WIDTH = 360
         const val BAR_CHECK_MS = 300L
         const val BAR_ANSWER_MS = 2_000L
         const val BAR_OVER_VIDEO = 2
