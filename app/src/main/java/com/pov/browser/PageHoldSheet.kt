@@ -53,11 +53,6 @@ import kotlinx.coroutines.withContext
 fun PageHoldSheet(controller: BrowserController, hold: PageHold, onIncognito: ((String) -> Unit)?) {
     val sheetState = rememberModalBottomSheetState(skipPartiallyExpanded = true)
     val scope = rememberCoroutineScope()
-    val menuPageUrl = hold.pageUrl?.takeIf { it.isNotBlank() } ?: controller.activeTab?.url.orEmpty()
-    val extensionMenus = menuPageUrl
-        .takeIf { it.isNotBlank() }
-        ?.let { controller.extensions.menuItemsFor(it) }
-        .orEmpty()
 
     fun run(action: () -> Unit): () -> Unit = {
         action()
@@ -101,17 +96,6 @@ fun PageHoldSheet(controller: BrowserController, hold: PageHold, onIncognito: ((
                     ActionRow(R.drawable.ic_copy, R.string.hold_copy_image, run { controller.copyImage(hold) })
                     ActionRow(R.drawable.ic_share, R.string.hold_share_image, run { controller.shareImage(hold) })
                     if (web) ActionRow(R.drawable.ic_search, R.string.hold_search_image, run { controller.searchImage(hold, url) })
-                }
-            }
-            if (extensionMenus.isNotEmpty()) {
-                Actions {
-                    extensionMenus.forEach { item ->
-                        ActionRowText(
-                            R.drawable.ic_extension,
-                            item.title.ifBlank { stringResource(R.string.extensions) },
-                            run { controller.extensions.runContextMenu(item.extensionId, item.id, menuPageUrl) },
-                        )
-                    }
                 }
             }
         }
@@ -194,11 +178,7 @@ private fun Actions(content: @Composable ColumnScope.() -> Unit) {
 }
 
 @Composable
-private fun ActionRow(@DrawableRes icon: Int, @StringRes label: Int, onClick: () -> Unit) =
-    ActionRowText(icon, stringResource(label), onClick)
-
-@Composable
-private fun ActionRowText(@DrawableRes icon: Int, label: String, onClick: () -> Unit) {
+private fun ActionRow(@DrawableRes icon: Int, @StringRes label: Int, onClick: () -> Unit) {
     Row(
         modifier = Modifier
             .fillMaxWidth()
@@ -214,6 +194,6 @@ private fun ActionRowText(@DrawableRes icon: Int, label: String, onClick: () -> 
             tint = MaterialTheme.colorScheme.onSurfaceVariant,
             modifier = Modifier.size(22.dp),
         )
-        Text(label, style = MaterialTheme.typography.bodyLarge)
+        Text(stringResource(label), style = MaterialTheme.typography.bodyLarge)
     }
 }
