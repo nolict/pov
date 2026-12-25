@@ -59,12 +59,14 @@ import androidx.compose.ui.unit.Constraints
 import androidx.compose.ui.unit.Density
 import androidx.compose.ui.unit.IntOffset
 import androidx.compose.ui.unit.dp
+import androidx.compose.ui.unit.lerp
 import kotlin.math.min
 import kotlin.math.roundToInt
 import kotlinx.coroutines.CoroutineScope
 import kotlinx.coroutines.launch
 
 private val EDGE = 16.dp
+private val CORNER = 16.dp
 private val GAP = 12.dp
 private val TOP = 8.dp
 private val HEADER = 44.dp
@@ -376,7 +378,7 @@ private fun GridTile(
                             scaleY = scale
                             shadowElevation = (2.dp.toPx() + 14.dp.toPx() * lifted())
                             val height = grid.pageHeight + (grid.pictureHeight - grid.pageHeight) * p
-                            shape = PageShape(width.toFloat(), DECK_CORNER.toPx() / scale, height)
+                            shape = PageShape(width.toFloat(), lerp(DECK_CORNER, CORNER, p).toPx() / scale, height)
                             clip = true
                         }
                     }
@@ -389,7 +391,7 @@ private fun GridTile(
                     Modifier
                         .matchParentSize()
                         .graphicsLayer { alpha = ((motion.grid.value - 0.8f) / 0.2f).coerceIn(0f, 1f) }
-                        .border(2.dp, scheme.primary, RoundedCornerShape(DECK_CORNER)),
+                        .border(2.dp, scheme.primary, RoundedCornerShape(CORNER)),
                 )
             }
         }

@@ -108,18 +108,17 @@ class TabMotion(private val controller: BrowserController, private val scope: Co
     /** A finger is down on the shield that covers the page while the deck opens. */
     var shieldHeld by mutableStateOf(false)
 
-    /** The front card at this point of the screen, also while the deck is still moving. */
+    /** The card at this point of the screen, also while the deck is still moving. */
     fun cardAt(x: Float, y: Float): BrowserTab? {
         val g = geometry ?: return null
         val p = overview.value
         val scale = (g.width + (g.cardWidth - g.width) * p) / g.cardWidth
-        val current = currentIndex
-        val anchor = g.leading(current - scroll.value)
+        val anchor = g.leading(currentIndex - scroll.value)
         val deckX = (x - anchor * p) / scale + anchor
         val deckY = (y - g.cardTop * p) / scale + g.cardTop
         if (deckY < g.cardTop || deckY > g.cardTop + g.cardHeight) return null
-        val index = tabs.indices.lastOrNull { index ->
-            val left = g.leading(index - scroll.value) + if (index > current) g.spread(p) else 0f
+        val index = tabs.indices.firstOrNull { index ->
+            val left = g.leading(index - scroll.value)
             deckX in left..left + g.cardWidth
         }
         return index?.let(tabs::get)
@@ -397,14 +396,12 @@ class TabMotion(private val controller: BrowserController, private val scope: Co
         } else if (g != null && p > 0f) {
             val relative = currentIndex - scroll.value
             val scale = 1f + (g.cardWidth / g.width - 1f) * p
-            val nextLeft = g.leading(relative + 1f) - g.leading(relative) + g.spread(p)
-            val covered = if (currentIndex < tabs.lastIndex) nextLeft * g.width / g.cardWidth else g.width
             transformOrigin = TransformOrigin(0f, 0f)
             scaleX = scale
             scaleY = scale
             translationX = g.leading(relative) * p
             translationY = g.cardTop * p
-            shape = PageShape(min(covered, g.width), DECK_CORNER.toPx() * p / scale)
+            shape = PageShape(g.width, DECK_CORNER.toPx() * p / scale)
             clip = true
         } else {
             translationX = slide.value
@@ -446,7 +443,7 @@ class TabMotion(private val controller: BrowserController, private val scope: Co
     }
 }
 
-internal val DECK_CORNER = 16.dp
+internal val DECK_CORNER = 28.dp
 
 internal class PageShape(private val width: Float, private val radius: Float, private val height: Float = Float.MAX_VALUE) : Shape {
     override fun createOutline(size: Size, layoutDirection: LayoutDirection, density: Density): Outline =
