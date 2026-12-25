@@ -9,7 +9,6 @@ import android.content.Intent
 import android.content.pm.ActivityInfo
 import android.content.res.Configuration
 import android.graphics.Bitmap
-import android.graphics.BitmapFactory
 import android.graphics.Canvas
 import android.graphics.Color
 import android.graphics.Rect
@@ -92,8 +91,6 @@ import kotlinx.coroutines.SupervisorJob
 import kotlinx.coroutines.cancel
 import kotlinx.coroutines.launch
 import org.json.JSONObject
-import java.io.File
-import java.io.FileOutputStream
 import java.net.URLEncoder
 import java.util.UUID
 import java.util.concurrent.CompletableFuture
@@ -126,10 +123,6 @@ class BrowserController(
     private var webStarted = false
     private val webViews = mutableMapOf<Long, WebView>()
     private val translationExecutor = Executors.newFixedThreadPool(3)
-    private val iconExecutor = Executors.newSingleThreadExecutor()
-
-    /** Apart from [iconExecutor], so that a slow site does not hold up the saved icons. */
-    private val iconFetcher = Executors.newFixedThreadPool(3)
     private val translationSessions = mutableMapOf<Long, TranslationSession>()
     private val translationStates = mutableStateMapOf<Long, TranslationUiState>()
     private val detectionGenerations = mutableMapOf<Long, Long>()
@@ -225,8 +218,7 @@ class BrowserController(
     val bookmarks = mutableStateListOf<Bookmark>()
     private val thumbnails = mutableStateMapOf<Long, Bitmap>()
     private val tabIcons = mutableStateMapOf<Long, Bitmap>()
-    private val siteIcons = mutableStateMapOf<String, Bitmap>()
-    private val requestedSiteIcons = mutableSetOf<String>()
+    private val siteIcons = SiteIcons(activity, keeps = !incognito) { Profiles.iconDir(activity, profile.id) }
     val downloads: Downloads = Downloads.getInstance(activity)
     val externalApps = ExternalApps(activity)
     val searchSuggestions = SearchSuggestions(activity)
@@ -544,16 +536,13 @@ class BrowserController(
         webViews.clear()
         thumbnails.clear()
         tabIcons.clear()
-        siteIcons.clear()
-        requestedSiteIcons.clear()
+        siteIcons.dispose()
         translationSessions.clear()
         translationStates.clear()
         detectionGenerations.clear()
         baseUserAgents.clear()
         mainFrameErrors.clear()
         translationExecutor.shutdownNow()
-        iconExecutor.shutdownNow()
-        iconFetcher.shutdownNow()
         if (webStarted) cookies.flush()
     }
 
@@ -1410,7 +1399,6 @@ class BrowserController(
         if (choice.history) {
             clearHistory()
             siteIcons.clear()
-            requestedSiteIcons.clear()
         }
         if (choice.bookmarks) {
             bookmarks.clear()
@@ -1937,7 +1925,7 @@ class BrowserController(
                 resetTranslation(tabId)
                 if (favicon != null) {
                     tabIcons[tabId] = favicon
-                    recordSiteIcon(current ?: view.url, favicon)
+                    siteIcons.record(current ?: view.url, favicon)
                 }
                 thumbnails.remove(tabId)
                 if (current != null && isWebUrl(current)) {
@@ -2075,7 +2063,7 @@ class BrowserController(
                 if (icon != null) {
                     tabIcons[tabId] = icon
                     val url = view.url ?: tabs.firstOrNull { it.id == tabId }?.url
-                    recordSiteIcon(url, icon)
+                    siteIcons.record(url, icon)
                 }
             }
 
@@ -2627,76 +2615,10 @@ class BrowserController(
 
     fun iconFor(id: Long): Bitmap? = tabIcons[id]
 
-    fun siteIconFor(url: String): Bitmap? = siteHost(url)?.let { siteIcons[it] }
+    fun siteIconFor(url: String): Bitmap? = siteIcons.iconFor(url)
 
     /** Loads the saved icon of a site; with [fetch] a missing one is asked from the site itself. */
-    fun requestSiteIcon(url: String, fetch: Boolean = true) {
-        // Incognito keeps only icons the page itself provides; no network fetch, no disk cache.
-        if (incognito) return
-        val host = siteHost(url) ?: return
-        if (siteIcons.containsKey(host) || !requestedSiteIcons.add(host)) return
-        val submitted = submitIconTask {
-            val icon = runCatching { BitmapFactory.decodeFile(siteIconFile(host).path) }.getOrNull()
-            if (icon == null && fetch) {
-                runCatching { iconFetcher.execute { fetchSiteIcon(host) } }
-                return@submitIconTask
-            }
-            activity.runOnUiThread {
-                if (disposed) return@runOnUiThread
-                if (icon != null) siteIcons[host] = icon else requestedSiteIcons.remove(host)
-            }
-        }
-        if (!submitted) requestedSiteIcons.remove(host)
-    }
-
-    private fun recordSiteIcon(url: String?, icon: Bitmap) {
-        val host = siteHost(url ?: return) ?: return
-        if (siteIcons[host] === icon) return
-        siteIcons[host] = icon
-        if (!incognito) submitIconTask { saveSiteIcon(host, icon) }
-    }
-
-    private fun submitIconTask(task: () -> Unit): Boolean = runCatching {
-        iconExecutor.execute(task)
-    }.isSuccess
-
-    private fun saveSiteIcon(host: String, icon: Bitmap) {
-        runCatching {
-            val dir = siteIconDir()
-            dir.mkdirs()
-            FileOutputStream(siteIconFile(host)).use { out ->
-                icon.compress(Bitmap.CompressFormat.PNG, 100, out)
-            }
-        }
-    }
-
-    private fun fetchSiteIcon(host: String) {
-        val icon = runCatching {
-            val bytes = loadBytes("https://$host/favicon.ico", MAX_ICON_BYTES) { mapOf("User-Agent" to "Mozilla/5.0") } ?: return
-            val options = BitmapFactory.Options().apply { inJustDecodeBounds = true }
-            BitmapFactory.decodeByteArray(bytes, 0, bytes.size, options)
-            options.inJustDecodeBounds = false
-            options.inSampleSize = (minOf(options.outWidth, options.outHeight) / ICON_PX).coerceAtLeast(1)
-            BitmapFactory.decodeByteArray(bytes, 0, bytes.size, options)
-        }.getOrNull() ?: return
-        activity.runOnUiThread {
-            // The page itself may have given one in the meantime.
-            if (disposed || siteIcons.containsKey(host)) return@runOnUiThread
-            siteIcons[host] = icon
-            submitIconTask { saveSiteIcon(host, icon) }
-        }
-    }
-
-    private fun siteIconDir(): File = Profiles.iconDir(activity, profile.id)
-
-    private fun siteIconFile(host: String): File =
-        File(siteIconDir(), host.replace(Regex("[^a-z0-9.-]"), "_") + ".png")
-
-    private fun siteHost(url: String): String? = runCatching { Uri.parse(url).host }
-        .getOrNull()
-        ?.lowercase()
-        ?.removePrefix("www.")
-        ?.takeIf { it.isNotEmpty() }
+    fun requestSiteIcon(url: String, fetch: Boolean = true) = siteIcons.request(url, fetch)
 
     /** The page as it was on the screen, with the address bar still over its lower edge. */
     private class PageCopy(val tabId: Long, val bitmap: Bitmap) {
@@ -2940,8 +2862,6 @@ class BrowserController(
         const val PICTURE_PIXEL_BUDGET = 1_700_000
         const val CRASH_LOOP_MS = 15_000L
         const val SMALL_PICTURE_WIDTH = 360
-        const val MAX_ICON_BYTES = 256 shl 10
-        const val ICON_PX = 64
         const val BAR_CHECK_MS = 300L
         const val BAR_ANSWER_MS = 2_000L
         const val BAR_OVER_VIDEO = 2
