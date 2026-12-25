@@ -108,7 +108,7 @@ fun BrowserMenu(
                             Tile(
                                 R.drawable.ic_extension,
                                 extension.name,
-                                run { controller.openExtensionAction(extension) },
+                                run { controller.pageExtensions.openAction(extension) },
                             )
                         }
                     }.toTypedArray(),

@@ -77,7 +77,7 @@ fun ExtensionsPanel(controller: BrowserController, onClose: () -> Unit) {
                         scope.launch {
                             manager.refreshStore()
                             val updated = manager.checkUpdates()
-                            controller.reloadForExtensions()
+                            controller.pageExtensions.reload()
                             status = if (updated > 0) {
                                 context.getString(R.string.extensions_updated, updated)
                             } else {
@@ -145,7 +145,7 @@ fun ExtensionsPanel(controller: BrowserController, onClose: () -> Unit) {
                                     result.exceptionOrNull()?.message ?: "",
                                 )
                             }
-                            controller.reloadForExtensions()
+                            controller.pageExtensions.reload()
                         }
                     },
                 )
@@ -172,14 +172,14 @@ fun ExtensionsPanel(controller: BrowserController, onClose: () -> Unit) {
                         extension = extension,
                         onToggle = { enabled ->
                             manager.setEnabled(extension.id, enabled)
-                            controller.reloadForExtensions()
+                            controller.pageExtensions.reload()
                         },
-                        onPopup = { controller.openExtensionPopup(extension) },
-                        onOptions = { controller.openExtensionOptions(extension) },
-                        onSidePanel = { controller.openExtensionSidePanel(extension) },
+                        onPopup = { controller.pageExtensions.openPopup(extension) },
+                        onOptions = { controller.pageExtensions.openOptions(extension) },
+                        onSidePanel = { controller.pageExtensions.openSidePanel(extension) },
                         onRemove = {
                             manager.remove(extension.id)
-                            controller.reloadForExtensions()
+                            controller.pageExtensions.reload()
                         },
                     )
                 }
