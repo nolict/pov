@@ -17,12 +17,9 @@ import android.os.SystemClock
 import android.view.View
 import android.view.ViewGroup
 import android.webkit.CookieManager
-import android.webkit.GeolocationPermissions
 import android.webkit.JavascriptInterface
-import android.webkit.PermissionRequest
 import android.webkit.ServiceWorkerClient
 import android.webkit.ServiceWorkerController
-import android.webkit.ValueCallback
 import android.webkit.WebChromeClient
 import android.webkit.WebResourceRequest
 import android.webkit.WebResourceResponse
@@ -350,7 +347,7 @@ class BrowserController(
         val callback: WebChromeClient.CustomViewCallback,
     )
 
-    private fun enterFullscreen(
+    internal fun enterFullscreen(
         tabId: Long,
         webView: WebView,
         view: View,
@@ -402,6 +399,10 @@ class BrowserController(
         systemBars().show(WindowInsetsCompat.Type.systemBars())
         activity.requestedOrientation = ActivityInfo.SCREEN_ORIENTATION_UNSPECIFIED
         current.callback.onCustomViewHidden()
+    }
+
+    internal fun exitFullscreenOf(tabId: Long) {
+        if (fullscreen?.tabId == tabId) exitFullscreen()
     }
 
     private fun systemBars(): WindowInsetsControllerCompat =
@@ -754,6 +755,11 @@ class BrowserController(
             reloadRevoked()
             onDone()
         }
+    }
+
+    internal fun askForFiles(request: FileRequest) {
+        fileRequest?.let { finishFileRequest(it, emptyList()) }
+        fileRequest = request
     }
 
     fun finishFileRequest(request: FileRequest, files: List<Uri>) {
@@ -1194,7 +1200,7 @@ class BrowserController(
     private val activeWebView: WebView?
         get() = activeTab?.let { webViews[it.id] }
 
-    private fun createPopup(opener: WebView, openerId: Long, resultMsg: Message): Boolean {
+    internal fun createPopup(opener: WebView, openerId: Long, resultMsg: Message): Boolean {
         val transport = resultMsg.obj as? WebView.WebViewTransport ?: return false
         val hit = opener.hitTestResult
         val linkUrl = hit.extra?.takeIf { hit.type == WebView.HitTestResult.SRC_ANCHOR_TYPE }
@@ -1243,95 +1249,7 @@ class BrowserController(
         pageExtensions.install(tabId, webView)
 
         webView.webViewClient = PageClient(tabId, this)
-        webView.webChromeClient = object : WebChromeClient() {
-            override fun onReceivedIcon(view: WebView, icon: Bitmap?) {
-                if (icon != null) {
-                    tabIcons[tabId] = icon
-                    val url = view.url ?: tabs.firstOrNull { it.id == tabId }?.url
-                    siteIcons.record(url, icon)
-                }
-            }
-
-            override fun onShowCustomView(view: View, callback: CustomViewCallback) =
-                enterFullscreen(tabId, webView, view, callback)
-
-            override fun onHideCustomView() {
-                if (fullscreen?.tabId == tabId) exitFullscreen()
-            }
-
-            override fun onCreateWindow(
-                view: WebView,
-                isDialog: Boolean,
-                isUserGesture: Boolean,
-                resultMsg: Message,
-            ): Boolean = isUserGesture && tabId !in popups &&
-                createPopup(view, tabId, resultMsg)
-
-            override fun onCloseWindow(window: WebView) {
-                if (webViews[tabId] !== window) return
-                window.post { if (tabId in popups) popups.discard(tabId) else closeTab(tabId) }
-            }
-
-            override fun onPermissionRequest(request: PermissionRequest) {
-                val wanted = request.resources.map {
-                    when (it) {
-                        PermissionRequest.RESOURCE_VIDEO_CAPTURE -> SitePermission.CAMERA
-                        PermissionRequest.RESOURCE_AUDIO_CAPTURE -> SitePermission.MICROPHONE
-                        PermissionRequest.RESOURCE_PROTECTED_MEDIA_ID -> SitePermission.PROTECTED_MEDIA
-                        // MIDI stays off.
-                        else -> return request.deny()
-                    }
-                }.toSet()
-                permissionPrompts.request(tabId, webView, request.origin.toString(), wanted, request) { allowed ->
-                    if (allowed) request.grant(request.resources) else request.deny()
-                }
-            }
-
-            override fun onShowFileChooser(
-                view: WebView,
-                callback: ValueCallback<Array<Uri>>,
-                params: FileChooserParams,
-            ): Boolean {
-                val multiple = params.mode == FileChooserParams.MODE_OPEN_MULTIPLE
-                // Only the page on screen, and no folders; the WebView then tells the page that nothing was picked.
-                if (tabId != activeTabId || !multiple && params.mode != FileChooserParams.MODE_OPEN) return false
-                fileRequest?.let { finishFileRequest(it, emptyList()) }
-                fileRequest = FileRequest(tabId, params.acceptTypes.orEmpty().toList(), multiple, callback)
-                return true
-            }
-
-            override fun onPermissionRequestCanceled(request: PermissionRequest) {
-                permissionPrompts.withdraw(request)
-            }
-
-            override fun onGeolocationPermissionsShowPrompt(origin: String, callback: GeolocationPermissions.Callback) =
-                permissionPrompts.request(tabId, webView, origin, setOf(SitePermission.LOCATION), webView) { allowed ->
-                    // Pov remembers the choice itself, so the WebView must not.
-                    callback.invoke(origin, allowed, false)
-                }
-
-            override fun onGeolocationPermissionsHidePrompt() {
-                permissionPrompts.withdraw(webView)
-            }
-
-            override fun onProgressChanged(view: WebView, newProgress: Int) {
-                updateTab(tabId) {
-                    if (it.progress == newProgress) it else it.copy(progress = newProgress)
-                }
-            }
-
-            override fun onReceivedTitle(view: WebView, title: String?) {
-                val clean = title?.trim().orEmpty()
-                if (clean.isEmpty() || clean == "about:blank") return
-                updateTab(tabId) { if (it.title == clean) it else it.copy(title = clean) }
-                val currentUrl = tabs.firstOrNull { it.id == tabId }?.url
-                if (currentUrl != null && isWebUrl(currentUrl)) {
-                    updateHistoryTitle(currentUrl, clean)
-                }
-                persistTabs()
-            }
-        }
-
+        webView.webChromeClient = PageChrome(tabId, webView, this)
         webView.setOnLongClickListener { holdPage(tabId, webView) }
         webView.setDownloadListener { url, userAgent, disposition, mimeType, size ->
             offerDownload(tabId, webView, url, userAgent, disposition, mimeType, size)
@@ -1520,7 +1438,7 @@ class BrowserController(
         store.saveHistory(history)
     }
 
-    private fun updateHistoryTitle(url: String, title: String) {
+    internal fun updateHistoryTitle(url: String, title: String) {
         if (keepsNothing || !isWebUrl(url) || title.isBlank()) return
         val index = history.indexOfFirst { it.url == url }
         if (index < 0) return
@@ -1587,7 +1505,7 @@ class BrowserController(
 
     /** Frees the page of a tab that stays open. */
     private fun releaseWebView(id: Long, delayMs: Long = 0) {
-        if (fullscreen?.tabId == id) exitFullscreen()
+        exitFullscreenOf(id)
         baseUserAgents.remove(id)
         mainFrameErrors.remove(id)
         translator.reset(id)

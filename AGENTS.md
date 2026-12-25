@@ -49,7 +49,7 @@ Wajib bahasa Inggris, satu baris, Conventional Commits.
 ### MUST
 - Docs proyek di `.agents/` (root `AGENTS.md` hanya entry point).
 - Pure Android (tidak ada target desktop/iOS).
-- Jaga default keamanan WebView di `BrowserScreen.kt` (file/content access mati, mixed content diblokir, hanya http/https).
+- Jaga default keamanan WebView di `PageSettings.kt` dan `PageClient.kt` (file/content access mati, mixed content diblokir, hanya http/https).
 - Nama simbol JNI harus cocok: `Java_com_pov_browser_core_PovCore_resolveAddress`.
 
 ### NEVER
