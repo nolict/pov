@@ -1,7 +1,6 @@
 package com.pov.browser
 
 import android.annotation.SuppressLint
-import android.content.ActivityNotFoundException
 import android.content.ComponentCallbacks2
 import android.content.Intent
 import android.content.pm.ActivityInfo
@@ -65,7 +64,6 @@ import com.pov.browser.download.DownloadState
 import com.pov.browser.download.Downloads
 import com.pov.browser.download.HttpRules
 import com.pov.browser.external.ExternalApps
-import com.pov.browser.external.ExternalLinkDecision
 import com.pov.browser.external.ExternalLinkPolicy
 import com.pov.browser.extensions.ExtensionManager
 import com.pov.browser.extensions.ExtensionTab
@@ -168,14 +166,13 @@ class BrowserController(
     val downloads: Downloads = Downloads.getInstance(activity)
     val downloadOffers = DownloadOffers(activity, profile.id, downloads)
     val externalApps = ExternalApps(activity)
+    val appLinks = AppLinks(activity, externalApps, isAd = { url, page -> adblock.isFilteringEnabledFor(page) && isAdNavigation(url, page) })
     val searchSuggestions = SearchSuggestions(activity)
     val links = PageLinks(activity)
     val readerSettings = ReaderSettings(activity)
 
     /** The article shown in reader mode. */
     var reader by mutableStateOf<ReaderArticle?>(null)
-        private set
-    var blockedAppLink by mutableStateOf<BlockedAppLink?>(null)
         private set
     /** The link or image whose menu is open. */
     var pageHold by mutableStateOf<PageHold?>(null)
@@ -1219,44 +1216,6 @@ class BrowserController(
         return true
     }
 
-    /** Never lets the page itself go: a blocked app link leaves it on screen. */
-    private fun handleExternalLink(url: String, tapped: Boolean) {
-        val link = externalApps.resolve(url)
-        when (ExternalLinkPolicy.decide(link?.allowed == true, link != null, tapped)) {
-            ExternalLinkDecision.OPEN -> launchApp(link!!.intent)
-            ExternalLinkDecision.ASK -> blockedAppLink = BlockedAppLink(nextId++, link!!.intent, link.app?.label)
-            ExternalLinkDecision.DROP -> Unit
-        }
-    }
-
-    /** Opens a tapped link to another site in the app the user allowed for it. */
-    private fun openInAllowedApp(url: String, pageUrl: String?): Boolean {
-        if (externalApps.allowed.isEmpty() || SiteKey.fromUrl(url) == SiteKey.fromUrl(pageUrl)) return false
-        if (pageUrl != null && adblock.isFilteringEnabledFor(pageUrl) && isAdNavigation(url, pageUrl)) return false
-        return launchApp(externalApps.resolveWeb(url) ?: return false)
-    }
-
-    private fun launchApp(intent: Intent): Boolean = try {
-        activity.startActivity(intent)
-        true
-    } catch (_: ActivityNotFoundException) {
-        activity.toast(R.string.app_link_failed)
-        false
-    } catch (_: SecurityException) {
-        activity.toast(R.string.app_link_failed)
-        false
-    }
-
-    fun openBlockedAppLink() {
-        val link = blockedAppLink ?: return
-        blockedAppLink = null
-        launchApp(link.intent)
-    }
-
-    fun dismissBlockedAppLink() {
-        blockedAppLink = null
-    }
-
     /** Returns true when the popup's own navigation to [url] must not continue. */
     private fun resolvePopup(id: Long, popup: PendingPopup, url: String): Boolean {
         val filtering = adblock.isFilteringEnabledFor(popup.openerUrl)
@@ -1384,14 +1343,14 @@ class BrowserController(
                 // Frames included: an ad frame can open another app just as well as the page.
                 if (ExternalLinkPolicy.isExternal(url)) {
                     // A popup only exists because of a tap.
-                    handleExternalLink(url, tapped = popup != null || request.hasGesture())
+                    appLinks.handle(url, tapped = popup != null || request.hasGesture())
                     if (popup != null) discardPopupLater(tabId)
                     return true
                 }
                 if (!request.isForMainFrame) return false
                 if (popup != null) {
                     if (!isWebUrl(url)) return true
-                    if (popup.linkUrl == url && openInAllowedApp(url, popup.openerUrl)) {
+                    if (popup.linkUrl == url && appLinks.openInAllowedApp(url, popup.openerUrl)) {
                         discardPopupLater(tabId)
                         return true
                     }
@@ -1400,7 +1359,7 @@ class BrowserController(
                 if (!isWebUrl(url)) return false
                 requestedUrls[tabId] = url
                 val current = tabPageUrls[tabId]
-                if (request.hasGesture() && openInAllowedApp(url, current)) return true
+                if (request.hasGesture() && appLinks.openInAllowedApp(url, current)) return true
                 val isGet = request.method.equals("GET", ignoreCase = true)
                 // The user agent has to change before the request is sent.
                 val switches = isGet && isDesktopSite(url) != hasDesktopAgent(tabId, view)

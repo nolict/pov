@@ -30,7 +30,7 @@ private const val ACTION_BAR_VISIBLE_MS = 6_000L
 @Composable
 internal fun PageNotices(controller: BrowserController, modifier: Modifier = Modifier) {
     val context = LocalContext.current
-    val appLink = controller.blockedAppLink
+    val appLink = controller.appLinks.blocked
     val popup = controller.blockedPopup
     val openedTab = controller.openedTab
     val refused = controller.permissionPrompts.refused
@@ -52,8 +52,8 @@ internal fun PageNotices(controller: BrowserController, modifier: Modifier = Mod
             text = appLink.label?.let { stringResource(R.string.app_link_blocked, it) }
                 ?: stringResource(R.string.app_link_blocked_unknown),
             action = stringResource(R.string.open),
-            onAction = controller::openBlockedAppLink,
-            onDismiss = controller::dismissBlockedAppLink,
+            onAction = controller.appLinks::openBlocked,
+            onDismiss = controller.appLinks::dismissBlocked,
             modifier = modifier,
         )
     } else if (popup != null) {
