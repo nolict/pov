@@ -2465,6 +2465,7 @@ class BrowserController(
                             if (latest != null && latest.phase == TranslationPhase.TRANSLATING) {
                                 translationStates[tabId] = latest.copy(
                                     phase = TranslationPhase.TRANSLATED,
+                                    bannerDismissed = false,
                                     failure = null,
                                 )
                             }

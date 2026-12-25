@@ -16,7 +16,6 @@ import androidx.compose.foundation.layout.WindowInsets
 import androidx.compose.foundation.layout.displayCutout
 import androidx.compose.foundation.layout.fillMaxSize
 import androidx.compose.foundation.layout.fillMaxWidth
-import androidx.compose.foundation.layout.navigationBarsPadding
 import androidx.compose.foundation.layout.padding
 import androidx.compose.foundation.layout.size
 import androidx.compose.foundation.layout.systemBars
@@ -99,13 +98,12 @@ private fun WebAppScreen(activity: ComponentActivity, app: WebApp, profile: Brow
                         modifier = Modifier.fillMaxWidth(),
                     )
                 }
+                if (!controller.inSmallWindow) {
+                    PageNotices(controller, Modifier.align(Alignment.TopCenter).padding(horizontal = 12.dp, vertical = 8.dp))
+                }
             }
         }
         StatusBarBackground(activity.window)
-        PageNotices(
-            controller,
-            Modifier.align(Alignment.BottomCenter).navigationBarsPadding().padding(16.dp),
-        )
         PageDialogs(controller, onOpenInIncognito = null)
         BackHandler(enabled = controller.isFullscreen) { controller.exitFullscreen() }
     }

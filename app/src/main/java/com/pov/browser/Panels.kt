@@ -38,6 +38,7 @@ import androidx.compose.foundation.layout.offset
 import androidx.compose.foundation.layout.padding
 import androidx.compose.foundation.layout.requiredSize
 import androidx.compose.foundation.layout.size
+import androidx.compose.foundation.layout.statusBarsPadding
 import androidx.compose.foundation.layout.width
 import androidx.compose.foundation.shape.CircleShape
 import androidx.compose.foundation.shape.RoundedCornerShape
@@ -303,12 +304,13 @@ fun DeckChrome(controller: BrowserController, motion: TabMotion, onNewTab: () ->
                     text = pluralStringResource(R.plurals.tabs_closed, closed.tabs.size, closed.tabs.size),
                     action = stringResource(R.string.undo),
                     onAction = { if (motion.open) motion.undoClose = true else controller.undoCloseTabs() },
-                    onTimeout = controller::forgetClosedTabs,
+                    onDismiss = controller::forgetClosedTabs,
+                    // In the deck below the titles, so that the next tab can be closed too.
                     modifier = Modifier
-                        .align(Alignment.BottomCenter)
-                        .navigationBarsPadding()
-                        .padding(bottom = DeckBar.inset + DeckBar.height + DeckBar.actionGap)
-                        .padding(horizontal = DeckBar.edge)
+                        .align(Alignment.TopCenter)
+                        .statusBarsPadding()
+                        .padding(top = if (onHome) 0.dp else with(LocalDensity.current) { (motion.geometry?.cardTop ?: 0f).toDp() })
+                        .padding(horizontal = 12.dp, vertical = 8.dp)
                         .then(if (onHome) Modifier else fade),
                 )
             }

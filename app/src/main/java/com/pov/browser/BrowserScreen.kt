@@ -24,6 +24,7 @@ import androidx.compose.foundation.gestures.awaitEachGesture
 import androidx.compose.foundation.gestures.awaitFirstDown
 import androidx.compose.foundation.gestures.detectDragGestures
 import androidx.compose.foundation.gestures.detectTapGestures
+import androidx.compose.foundation.layout.Arrangement
 import androidx.compose.foundation.layout.Box
 import androidx.compose.foundation.layout.BoxWithConstraints
 import androidx.compose.foundation.layout.Column
@@ -62,12 +63,15 @@ import androidx.compose.material.icons.filled.Add
 import androidx.compose.material.icons.filled.MoreVert
 import androidx.compose.material.icons.filled.Search
 import androidx.compose.material3.AlertDialog
+import androidx.compose.material3.ExperimentalMaterial3Api
 import androidx.compose.material3.Icon
 import androidx.compose.material3.IconButton
 import androidx.compose.material3.MaterialTheme
 import androidx.compose.material3.Surface
+import androidx.compose.material3.SwipeToDismissBox
 import androidx.compose.material3.Text
 import androidx.compose.material3.TextButton
+import androidx.compose.material3.rememberSwipeToDismissBoxState
 import androidx.compose.runtime.Composable
 import androidx.compose.runtime.DisposableEffect
 import androidx.compose.runtime.LaunchedEffect
@@ -103,6 +107,7 @@ import androidx.compose.ui.res.painterResource
 import androidx.compose.ui.res.stringResource
 import androidx.compose.ui.semantics.Role
 import androidx.compose.ui.semantics.contentDescription
+import androidx.compose.ui.semantics.dismiss
 import androidx.compose.ui.semantics.semantics
 import androidx.compose.ui.text.TextRange
 import androidx.compose.ui.text.input.ImeAction
@@ -251,12 +256,11 @@ fun BrowserScreen(
     val canBookmark = currentUrl.startsWith("http://") || currentUrl.startsWith("https://")
     val translation = controller.translationFor(activeTab?.id)
     val translationTarget = translation.targetLanguage.ifBlank { controller.translateTarget }
-    val showTranslationBanner = canBookmark && !controller.inSmallWindow &&
-        !translation.bannerDismissed &&
+    val showTranslationBanner = canBookmark && !translation.bannerDismissed &&
         (translation.phase == TranslationPhase.OFFERED ||
             translation.phase == TranslationPhase.TRANSLATING ||
             translation.phase == TranslationPhase.ERROR)
-    val showTranslationNotice = canBookmark && !controller.inSmallWindow && translation.phase == TranslationPhase.TRANSLATED
+    val showTranslationNotice = canBookmark && !translation.bannerDismissed && translation.phase == TranslationPhase.TRANSLATED
 
     Box(
         modifier = Modifier
@@ -340,38 +344,40 @@ fun BrowserScreen(
                     if (currentUrl == HOME_PAGE) {
                         home()
                     }
-                    if (showTranslationBanner) {
-                        TranslationBanner(
-                            state = translation,
-                            targetLanguage = translationTarget,
-                            onTranslate = { controller.translateActiveTab() },
-                            onRetry = { controller.retryTranslation() },
-                            onRestore = { controller.restoreActiveTranslation() },
-                            onDismiss = { controller.dismissTranslationBanner() },
-                            modifier = Modifier
-                                .align(Alignment.BottomCenter)
-                                .windowInsetsPadding(WindowInsets.navigationBars.only(WindowInsetsSides.Bottom))
-                                .padding(bottom = BOTTOM_BAR_DP.dp)
-                                .padding(horizontal = 12.dp, vertical = 8.dp)
-                                .fillMaxWidth(),
-                        )
-                    }
-                    if (showTranslationNotice) {
-                        TranslationNoticeBar(
-                            targetLanguage = translationTarget,
-                            onShowOriginal = { controller.restoreActiveTranslation() },
-                            onChangeLanguage = {
-                                languagePickerOnSelect = { code -> controller.translateActiveTab(code) }
-                                languagePickerOpen = true
-                            },
-                            modifier = Modifier
-                                .align(Alignment.TopCenter)
-                                .padding(horizontal = 12.dp, vertical = 8.dp)
-                                .fillMaxWidth(),
-                        )
-                    }
                     motion.cover?.let { tab ->
                         Box(Modifier.fillMaxSize().graphicsLayer(motion::coverLayer)) { picture(tab) }
+                    }
+                    if (!controller.inSmallWindow) Column(
+                        modifier = Modifier.align(Alignment.TopCenter).padding(horizontal = 12.dp, vertical = 8.dp),
+                        verticalArrangement = Arrangement.spacedBy(8.dp),
+                    ) {
+                        PageNotices(controller)
+                        if (showTranslationBanner) {
+                            Dismissible(listOf(activeTab?.id, translation.phase), controller::dismissTranslationBanner) {
+                                TranslationBanner(
+                                    state = translation,
+                                    targetLanguage = translationTarget,
+                                    onTranslate = { controller.translateActiveTab() },
+                                    onRetry = { controller.retryTranslation() },
+                                    onRestore = { controller.restoreActiveTranslation() },
+                                    onDismiss = { controller.dismissTranslationBanner() },
+                                    modifier = Modifier.fillMaxWidth(),
+                                )
+                            }
+                        }
+                        if (showTranslationNotice) {
+                            Dismissible(listOf(activeTab?.id, translation.phase), controller::dismissTranslationBanner) {
+                                TranslationNoticeBar(
+                                    targetLanguage = translationTarget,
+                                    onShowOriginal = { controller.restoreActiveTranslation() },
+                                    onChangeLanguage = {
+                                        languagePickerOnSelect = { code -> controller.translateActiveTab(code) }
+                                        languagePickerOpen = true
+                                    },
+                                    modifier = Modifier.fillMaxWidth(),
+                                )
+                            }
+                        }
                     }
                 }
             }
@@ -435,13 +441,6 @@ fun BrowserScreen(
                 clearInput()
                 menuOpen = true
             },
-        )
-        PageNotices(
-            controller,
-            Modifier
-                .align(Alignment.BottomCenter)
-                .padding(start = 16.dp, end = 16.dp, bottom = 72.dp)
-                .navigationBarsPadding(),
         )
         SlidingPanel(panel) { currentPanel ->
             Surface(
@@ -631,7 +630,7 @@ internal fun KeepPlayingOnBack(controller: BrowserController) {
 
 /** Short messages about the page, one at a time. */
 @Composable
-internal fun PageNotices(controller: BrowserController, modifier: Modifier) {
+internal fun PageNotices(controller: BrowserController, modifier: Modifier = Modifier) {
     val context = LocalContext.current
     val appLink = controller.blockedAppLink
     val popup = controller.blockedPopup
@@ -646,7 +645,7 @@ internal fun PageNotices(controller: BrowserController, modifier: Modifier) {
                 controller.dismissRefusedPermission()
                 context.startActivity(appPermissionSettings(context))
             },
-            onTimeout = controller::dismissRefusedPermission,
+            onDismiss = controller::dismissRefusedPermission,
             modifier = modifier,
         )
     } else if (appLink != null) {
@@ -656,7 +655,7 @@ internal fun PageNotices(controller: BrowserController, modifier: Modifier) {
                 ?: stringResource(R.string.app_link_blocked_unknown),
             action = stringResource(R.string.open),
             onAction = controller::openBlockedAppLink,
-            onTimeout = controller::dismissBlockedAppLink,
+            onDismiss = controller::dismissBlockedAppLink,
             modifier = modifier,
         )
     } else if (popup != null) {
@@ -665,7 +664,7 @@ internal fun PageNotices(controller: BrowserController, modifier: Modifier) {
             text = stringResource(R.string.popup_blocked, SiteKey.hostFromUrl(popup.url).orEmpty()),
             action = stringResource(R.string.open),
             onAction = controller::openBlockedPopup,
-            onTimeout = controller::dismissBlockedPopup,
+            onDismiss = controller::dismissBlockedPopup,
             modifier = modifier,
         )
     } else if (openedTab != null) {
@@ -674,9 +673,28 @@ internal fun PageNotices(controller: BrowserController, modifier: Modifier) {
             text = stringResource(R.string.tab_opened),
             action = stringResource(R.string.show_tab),
             onAction = controller::showOpenedTab,
-            onTimeout = controller::dismissOpenedTab,
+            onDismiss = controller::dismissOpenedTab,
             modifier = modifier,
         )
+    }
+}
+
+/** Lets the user swipe a message away to either side; a new [id] is a new message. */
+@OptIn(ExperimentalMaterial3Api::class)
+@Composable
+private fun Dismissible(id: Any?, onDismiss: () -> Unit, modifier: Modifier = Modifier, content: @Composable () -> Unit) {
+    key(id) {
+        SwipeToDismissBox(
+            state = rememberSwipeToDismissBoxState(),
+            backgroundContent = {},
+            modifier = modifier.semantics {
+                dismiss {
+                    onDismiss()
+                    true
+                }
+            },
+            onDismiss = { onDismiss() },
+        ) { content() }
     }
 }
 
@@ -701,39 +719,42 @@ internal fun PageDialogs(controller: BrowserController, onOpenInIncognito: ((Str
     }
 }
 
+/** A message that leaves by itself, by its action or by a swipe. */
 @Composable
 fun ActionBar(
     id: Long,
     text: String,
     action: String,
     onAction: () -> Unit,
-    onTimeout: () -> Unit,
+    onDismiss: () -> Unit,
     modifier: Modifier = Modifier,
 ) {
     LaunchedEffect(id) {
         delay(ACTION_BAR_VISIBLE_MS)
-        onTimeout()
+        onDismiss()
     }
-    Surface(
-        modifier = modifier.fillMaxWidth(),
-        shape = GroupShape,
-        color = MaterialTheme.colorScheme.surfaceContainerHighest,
-        contentColor = MaterialTheme.colorScheme.onSurface,
-        shadowElevation = 4.dp,
-    ) {
-        Row(
-            modifier = Modifier.padding(start = 16.dp, end = 4.dp),
-            verticalAlignment = Alignment.CenterVertically,
+    Dismissible(id, onDismiss, modifier) {
+        Surface(
+            modifier = Modifier.fillMaxWidth(),
+            shape = GroupShape,
+            color = MaterialTheme.colorScheme.surfaceContainerHighest,
+            contentColor = MaterialTheme.colorScheme.onSurface,
+            shadowElevation = 4.dp,
         ) {
-            Text(
-                text = text,
-                modifier = Modifier.weight(1f),
-                style = MaterialTheme.typography.bodyMedium,
-                maxLines = 1,
-                overflow = TextOverflow.Ellipsis,
-            )
-            TextButton(onClick = onAction) {
-                Text(action)
+            Row(
+                modifier = Modifier.padding(start = 16.dp, end = 4.dp),
+                verticalAlignment = Alignment.CenterVertically,
+            ) {
+                Text(
+                    text = text,
+                    modifier = Modifier.weight(1f),
+                    style = MaterialTheme.typography.bodyMedium,
+                    maxLines = 1,
+                    overflow = TextOverflow.Ellipsis,
+                )
+                TextButton(onClick = onAction) {
+                    Text(action)
+                }
             }
         }
     }
