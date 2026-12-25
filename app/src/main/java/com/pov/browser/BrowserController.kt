@@ -54,7 +54,6 @@ import androidx.core.view.WindowInsetsCompat
 import androidx.core.view.WindowInsetsControllerCompat
 import androidx.core.view.children
 import androidx.webkit.JavaScriptReplyProxy
-import androidx.webkit.ScriptHandler
 import androidx.webkit.WebStorageCompat
 import androidx.webkit.WebViewCompat
 import androidx.webkit.WebViewFeature
@@ -125,7 +124,6 @@ class BrowserController(
     @Volatile private var disposed = false
     private val tabPageUrls = ConcurrentHashMap<Long, String>()
     private val tabLoadGenerations = ConcurrentHashMap<Long, Long>()
-    private val tabScriptlets = mutableMapOf<Long, TabScriptlets>()
     /** Windows opened by a page that have no address yet, keyed by their future tab id. */
     private val pendingPopups = mutableMapOf<Long, PendingPopup>()
     private val loadCounter = AtomicLong(0L)
@@ -159,6 +157,7 @@ class BrowserController(
     private var nextPromptId = 1L
     val adblock: AdblockManager = AdblockManager.getInstance(activity)
     val extensions: ExtensionManager = ExtensionManager.getInstance(activity)
+    private val scriptlets = PageScriptlets(adblock) { id -> webViews[id] }
     private val tabExtensionTokens = mutableMapOf<Long, String>()
     private val tabExtendedUrls = mutableMapOf<Long, String>()
     private val extensionScope = CoroutineScope(SupervisorJob() + Dispatchers.IO)
@@ -1733,7 +1732,7 @@ class BrowserController(
         when (decision) {
             PopupDecision.OPEN -> {
                 adoptPopup(id, popup, url)
-                registerScriptlets(id, webViews.getValue(id), url)
+                scriptlets.register(id, webViews.getValue(id), url)
                 return false
             }
             PopupDecision.ASK -> blockedPopup = BlockedPopup(id, url)
@@ -1848,7 +1847,7 @@ class BrowserController(
                 val response = filterRequest(adblock, request, tabPageUrls[tabId])
                 if (response == null && acceptsHtml(request)) {
                     val frameUrl = request.url.toString()
-                    view.post { registerScriptlets(tabId, view, frameUrl) }
+                    view.post { scriptlets.register(tabId, view, frameUrl) }
                 }
                 return response
             }
@@ -1893,7 +1892,7 @@ class BrowserController(
                     loadWithAdblock(tabId, view, cleaned, referer = current)
                     return true
                 }
-                registerScriptlets(tabId, view, url)
+                scriptlets.register(tabId, view, url)
                 return false
             }
 
@@ -2239,12 +2238,12 @@ class BrowserController(
         }
         val target = if (adblock.isFilteringEnabledFor(url)) cleanUrl(url, referer) else url
         tabPageUrls[tabId] = target
-        registerScriptlets(tabId, webView, target) {
+        scriptlets.register(tabId, webView, target) {
             if (tabLoadGenerations[tabId] != generation || webViews[tabId] !== webView) {
-                return@registerScriptlets
+                return@register
             }
             applyDesktopMode(tabId, webView, target)
-            if (saved != null && webView.restoreState(saved) != null) return@registerScriptlets
+            if (saved != null && webView.restoreState(saved) != null) return@register
             if (referer == null) {
                 webView.loadUrl(target)
             } else {
@@ -2268,15 +2267,6 @@ class BrowserController(
         runCatching { PovCore.nativeRewriteNavigation(url, sourceUrl.orEmpty()) }.getOrNull() ?: url
 
     // ---- Adblock content scripts ----
-
-    /** Scriptlets registered per origin, so they also run under a strict page CSP. */
-    private class TabScriptlets(val revision: Int) {
-        /** A null handler marks an origin without scriptlets. */
-        val handlers = LinkedHashMap<String, ScriptHandler?>()
-    }
-
-    private val documentStartSupported: Boolean
-        get() = WebViewFeature.isFeatureSupported(WebViewFeature.DOCUMENT_START_SCRIPT)
 
     @SuppressLint("JavascriptInterface")
     private fun installContentScript(tabId: Long, webView: WebView) {
@@ -2307,51 +2297,6 @@ class BrowserController(
         webView.evaluateJavascript(AdblockContentScript.source(activity), null)
         webView.evaluateJavascript(PAGE_FILE_JS, null)
         webView.evaluateJavascript(PAGE_POSTER_JS, null)
-    }
-
-    private fun registerScriptlets(
-        tabId: Long,
-        webView: WebView,
-        url: String,
-        onReady: () -> Unit = {},
-    ) {
-        val origin = SiteKey.originRule(url)
-        val known = tabScriptlets[tabId]?.takeIf { it.revision == adblock.engineRevision }
-        // Before the engine is ready the lookup waits for it. Otherwise a tab restored while the
-        // filters compile, as after an app update, runs its page without scriptlets.
-        val pointless = !adblock.isReady() && !adblock.isFilteringEnabledFor(url)
-        if (origin == null || !documentStartSupported || pointless ||
-            known?.handlers?.containsKey(origin) == true
-        ) {
-            onReady()
-            return
-        }
-        adblock.getScriptlets(url) { script ->
-            if (webViews[tabId] === webView) addScriptlets(tabId, webView, origin, script)
-            onReady()
-        }
-    }
-
-    private fun addScriptlets(tabId: Long, webView: WebView, origin: String, script: String) {
-        val current = tabScriptlets[tabId]
-        val scriptlets = if (current?.revision == adblock.engineRevision) {
-            current
-        } else {
-            current?.handlers?.values?.forEach { it?.remove() }
-            TabScriptlets(adblock.engineRevision).also { tabScriptlets[tabId] = it }
-        }
-        if (scriptlets.handlers.containsKey(origin)) return
-        scriptlets.handlers[origin] = if (script.isEmpty()) {
-            null
-        } else {
-            runCatching {
-                WebViewCompat.addDocumentStartJavaScript(webView, script, setOf(origin))
-            }.getOrNull()
-        }
-        if (scriptlets.handlers.size > MAX_SCRIPTLET_ORIGINS) {
-            val oldest = scriptlets.handlers.keys.first()
-            scriptlets.handlers.remove(oldest)?.remove()
-        }
     }
 
     // ---- Adblock policy toggles (reload only when the active page is affected) ----
@@ -2472,7 +2417,7 @@ class BrowserController(
         httpErrors.remove(id)
         translator.reset(id)
         tabLoadGenerations[id] = loadCounter.incrementAndGet()
-        tabScriptlets.remove(id)
+        scriptlets.forget(id)
         tabPageUrls.remove(id)
         permissionPrompts.removeAll { it.tabId == id }
         cancelLogins(id)
@@ -2579,7 +2524,6 @@ class BrowserController(
         const val BAR_ANSWER_MS = 2_000L
         const val BAR_OVER_VIDEO = 2
         const val BRIDGE_NAME = "PovTranslate"
-        const val MAX_SCRIPTLET_ORIGINS = 40
         const val PORTRAIT_VIDEO_JS = "(function(){var e=document.fullscreenElement;" +
             "var v=e&&(e.matches('video')?e:e.querySelector('video'));" +
             "return !!v&&v.videoHeight>v.videoWidth})()"
