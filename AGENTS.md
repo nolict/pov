@@ -14,6 +14,7 @@ Repository map:
 |---|---|
 | `app/` | Modul Android (`BrowserScreen.kt`, `BrowserController.kt`, `BrowserStore.kt`, `Panels.kt`, `MainActivity.kt`, `core/PovCore.kt`) |
 | `core/` | Crate Rust `pov-core`: `omnibox.rs`, `adblock.rs`, `jni_bridge.rs` |
+| `site/` | Landing page statis (Vite, React hanya saat build), untuk Vercel dengan Root Directory `site` |
 | `.github/workflows/release.yml` | Release manual (bump version -> tag, build APK, GitHub Release) |
 | `README.md` | Gambaran publik: fitur, benchmark, cara build |
 | `.agents/` | Dokumentasi proyek: `plan.md`, `architecture.md`, `adr/`, `release.md`; aset di `logo/`, `profiles/`, `benchmark.png` |
@@ -26,6 +27,7 @@ Semua perintah dijalankan dari root repo dengan toolchain standar (lihat `README
 | test Rust (fmt + clippy + test) | `cd core && cargo fmt -- --check && cargo clippy --all-targets -- -D warnings && cargo test` |
 | bangun `libpov_core.so` | `cargo build --release --target aarch64-linux-android --manifest-path core/Cargo.toml`, lalu salin ke `app/src/main/jniLibs/arm64-v8a/` |
 | build APK release | `./gradlew :app:assembleRelease` |
+| website (dev / build + lint) | `cd site && npm install`, lalu `npm run dev` / `npm run build && npm run lint` |
 | release | GitHub Actions -> Release (lihat `.agents/release.md`) |
 
 ## Commit message

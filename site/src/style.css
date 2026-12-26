@@ -1,0 +1,432 @@
+@font-face {
+  font-family: 'Plus Jakarta Sans';
+  src: url('/src/assets/fonts/plus-jakarta-sans.woff2') format('woff2');
+  font-weight: 200 800;
+  font-display: swap;
+}
+
+/* Same width and line height as the web font, so text does not move when it arrives. */
+@font-face {
+  font-family: 'Jakarta Fallback';
+  src: local('Roboto'), local('Arial'), local('Liberation Sans');
+  size-adjust: 105%;
+  ascent-override: 98.8%;
+  descent-override: 21.1%;
+  line-gap-override: 0%;
+}
+
+:root {
+  color-scheme: light dark;
+  --bg: #ecfbf7;
+  --text: #062e35;
+  --link: #075e63;
+  --action: #075e63;
+  --on-action: #ecfbf7;
+  --line: #0e9a8c;
+  --soft: #bdf4e6;
+}
+
+@media (prefers-color-scheme: dark) {
+  :root {
+    --bg: #062e35;
+    --text: #ecfbf7;
+    --link: #5ed9c2;
+    --action: #5ed9c2;
+    --on-action: #062e35;
+    --soft: #0b4a50;
+  }
+}
+
+*,
+::before,
+::after {
+  box-sizing: border-box;
+}
+
+html {
+  -webkit-text-size-adjust: 100%;
+}
+
+body {
+  margin: 0;
+  background: var(--bg);
+  color: var(--text);
+  font: 1.0625rem/1.55 'Plus Jakarta Sans', 'Jakarta Fallback', system-ui, sans-serif;
+  word-spacing: 0.08em;
+}
+
+h1,
+h2,
+p,
+dl,
+dd,
+ol {
+  margin: 0;
+  padding: 0;
+}
+
+h1,
+h2 {
+  line-height: 1.12;
+  letter-spacing: -0.02em;
+  text-wrap: balance;
+}
+
+h1 {
+  font-size: clamp(2.125rem, 1.6rem + 2.3vw, 3.25rem);
+  font-weight: 800;
+}
+
+h2 {
+  font-size: clamp(1.625rem, 1.35rem + 1.2vw, 2.25rem);
+  font-weight: 750;
+}
+
+p {
+  max-width: 60ch;
+  text-wrap: pretty;
+}
+
+img,
+svg {
+  display: block;
+  max-width: 100%;
+  height: auto;
+}
+
+a {
+  color: var(--link);
+  text-underline-offset: 0.2em;
+}
+
+:focus-visible {
+  outline: 3px solid var(--line);
+  outline-offset: 3px;
+}
+
+.wrap {
+  width: 100%;
+  max-width: 68rem;
+  margin-inline: auto;
+  padding-inline: 1.25rem;
+}
+
+.skip {
+  position: absolute;
+  left: -999px;
+  padding: 0.75rem 1.25rem;
+  background: var(--action);
+  color: var(--on-action);
+}
+
+.skip:focus {
+  left: 0;
+}
+
+.bar {
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+}
+
+.bar a,
+footer a,
+.how,
+.tap {
+  display: inline-flex;
+  align-items: center;
+  min-height: 3rem;
+}
+
+.bar .brand {
+  gap: 0.625rem;
+  color: inherit;
+  font-size: 1.25rem;
+  font-weight: 750;
+  text-decoration: none;
+}
+
+.hero {
+  display: grid;
+  gap: 1.5rem;
+  padding-block: 1rem 3.5rem;
+}
+
+.lead {
+  margin-top: 0.875rem;
+}
+
+.get {
+  display: flex;
+  flex-direction: column;
+  align-items: flex-start;
+  margin-top: 1.25rem;
+}
+
+.button {
+  display: flex;
+  align-items: center;
+  justify-content: center;
+  width: 100%;
+  min-height: 3.5rem;
+  padding: 0.75rem 2rem;
+  border: 2px solid var(--action);
+  border-radius: 0.875rem;
+  /* Faceted corners like the logo; browsers without corner-shape keep round ones. */
+  corner-shape: bevel;
+  background: var(--action);
+  color: var(--on-action);
+  font-size: 1.125rem;
+  font-weight: 700;
+  text-align: center;
+  text-decoration: none;
+}
+
+.button:hover {
+  text-decoration: underline;
+}
+
+.small {
+  margin-top: 0.625rem;
+  font-size: 0.9375rem;
+}
+
+.for-ios,
+.qr {
+  display: none;
+}
+
+[data-os='ios'] .for-android {
+  display: none;
+}
+
+[data-os='ios'] .for-ios {
+  display: block;
+}
+
+[data-os='desktop'] .hero .qr {
+  display: flex;
+  align-items: center;
+  gap: 1.25rem;
+  order: -1;
+  margin-bottom: 1.25rem;
+}
+
+.qr img {
+  flex: none;
+  background: #fff;
+}
+
+.qr p {
+  max-width: 22ch;
+}
+
+[data-os='desktop'] .hero .button {
+  background: none;
+  color: var(--link);
+}
+
+.device {
+  width: 100%;
+  max-width: 18rem;
+  margin-inline: auto;
+}
+
+/* The stones peek over the top edge of the screen. */
+.stones {
+  width: 78%;
+  margin: 0 auto -14%;
+}
+
+.shot {
+  width: 100%;
+  border: 1px solid var(--line);
+  border-radius: 1rem;
+  corner-shape: bevel;
+}
+
+.shot.page {
+  position: relative;
+}
+
+.benefits section {
+  display: grid;
+  gap: 1.75rem;
+  padding-block: 2.75rem;
+  border-top: 1px solid var(--line);
+}
+
+.benefits h2 + p {
+  margin-top: 0.75rem;
+}
+
+.benefits .shot,
+.tools .shot {
+  max-width: 28rem;
+}
+
+.tools {
+  display: grid;
+  gap: 1.75rem;
+  padding-block: 2.75rem 3.5rem;
+}
+
+.tools dl {
+  display: grid;
+  gap: 1rem;
+}
+
+.tools dt {
+  font-weight: 700;
+}
+
+.install {
+  padding-block: 3.5rem;
+  background: #075e63;
+  color: #ecfbf7;
+}
+
+.install ol {
+  display: grid;
+  gap: 1.75rem;
+  margin-block: 2rem;
+  list-style: none;
+  counter-reset: step;
+}
+
+.install li {
+  display: grid;
+  grid-template-columns: 2.5rem 1fr;
+  counter-increment: step;
+}
+
+.install li::before {
+  content: counter(step);
+  color: #5ed9c2;
+  font-size: 2.25rem;
+  font-weight: 800;
+  line-height: 1;
+}
+
+.facts {
+  display: grid;
+  gap: 3.5rem;
+  padding-block: 3.5rem;
+}
+
+.facts h2 {
+  margin-bottom: 1rem;
+}
+
+.facts section > p + p {
+  margin-top: 0.75rem;
+}
+
+.tap {
+  margin-block: 0.5rem;
+}
+
+details {
+  border-top: 1px solid var(--line);
+}
+
+details:last-child {
+  border-bottom: 1px solid var(--line);
+}
+
+summary {
+  padding-block: 0.75rem;
+  font-weight: 650;
+  cursor: pointer;
+}
+
+details > p,
+.ids {
+  padding-bottom: 1.25rem;
+}
+
+.ids dt {
+  font-size: 0.9375rem;
+}
+
+.ids dd {
+  margin-bottom: 0.75rem;
+  font-family: ui-monospace, monospace;
+  font-size: 0.9375rem;
+  overflow-wrap: anywhere;
+}
+
+.closing {
+  padding-block: 1rem 4rem;
+}
+
+footer {
+  display: flex;
+  flex-wrap: wrap;
+  column-gap: 1.5rem;
+  padding-block: 1rem 2rem;
+}
+
+footer .small {
+  flex-basis: 100%;
+}
+
+footer .small a {
+  display: inline;
+}
+
+@media (min-width: 30rem) {
+  .button {
+    width: auto;
+  }
+}
+
+@media (min-width: 52rem) {
+  .hero {
+    grid-template-columns: 1fr 1fr;
+    align-items: center;
+    gap: 3rem;
+    padding-block: 2.5rem 5rem;
+  }
+
+  .lead {
+    font-size: 1.1875rem;
+  }
+
+  .benefits section {
+    grid-template-columns: 1fr 1fr;
+    align-items: center;
+    gap: 3rem;
+    padding-block: 4rem;
+  }
+
+  .benefits section > :last-child {
+    justify-self: end;
+    width: 100%;
+  }
+
+  .device {
+    max-width: 20rem;
+  }
+
+  .tools {
+    grid-template-columns: repeat(3, 1fr);
+    align-items: start;
+    column-gap: 2.5rem;
+    padding-block: 4rem 5rem;
+  }
+
+  .tools h2 {
+    grid-column: 1 / -1;
+  }
+
+  .install ol {
+    grid-template-columns: repeat(3, 1fr);
+    gap: 2.5rem;
+  }
+
+  .facts {
+    grid-template-columns: 1fr 1fr;
+    padding-block: 5rem;
+  }
+}
