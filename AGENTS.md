@@ -4,9 +4,10 @@ Baca file ini dulu sebelum menyentuh repo.
 
 ## Aturan branch (WAJIB, baca dulu sebelum ngoding)
 - `main` WAJIB selalu stabil. Detail lengkap: `.agents/branching.md`.
-- Semua perubahan kode dikerjakan di branch kerja terpisah; jangan pernah ngoding/commit langsung di `main`.
+- Semua perubahan kode dikerjakan di branch kerja lokal terpisah; jangan pernah ngoding/commit langsung di `main`.
+- Branch kerja hanya lokal: JANGAN di-push ke GitHub. GitHub hanya berisi `main`.
 - Fitur yang belum stabil atau belum terverifikasi JANGAN di-merge ke `main`.
-- Setelah commit/push, atau setelah merge ke `main`, WAJIB kembali ke branch kerja lama (`git checkout <branch-lama>`); jangan biarkan repo tertinggal di `main`.
+- Setelah commit di branch kerja atau setelah merge ke `main`, WAJIB kembali ke branch kerja lama (`git checkout <branch-kerja>`); jangan biarkan repo tertinggal di `main`.
 
 Aturan khusus mesin ini (kalau ada) ada di `AGENTS.local.md` yang tidak di-commit. Ikuti juga file itu.
 
@@ -48,11 +49,12 @@ Wajib bahasa Inggris, satu baris, Conventional Commits.
 - Tanpa baris atribusi (`Co-Authored-By`, `Generated with ...`).
 
 ## Git workflow
-- Kerjakan perubahan di branch kerja terpisah. Setelah perubahan selesai dan terverifikasi, commit lalu push ke branch kerja tanpa perlu diminta ulang; jangan commit langsung ke `main`.
+- Kerjakan perubahan di branch kerja lokal terpisah. Setelah perubahan selesai dan terverifikasi, commit ke branch kerja tanpa perlu diminta ulang; jangan commit langsung ke `main`.
+- Push ke GitHub hanya untuk `main`. Branch kerja lokal jangan pernah di-push.
 - Merge ke `main` hanya jika fitur sudah stabil dan terverifikasi. Fitur yang belum stabil tetap di branch kerja.
 - Sebelum push/merge ke `main`, selalu `git fetch origin` dan gabungkan commit terbaru `origin/main` (rebase atau merge). Kalau `main` punya commit kontribusi baru, wajib diamankan: selesaikan konflik dengan mempertahankan perubahan kontributor, jangan menimpa atau force-push.
 - Jangan commit file yang tidak terkait perubahan (misalnya artefak lokal).
-- Setelah commit/push atau merge ke `main` selesai, kembalikan checkout ke branch kerja lama (`git checkout <branch-lama>`); jangan biarkan repo tertinggal di `main`.
+- Setelah commit atau merge ke `main` selesai, kembalikan checkout ke branch kerja lama (`git checkout <branch-kerja>`); jangan biarkan repo tertinggal di `main`.
 
 ## Constraints
 ### MUST
