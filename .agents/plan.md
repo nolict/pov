@@ -34,8 +34,13 @@ Browser Android milik sendiri: UI Jetpack Compose (Kotlin), engine Chromium dari
 - Mode desktop per situs, default mati, tersimpan per profil sampai dimatikan atau data situs dihapus; toggle di menu langsung memuat ulang halaman. Di beranda toggle nonaktif karena tidak ada situs.
 - Mode desktop best-effort: user-agent Chrome desktop dengan versi Chromium dari WebView + `useWideViewPort` + `loadWithOverviewMode` + injeksi JS (meta viewport `width=1280`, `html { min-width: 1280px }`, override `navigator.platform`, `maxTouchPoints`, `userAgentData`, dan resize event). Client hints/header sisi server tidak bisa diubah dari WebView, sehingga sebagian situs masih bisa mendeteksi perangkat mobile atau tampil rusak.
 
+## Ekstensi
+- Pengguna memasang ekstensi dari repositori GitHub publik mana pun (`owner/repo`), diambil dari rilis terbaru, setelah menyetujui izinnya. Format dan API milik Pov sendiri; panduan pembuatnya di `extensions.md`, alasannya di `adr/0002-native-extensions.md`.
+- Terpasang per profil. Tidak berjalan di incognito dan di jendela situs terpasang.
+- Belum ada: kode Kotlin/DEX yang mengubah UI secara bebas, katalog, repositori privat, ekstensi Chrome, kerja saat Pov ditutup. `apiVersion` di manifest menyisakan ruang untuk menambahkannya.
+
 ## Non-goals M2
-- Mode privat, pengaturan, sync, ekstensi, tab restore WebView state penuh (hanya URL/judul).
+- Mode privat, pengaturan, sync, tab restore WebView state penuh (hanya URL/judul).
 - Fork/build Chromium sendiri, CEF, desktop/iOS.
 - Notifikasi situs, panggilan di background, upload folder, autofill.
 - Publikasi rilis GitHub lewat GitHub Actions; build lokal memakai keystore sementara.

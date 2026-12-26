@@ -19,12 +19,12 @@ Aturan khusus mesin ini (kalau ada) ada di `AGENTS.local.md` yang tidak di-commi
 Repository map:
 | Path | Purpose |
 |---|---|
-| `app/` | Modul Android (`BrowserScreen.kt`, `BrowserController.kt`, `BrowserStore.kt`, `Panels.kt`, `MainActivity.kt`, `core/PovCore.kt`) |
+| `app/` | Modul Android (`BrowserScreen.kt`, `BrowserController.kt`, `BrowserStore.kt`, `Panels.kt`, `MainActivity.kt`, `extensions/`, `core/PovCore.kt`) |
 | `core/` | Crate Rust `pov-core`: `omnibox.rs`, `adblock.rs`, `jni_bridge.rs` |
 | `site/` | Landing page statis (Vite, React hanya saat build), untuk Vercel dengan Root Directory `site` |
 | `.github/workflows/release.yml` | Release manual (bump version -> tag, build APK, GitHub Release) |
 | `README.md` | Gambaran publik: fitur, benchmark, cara build |
-| `.agents/` | Dokumentasi proyek: `plan.md`, `architecture.md`, `branching.md`, `adr/`, `release.md`; aset di `logo/`, `profiles/`, `benchmark.png` |
+| `.agents/` | Dokumentasi proyek: `plan.md`, `architecture.md`, `branching.md`, `adr/`, `extensions.md`, `release.md`; aset di `logo/`, `profiles/`, `benchmark.png` |
 
 ## Commands
 Semua perintah dijalankan dari root repo dengan toolchain standar (lihat `README.md`).

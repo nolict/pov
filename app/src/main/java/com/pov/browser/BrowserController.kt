@@ -52,7 +52,9 @@ import com.pov.browser.download.DownloadRecord
 import com.pov.browser.download.DownloadState
 import com.pov.browser.download.Downloads
 import com.pov.browser.download.HttpRules
+import com.pov.browser.extensions.ExtensionHost
 import com.pov.browser.external.ExternalApps
+import java.io.File
 import java.net.URLEncoder
 import java.util.concurrent.CompletableFuture
 import java.util.concurrent.ConcurrentHashMap
@@ -219,6 +221,9 @@ class BrowserController(
     var fileRequest by mutableStateOf<FileRequest?>(null)
         private set
 
+    /** Null where extensions never run: in incognito tabs and installed sites. */
+    val extensions: ExtensionHost? = if (keepsNothing) null else ExtensionHost(activity, profile.id, this)
+
     /** Leaves an incognito session or an app when its last tab is gone instead of opening another home tab. */
     var onNoTabs: (() -> Unit)? = null
 
@@ -246,6 +251,7 @@ class BrowserController(
             override fun shouldInterceptRequest(request: WebResourceRequest): WebResourceResponse? =
                 filterRequest(adblock, request, pageUrl = null)
         })
+        extensions?.onWebStarted()
     }
 
     private fun restoreTabs() {
@@ -404,6 +410,7 @@ class BrowserController(
 
     fun dispose() {
         disposed = true
+        extensions?.dispose()
         downloadOffers.dispose()
         for (tab in tabs) sitePermissions.onVisit(tab.id, null)
         activity.unregisterComponentCallbacks(memoryCallbacks)
@@ -790,7 +797,7 @@ class BrowserController(
     /** Shows only prepared articles: no scripts, no storage, no files. */
     fun createReaderWebView(): WebView {
         val webView = WebView(activity)
-        webProfile?.let { WebViewCompat.setProfile(webView, it.name) }
+        useProfile(webView)
         webView.settings.apply {
             javaScriptEnabled = false
             allowFileAccess = false
@@ -1169,7 +1176,7 @@ class BrowserController(
         activity.toast(R.string.download_renew_hint)
     }
 
-    private val activeWebView: WebView?
+    internal val activeWebView: WebView?
         get() = activeTab?.let { webViews[it.id] }
 
     internal fun createPopup(opener: WebView, openerId: Long, resultMsg: Message): Boolean {
@@ -1200,11 +1207,21 @@ class BrowserController(
         loadWithAdblock(blocked.id, webViews.getValue(blocked.id), blocked.url, popup.openerUrl)
     }
 
+    /** Must come first: a WebView that was used cannot change its profile. */
+    internal fun useProfile(webView: WebView) {
+        webProfile?.let { WebViewCompat.setProfile(webView, it.name) }
+    }
+
+    internal fun savePicture(file: File, name: String, pageUrl: String?) {
+        val fileName = sanitizeFileName(name)
+        downloads.addFile(profile.id, pageUrl, fileName, "image/png", file)
+        activity.toast(activity.getString(R.string.download_started, fileName))
+    }
+
     private fun createWebView(tabId: Long): WebView {
         startWeb()
         val webView = PullRefreshWebView(activity) { reload() }
-        // Must come first: a WebView that was used cannot change its profile.
-        webProfile?.let { WebViewCompat.setProfile(webView, it.name) }
+        useProfile(webView)
         webView.layoutParams = ViewGroup.LayoutParams(
             ViewGroup.LayoutParams.MATCH_PARENT,
             ViewGroup.LayoutParams.MATCH_PARENT,
@@ -1218,6 +1235,7 @@ class BrowserController(
         webView.addJavascriptInterface(pageFiles, PAGE_FILE_BRIDGE)
         cookies.setAcceptCookie(true)
         installContentScript(tabId, webView)
+        extensions?.attach(tabId, webView)
 
         webView.webViewClient = PageClient(tabId, this)
         webView.webChromeClient = PageChrome(tabId, webView, this)
@@ -1488,6 +1506,7 @@ class BrowserController(
         media.end(id)
         closeFindIn(id)
         if (fileRequest?.tabId == id) fileRequest = null
+        extensions?.detach(id)
         val webView = webViews.remove(id) ?: return
         webView.removeJavascriptInterface(BRIDGE_NAME)
         webView.removeJavascriptInterface(PAGE_FILE_BRIDGE)

@@ -16,6 +16,7 @@ import androidx.webkit.Profile
 import androidx.webkit.ProfileStore
 import androidx.webkit.WebStorageCompat
 import androidx.webkit.WebViewFeature
+import com.pov.browser.extensions.ExtensionStore
 import java.io.File
 import java.util.concurrent.CompletableFuture
 import java.util.concurrent.TimeUnit
@@ -155,6 +156,7 @@ class Profiles private constructor(private val context: Context) {
     private fun purge(id: String, startup: Boolean): Boolean {
         context.deleteSharedPreferences(storeName(id))
         iconDir(context, id).deleteRecursively()
+        ExtensionStore.folder(context, id).deleteRecursively()
         val deleted = runCatching {
             if (supported) ProfileStore.getInstance().deleteProfile(id)
         }.isSuccess

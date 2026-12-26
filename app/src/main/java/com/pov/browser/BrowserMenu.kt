@@ -48,6 +48,8 @@ import androidx.compose.ui.text.style.TextOverflow
 import androidx.compose.ui.unit.dp
 import androidx.compose.ui.unit.lerp
 import com.pov.browser.adblock.SiteKey
+import com.pov.browser.extensions.ExtensionHost
+import com.pov.browser.extensions.MenuPlace
 import kotlinx.coroutines.launch
 
 @OptIn(ExperimentalMaterial3Api::class)
@@ -65,6 +67,7 @@ fun BrowserMenu(
     onHistory: () -> Unit,
     onBookmarks: () -> Unit,
     onSettings: () -> Unit,
+    onExtensions: () -> Unit,
     onClose: () -> Unit,
 ) {
     val sheetState = rememberModalBottomSheetState(skipPartiallyExpanded = true)
@@ -105,6 +108,7 @@ fun BrowserMenu(
                     Tile(R.drawable.ic_settings, stringResource(R.string.settings), run(onSettings)),
                 ),
             )
+            controller.extensions?.let { ExtensionTiles(it, ::run, onExtensions) }
         }
     }
 }
@@ -238,6 +242,21 @@ private fun pageSwitches(
             else -> null
         },
     )
+}
+
+@Composable
+private fun ExtensionTiles(extensions: ExtensionHost, run: (() -> Unit) -> () -> Unit, onExtensions: () -> Unit) {
+    val items = extensions.menuItems(MenuPlace.PAGE).map { (extension, item) ->
+        Tile(
+            iconRes = R.drawable.ic_extension,
+            label = item.title,
+            onClick = run { extensions.click(extension, item) },
+            enabled = extensions.canClick(extension, item),
+            description = "${item.title}, ${extension.manifest.name}",
+        )
+    }
+    val all = items + Tile(R.drawable.ic_extension, stringResource(R.string.extensions), run(onExtensions))
+    TileGroup(*all.chunked(4).toTypedArray())
 }
 
 /** [active] is null for something that is no switch. */

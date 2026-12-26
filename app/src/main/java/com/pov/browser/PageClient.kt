@@ -165,6 +165,7 @@ internal class PageClient(private val tabId: Long, private val browser: BrowserC
         }
         if (current != null && isWebUrl(current) && tabId !in browser.mainFrameErrors) {
             browser.detectLanguage(tabId, view)
+            browser.extensions?.onPageLoaded(tabId, current, view.title.orEmpty())
         }
         browser.persistTabs()
     }
