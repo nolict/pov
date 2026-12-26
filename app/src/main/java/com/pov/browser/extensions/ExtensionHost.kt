@@ -6,6 +6,7 @@ import android.net.Uri
 import android.view.ViewGroup
 import android.os.Handler
 import android.os.Looper
+import android.util.Base64
 import android.webkit.RenderProcessGoneDetail
 import android.webkit.ValueCallback
 import android.webkit.WebChromeClient
@@ -256,6 +257,7 @@ class ExtensionHost(private val activity: ComponentActivity, profileId: String, 
         }
         if (openPanel?.extension?.id == id) closePanel()
         sleep(id)
+        sessions.remove(id)
         timers.keys.filter { it.first == id }.forEach { key -> timers.remove(key)?.let(main::removeCallbacks) }
         if (themeOwner == id) useTheme(null, null)
     }
@@ -567,10 +569,17 @@ class ExtensionHost(private val activity: ComponentActivity, profileId: String, 
                 if (themeOwner == extension.id) useTheme(null, null)
                 respond(null)
             }
-            "storage.get" -> respond(dataOf(extension.id).opt(args.getString("key")))
-            "storage.keys" -> respond(JSONArray(dataOf(extension.id).keys().asSequence().toList()))
-            "storage.set" -> changeData(extension.id, args.getString("key"), args.opt("value"), respond, fail)
-            "storage.remove" -> changeData(extension.id, args.getString("key"), null, respond, fail)
+            "storage.get", "storage.keys", "storage.set", "storage.remove" -> {
+                val session = args.optBoolean("session")
+                val change = if (session) ::changeSession else ::changeData
+                val saved = if (session) sessions[extension.id] ?: JSONObject() else dataOf(extension.id)
+                when (api) {
+                    "storage.get" -> respond(saved.opt(args.getString("key")))
+                    "storage.keys" -> respond(JSONArray(saved.keys().asSequence().toList()))
+                    "storage.set" -> change(extension.id, args.getString("key"), args.opt("value"), respond, fail)
+                    else -> change(extension.id, args.getString("key"), null, respond, fail)
+                }
+            }
             "timer.set" -> {
                 setTimer(extension.id, args.getString("name"), args.getDouble("seconds"), args.optBoolean("repeat"))
                 respond(null)
@@ -578,6 +587,10 @@ class ExtensionHost(private val activity: ComponentActivity, profileId: String, 
             "timer.clear" -> {
                 clearTimer(extension.id, args.getString("name"))
                 respond(null)
+            }
+            "capture.read" -> {
+                if (port.place != Place.CONTENT || port.tabId != browser.activeTabId) return fail("Only the open page can be captured")
+                capture.read(respond, fail)
             }
             "capture.screen", "capture.page", "capture.area" -> {
                 if (port.place != Place.CONTENT || port.tabId != browser.activeTabId) return fail("Only the open page can be captured")
@@ -617,9 +630,13 @@ class ExtensionHost(private val activity: ComponentActivity, profileId: String, 
             }
             "download.save" -> {
                 if (port.place == Place.CONTENT && port.tabId != browser.activeTabId) return fail("The tab is not open")
-                val text = args.getString("text")
+                val bytes = if (args.has("base64")) {
+                    runCatching { Base64.decode(args.getString("base64"), Base64.DEFAULT) }.getOrNull() ?: return fail("base64 is not valid")
+                } else {
+                    args.getString("text").toByteArray()
+                }
                 scope.launch {
-                    val offered = browser.downloadOffers.offerText(args.optString("name"), text, args.optString("type"), browser.activeTab?.url)
+                    val offered = browser.downloadOffers.offerBytes(args.optString("name"), bytes, args.optString("type"), browser.activeTab?.url)
                     if (offered) respond(null) else fail("Could not save the file")
                 }
             }
@@ -712,7 +729,24 @@ class ExtensionHost(private val activity: ComponentActivity, profileId: String, 
             val saved = withContext(disk) { runCatching { store.saveData(id, changed) } }
             if (saved.isSuccess) respond(null) else fail("Could not save")
         }
-        val event = event("storage", JSONObject().put("key", key)).toString()
+        tellChanged(id, key, session = false)
+    }
+
+    /** Never written to the disk: for secrets that must be gone once Pov closes. */
+    private val sessions = mutableMapOf<String, JSONObject>()
+
+    private fun changeSession(id: String, key: String, value: Any?, respond: (Any?) -> Unit, fail: (String) -> Unit) {
+        val session = sessions.getOrPut(id, ::JSONObject)
+        if (session.toString().length - sizeOf(session.opt(key)) + sizeOf(value) > MAX_SESSION) return fail("The session is full")
+        val had = session.has(key)
+        // JSONObject.put with null removes the key.
+        session.put(key, value)
+        respond(null)
+        if (had || value != null) tellChanged(id, key, session = true)
+    }
+
+    private fun tellChanged(id: String, key: String, session: Boolean) {
+        val event = event("storage", JSONObject().put("key", key).put("session", session)).toString()
         for ((place, port) in contentPorts) if (place.second == id) port.postMessage(event)
         if (openPanel?.extension?.id == id) panelPort?.postMessage(event)
         backgrounds[id]?.port?.postMessage(event)
@@ -781,13 +815,14 @@ class ExtensionHost(private val activity: ComponentActivity, profileId: String, 
         const val PORT = "povPort"
         const val MAX_MESSAGE = 8 shl 20
         const val MAX_DATA = 5 shl 20
+        const val MAX_SESSION = 1 shl 20
         const val ANSWER_MS = 30_000L
         const val BACKGROUND_IDLE_MS = 30_000L
         const val UPDATE_CHECK_MS = 24 * 60 * 60 * 1000L
         const val MAX_TIMERS = 10
         const val MIN_TIMER_SECONDS = 30
         const val MAX_TIMER_SECONDS = 7 * 24 * 60 * 60
-        private const val POLICY_START = "default-src 'none'; script-src 'self' 'unsafe-inline'; style-src 'self' 'unsafe-inline'; " +
+        private const val POLICY_START = "default-src 'none'; script-src 'self' 'unsafe-inline' 'wasm-unsafe-eval'; style-src 'self' 'unsafe-inline'; " +
             "form-action 'none'; "
         const val PAGE_POLICY = POLICY_START + "base-uri 'none'; img-src 'self' data: blob:; media-src data: blob:; font-src data:"
         const val NETWORK_PAGE_POLICY = POLICY_START + "base-uri 'none'; img-src 'self' data: blob: https:; media-src data: blob: https:; " +

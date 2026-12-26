@@ -72,10 +72,10 @@ class DownloadOffers(private val activity: Activity, private val profileId: Stri
     }
 
     /** A file an extension made. The user confirms it like any other. */
-    suspend fun offerText(name: String, text: String, mimeType: String, pageUrl: String?): Boolean {
+    suspend fun offerBytes(name: String, bytes: ByteArray, mimeType: String, pageUrl: String?): Boolean {
         if (offered != null) return false
         val file = downloads.newPageFile()
-        val written = withContext(Dispatchers.IO) { runCatching { file.writeText(text) }.isSuccess }
+        val written = withContext(Dispatchers.IO) { runCatching { file.writeBytes(bytes) }.isSuccess }
         if (!written || disposed || offered != null) {
             file.delete()
             return false

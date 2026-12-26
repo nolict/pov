@@ -7,6 +7,7 @@ import android.graphics.Color
 import android.graphics.Rect
 import android.os.Handler
 import android.os.Looper
+import android.util.Base64
 import android.view.PixelCopy
 import android.webkit.WebView
 import androidx.activity.ComponentActivity
@@ -23,6 +24,7 @@ import com.pov.browser.R
 import com.pov.browser.SharedImages
 import com.pov.browser.adblock.SiteKey
 import com.pov.browser.toast
+import java.io.ByteArrayOutputStream
 import java.io.File
 import java.io.IOException
 import java.text.SimpleDateFormat
@@ -104,6 +106,28 @@ class PageCapture(private val activity: ComponentActivity, private val browser: 
                 failed(fail, "Not enough memory")
             } finally {
                 scrolling = false
+            }
+        }
+    }
+
+    /** What is seen of the page, for the extension itself. JPEG, so that it fits in a message. */
+    internal fun read(respond: (Any?) -> Unit, fail: (String) -> Unit) {
+        val view = browser.activeWebView ?: return fail("The page is not open")
+        val frame = view.parent as? PageFrame ?: return fail("The page is not open")
+        scope.launch {
+            try {
+                settle(view)
+                val bitmap = copyScreen(frame, Rect(0, 0, frame.width, seenHeight(frame)))
+                val picture = withContext(Dispatchers.Default) {
+                    ByteArrayOutputStream().also { bitmap.compress(Bitmap.CompressFormat.JPEG, 92, it) }.toByteArray()
+                }
+                respond("data:image/jpeg;base64," + Base64.encodeToString(picture, Base64.NO_WRAP))
+            } catch (_: TimeoutCancellationException) {
+                fail("The page did not answer")
+            } catch (e: CaptureFailed) {
+                fail(e.message.orEmpty())
+            } catch (_: OutOfMemoryError) {
+                fail("Not enough memory")
             }
         }
     }
