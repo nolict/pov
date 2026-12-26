@@ -37,8 +37,8 @@ flowchart LR
 | `app/src/main/java/com/pov/browser/TabPictures.kt` | Gambar terakhir tiap tab untuk kartu deck: salinan layar atau gambar ulang WebView |
 | `app/src/main/java/com/pov/browser/PageTranslator.kt` | Sesi dan status terjemahan per tab, serta bridge `PovTranslate` |
 | `app/src/main/java/com/pov/browser/PageScriptlets.kt` | Pendaftaran scriptlet adblock per tab dan origin (document-start) |
-| `app/src/main/java/com/pov/browser/extensions/` | Ekstensi. `ExtensionManifest` (parser, izin, pola alamat; diuji unit test), `ExtensionSource` (rilis GitHub), `ExtensionStore` (file per profil di `files/extensions/<profil>/<id>/`), `ExtensionHost` (pasang, jalankan, dan jawab panggilan `pov.*`), `ExtensionTheme` (empat warna menjadi `ColorScheme`), `PageCapture` (gambar halaman). Skripnya di `assets/extensions/`: `runtime.js` membuat objek `pov`, `capture.js` menyiapkan halaman untuk digulir |
-| `app/src/main/java/com/pov/browser/ExtensionUi.kt` | Panel Ekstensi, dialog persetujuan, panel milik ekstensi, dan pratinjau tangkapan layar |
+| `app/src/main/java/com/pov/browser/extensions/` | Ekstensi. `ExtensionManifest` (parser, izin, pola alamat; diuji unit test), `ExtensionSource` (rilis GitHub), `ExtensionStore` (file per profil di `files/extensions/<profil>/<id>/`), `ExtensionFetch` (permintaan jaringan ekstensi), `ExtensionHost` (pasang, jalankan, dan jawab panggilan `pov.*`), `ExtensionTheme` (empat warna menjadi `ColorScheme`), `PageCapture` (gambar halaman). Skripnya di `assets/extensions/`: `runtime.js` membuat objek `pov`, `capture.js` menyiapkan halaman untuk digulir |
+| `app/src/main/java/com/pov/browser/ExtensionUi.kt` | Panel Ekstensi, dialog persetujuan, panel dan pengaturan milik ekstensi, dan pratinjau tangkapan layar |
 | `app/src/main/java/com/pov/browser/PermissionPrompts.kt` | Antrean permintaan izin halaman: tanya pengguna, lalu Android |
 | `app/src/main/java/com/pov/browser/DownloadOffers.kt` | Unduhan yang menunggu konfirmasi, file dari halaman (`blob:`/`data:`), membuka hasil, dan daftar pengunduh sistem |
 | `app/src/main/java/com/pov/browser/TabMedia.kt` | Media yang diputar halaman per tab dan notifikasinya; jendela kecil tetap diputuskan `BrowserController` |
@@ -131,7 +131,8 @@ Target: setara Brave Shields. Mesin `adblock-rust` (crate resmi Brave), katalog 
 ## Ekstensi
 - Script halaman berjalan di isolated world bernama id ekstensi (`WebViewCompat.getExecutionWorld`), hanya di frame utama dan alamat yang cocok. Halaman tidak melihat `pov`, port, atau variabelnya. Tanpa `JS_INJECTION_IN_FRAME_AND_WORLD` semua ekstensi mati; jangan buat cadangan di world halaman.
 - Semua panggilan lewat satu port pesan (`povPort`) ke `ExtensionHost.receive`. Izin diperiksa di sana, bukan di JS.
-- Panel dan `background` adalah WebView di `https://<id>.pov-extension.invalid/` tanpa jaringan (`blockNetworkLoads`, CSP `default-src 'none'`, navigasi ditolak).
+- Panel, pengaturan, dan `background` adalah WebView di `https://<id>.pov-extension.invalid/`, dilayani dari file paket. Tanpa izin `network` jaringannya tertutup (`blockNetworkLoads`, CSP `default-src 'none'`, `RTCPeerConnection` dihapus karena CSP WebView tidak mengenal `webrtc`). Dengan izin itu, gambar, media, font, dan frame https boleh dimuat, dan `ExtensionFetch` mengirim permintaan tanpa cookie. Tautan yang diketuk dibuka di tab baru bila ada izin `tabs`.
+- WebView di Compose perlu `layoutParams` `MATCH_PARENT`; tanpa itu `100vh` bernilai 0.
 - `background` dibuat saat ada kejadian dan dihancurkan setelah 30 detik tanpa pesan.
 - `PageCapture` memakai `PixelCopy` bila bagian yang diminta terlihat utuh (video dan WebGL ikut), selain itu menggulir dan menggambar ulang WebView (video dan WebGL kosong). Batasnya 20 layar atau sepertiga memori bebas. Hanya halaman yang menggulir sebagai satu dokumen; daftar yang menggulir di dalam elemen terpotong.
 - `JavaScriptReplyProxy.executeJavaScript` tanpa receiver membuat WebView crash (ditemukan di versi 159), walaupun parameternya boleh null.

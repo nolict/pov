@@ -46,6 +46,9 @@ class ExtensionTest {
         refused { put("content", JSONObject().put("js", "../../state.js")) }
         refused { put("content", JSONObject().put("js", "main.html")) }
         refused { put("icon", "../icon.png") }
+        refused { put("settings", "settings.js") }
+        refused { put("files", listOf("../../state.html")) }
+        refused { put("files", listOf("data.bin")) }
         refused { put("icon", "icon.svg") }
         // Used but not asked for.
         refused { put("permissions", listOf("capture")) }
@@ -147,5 +150,19 @@ class ExtensionTest {
         // Nothing that was still being saved brings it back.
         store.saveData("shot", JSONObject())
         assertFalse(File(root, "shot").exists())
+    }
+
+    @Test
+    fun `files are listed once`() {
+        val read = ExtensionManifest.parse(manifest { put("settings", "settings.html").put("files", listOf("settings.html", "more.js")) })
+        assertEquals("settings.html", read.settings)
+        assertEquals(listOf("main.js", "settings.html", "more.js"), read.files)
+    }
+
+    @Test
+    fun `answers are read in their own character set`() {
+        assertEquals(Charsets.ISO_8859_1, charsetOf("text/html; charset=\"iso-8859-1\""))
+        assertEquals(Charsets.UTF_8, charsetOf("application/json"))
+        assertEquals(Charsets.UTF_8, charsetOf("text/html; charset=nonsense"))
     }
 }

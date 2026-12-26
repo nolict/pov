@@ -489,6 +489,9 @@
     <string name="extension_permission_storage">Menyimpan data di ponsel ini</string>
     <string name="extension_permission_capture">Mengambil gambar halaman yang terbuka</string>
     <string name="extension_permission_background">Bekerja di latar belakang selama Pov terbuka</string>
+    <string name="extension_permission_tabs">Melihat tab yang terbuka dan membuka tautan, juga di aplikasi lain</string>
+    <string name="extension_permission_network">Mengirim dan menerima data dari server mana pun</string>
+    <string name="extension_permission_clipboard">Menaruh teks di papan klip</string>
     <string name="extension_update">Perbarui ke %1$s</string>
     <string name="extension_remove">Hapus</string>
     <string name="extension_remove_title">Hapus %1$s?</string>

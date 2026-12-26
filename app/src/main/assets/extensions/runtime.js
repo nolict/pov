@@ -1,20 +1,22 @@
 // Makes the `pov` object of an extension. `port` leads to the browser, `script` is where this runs.
 (port, script, info) => {
   const calls = new Map();
-  const listeners = { menu: [], message: [], timer: [], page: [] };
+  const listeners = { menu: [], message: [], timer: [], page: [], storage: [] };
   let last = 0;
 
   const call = (api, args) => new Promise((resolve, reject) => {
-    calls.set(++last, { resolve, reject });
-    port.postMessage(JSON.stringify({ call: last, api, args }));
+    const text = JSON.stringify({ call: ++last, api, args });
+    if (text.length > info.maxMessage) throw new RangeError('The message is too large');
+    calls.set(last, { resolve, reject });
+    port.postMessage(text);
   });
   const on = (name) => (listener) => {
     if (typeof listener !== 'function') throw new TypeError('A function is needed');
     listeners[name].push(listener);
   };
-  const run = async (listener, data) => {
+  const run = async (listener, data, from) => {
     try {
-      return await listener(data);
+      return await listener(data, from);
     } catch (error) {
       console.error(`[${info.id}]`, error);
     }
@@ -29,9 +31,11 @@
       else reject(new Error(message.error));
       return;
     }
-    const answers = await Promise.all(listeners[message.event].map((listener) => run(listener, message.data)));
+    const answers = await Promise.all(listeners[message.event].map((listener) => run(listener, message.data, message.from)));
     if (message.answer) {
-      port.postMessage(JSON.stringify({ answer: message.answer, value: answers.find((answer) => answer !== undefined) }));
+      const text = JSON.stringify({ answer: message.answer, value: answers.find((answer) => answer !== undefined) });
+      if (text.length > info.maxMessage) console.error(`[${info.id}] The answer is too large`);
+      port.postMessage(text.length > info.maxMessage ? JSON.stringify({ answer: message.answer }) : text);
     }
   };
 
@@ -50,13 +54,14 @@
     apiVersion: info.apiVersion,
     script,
     menu: { onClick: on('menu') },
-    panel: { open: () => call('panel.open'), close: () => call('panel.close') },
+    panel: { open: (page) => call('panel.open', { page }), close: () => call('panel.close') },
     theme: { set: (theme) => call('theme.set', theme), reset: () => call('theme.reset') },
     storage: {
       get: (key) => call('storage.get', { key }),
       set: (key, value) => call('storage.set', { key, value }),
       remove: (key) => call('storage.remove', { key }),
       keys: () => call('storage.keys'),
+      onChange: on('storage'),
     },
     capture: {
       screen: () => call('capture.screen'),
@@ -68,7 +73,16 @@
       clear: (name) => call('timer.clear', { name }),
       onFire: on('timer'),
     },
-    message: { send: (data) => call('message.send', { data }), onReceive: on('message') },
+    message: { send: (data, { tabId } = {}) => call('message.send', { data, tabId }), onReceive: on('message') },
     page: { onLoaded: on('page') },
+    files: { run: (name) => call('files.run', { name }), read: (name) => call('files.read', { name }) },
+    tabs: {
+      active: () => call('tabs.active'),
+      get: (tabId) => call('tabs.get', { tabId }),
+      open: (url, { here = false } = {}) => call('tabs.open', { url, here }),
+    },
+    network: { fetch: (url, { method, headers, body } = {}) => call('network.fetch', { url, method, headers, body }) },
+    clipboard: { write: (text) => call('clipboard.write', { text }) },
+    download: { save: ({ name, text, type }) => call('download.save', { name, text, type }) },
   });
 }

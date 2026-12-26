@@ -17,6 +17,9 @@ enum class ExtensionPermission(val key: String, @param:StringRes val label: Int)
     STORAGE("storage", R.string.extension_permission_storage),
     CAPTURE("capture", R.string.extension_permission_capture),
     BACKGROUND("background", R.string.extension_permission_background),
+    TABS("tabs", R.string.extension_permission_tabs),
+    NETWORK("network", R.string.extension_permission_network),
+    CLIPBOARD("clipboard", R.string.extension_permission_clipboard),
 }
 
 enum class MenuPlace(val key: String) { PAGE("page"), LINK("link"), IMAGE("image") }
@@ -37,13 +40,17 @@ data class ExtensionManifest(
     val script: String?,
     val style: String?,
     val panel: String?,
+    /** A page that is opened from the list of extensions. */
+    val settings: String?,
+    /** Scripts, styles and pages beyond those named above. */
+    val extraFiles: List<String>,
     val background: String?,
     /** Whether a page that finished loading wakes the background script. */
     val wakesOnPage: Boolean,
     val menu: List<ExtensionMenuItem>,
     val theme: ExtensionTheme?,
 ) {
-    val files: List<String> get() = listOfNotNull(icon, script, style, panel, background)
+    val files: List<String> get() = (listOfNotNull(icon, script, style, panel, settings, background) + extraFiles).distinct()
     val everySite: Boolean get() = matches.any { it.everySite }
 
     fun matches(url: String?): Boolean = url != null && matches.any { it.matches(url) }
@@ -89,6 +96,10 @@ data class ExtensionManifest(
                 script = content?.file("js", ".js"),
                 style = content?.file("css", ".css"),
                 panel = json.file("panel", ".html"),
+                settings = json.file("settings", ".html"),
+                extraFiles = json.strings("files").onEach { name ->
+                    check(FILE.matches(name) && EXTRA_ENDINGS.any(name::endsWith)) { "files may hold ${EXTRA_ENDINGS.joinToString()} without folders: $name" }
+                },
                 background = background?.file("js", ".js"),
                 wakesOnPage = background?.optBoolean("pageLoaded") == true,
                 menu = menu,
@@ -97,6 +108,7 @@ data class ExtensionManifest(
             with(manifest) {
                 check(name.isNotEmpty()) { "name is empty" }
                 check(matches.size <= MAX_MATCHES) { "at most $MAX_MATCHES matches" }
+                check(extraFiles.size <= MAX_FILES) { "at most $MAX_FILES files" }
                 check(menu.size <= MAX_MENU_ITEMS) { "at most $MAX_MENU_ITEMS menu items" }
                 check(menu.distinctBy { it.id }.size == menu.size) { "menu ids must differ" }
                 check((script == null && style == null) || matches.isNotEmpty()) { "content needs matches" }
@@ -141,6 +153,8 @@ data class ExtensionManifest(
 
         private const val MAX_MATCHES = 50
         private const val MAX_MENU_ITEMS = 8
+        private const val MAX_FILES = 20
+        private val EXTRA_ENDINGS = listOf(".js", ".css", ".html", ".svg", ".png")
     }
 }
 

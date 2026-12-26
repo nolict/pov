@@ -34,7 +34,7 @@ class ExtensionSource(
         val folder = releaseFolder(repo)
         val text = manifestText(folder)
         val manifest = ExtensionManifest.parse(text)
-        val files = manifest.files.distinct().associateWith { name ->
+        val files = manifest.files.associateWith { name ->
             load(folder + name, MAX_FILE_BYTES) ?: throw InvalidExtension("$name is missing in the release or larger than 2 MB")
         }
         return ExtensionPackage(repo, text, manifest, files)

@@ -494,6 +494,9 @@
     <string name="extension_permission_storage">Keep data on this phone</string>
     <string name="extension_permission_capture">Take pictures of the open page</string>
     <string name="extension_permission_background">Work in the background while Pov is open</string>
+    <string name="extension_permission_tabs">See the open tabs and open links, also in other apps</string>
+    <string name="extension_permission_network">Send and receive data from any server</string>
+    <string name="extension_permission_clipboard">Put text in the clipboard</string>
     <string name="extension_update">Update to %1$s</string>
     <string name="extension_remove">Remove</string>
     <string name="extension_remove_title">Remove %1$s?</string>
