@@ -44,6 +44,13 @@
   if (document.readyState === 'loading') addEventListener('DOMContentLoaded', ready, { once: true });
   else setTimeout(ready, 0);
 
+  const area = (session) => ({
+    get: (key) => call('storage.get', { key, session }),
+    set: (key, value) => call('storage.set', { key, value, session }),
+    remove: (key) => call('storage.remove', { key, session }),
+    keys: () => call('storage.keys', { session }),
+  });
+
   const freeze = (object) => {
     for (const value of Object.values(object)) if (typeof value === 'object') freeze(value);
     return Object.freeze(object);
@@ -56,14 +63,10 @@
     menu: { onClick: on('menu') },
     panel: { open: (page) => call('panel.open', { page }), close: () => call('panel.close') },
     theme: { set: (theme) => call('theme.set', theme), reset: () => call('theme.reset') },
-    storage: {
-      get: (key) => call('storage.get', { key }),
-      set: (key, value) => call('storage.set', { key, value }),
-      remove: (key) => call('storage.remove', { key }),
-      keys: () => call('storage.keys'),
-      onChange: on('storage'),
-    },
+    storage: { ...area(false), onChange: on('storage') },
+    session: area(true),
     capture: {
+      read: () => call('capture.read'),
       screen: () => call('capture.screen'),
       page: () => call('capture.page'),
       area: ({ x, y, width, height }) => call('capture.area', { x, y, width, height }),
@@ -83,6 +86,6 @@
     },
     network: { fetch: (url, { method, headers, body } = {}) => call('network.fetch', { url, method, headers, body }) },
     clipboard: { write: (text) => call('clipboard.write', { text }) },
-    download: { save: ({ name, text, type }) => call('download.save', { name, text, type }) },
+    download: { save: ({ name, text, base64, type }) => call('download.save', { name, text, base64, type }) },
   });
 }
