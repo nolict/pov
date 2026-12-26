@@ -13,7 +13,6 @@ import android.webkit.WebView
 import android.webkit.WebViewClient
 import com.pov.browser.adblock.SiteKey
 import com.pov.browser.external.ExternalLinkPolicy
-import com.pov.browser.extensions.serveExtensionAsset
 
 /** Follows the navigation of one tab: what may load, what is shown when it fails, and what the tab then says. */
 internal class PageClient(private val tabId: Long, private val browser: BrowserController) : WebViewClient() {
@@ -25,9 +24,6 @@ internal class PageClient(private val tabId: Long, private val browser: BrowserC
         view: WebView,
         request: WebResourceRequest,
     ): WebResourceResponse? {
-        if (!browser.keepsNothing) {
-            serveExtensionAsset(browser.extensions, request.url.toString())?.let { return it }
-        }
         if (request.isForMainFrame) return null
         val response = filterRequest(browser.adblock, request, browser.tabPageUrls[tabId])
         if (response == null && acceptsHtml(request)) {
@@ -170,7 +166,6 @@ internal class PageClient(private val tabId: Long, private val browser: BrowserC
         if (current != null && isWebUrl(current) && tabId !in browser.mainFrameErrors) {
             browser.detectLanguage(tabId, view)
         }
-        if (current != null) browser.pageExtensions.inject(tabId, view, current)
         browser.persistTabs()
     }
 

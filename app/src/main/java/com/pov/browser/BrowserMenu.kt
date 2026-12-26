@@ -64,15 +64,11 @@ fun BrowserMenu(
     onDownloads: () -> Unit,
     onHistory: () -> Unit,
     onBookmarks: () -> Unit,
-    onExtensions: () -> Unit,
     onSettings: () -> Unit,
     onClose: () -> Unit,
 ) {
     val sheetState = rememberModalBottomSheetState(skipPartiallyExpanded = true)
     val scope = rememberCoroutineScope()
-    val extensionShortcuts = controller.extensions.installed.filter {
-        it.enabled && (it.popup != null || it.sidePanel != null)
-    }
 
     fun run(action: () -> Unit): () -> Unit = {
         action()
@@ -101,25 +97,11 @@ fun BrowserMenu(
             )
             val actions = pageActions(controller, ::run)
             TileGroup(actions.take(3), if (canInstall) actions.drop(3) + install else actions.drop(3), switches)
-            if (extensionShortcuts.isNotEmpty() && !controller.incognito) {
-                TileGroup(
-                    *extensionShortcuts.chunked(3).map { row ->
-                        row.map { extension ->
-                            Tile(
-                                R.drawable.ic_extension,
-                                extension.name,
-                                run { controller.pageExtensions.openAction(extension) },
-                            )
-                        }
-                    }.toTypedArray(),
-                )
-            }
             TileGroup(
                 listOfNotNull(
                     Tile(R.drawable.ic_history, stringResource(R.string.history), run(onHistory)).takeIf { !controller.incognito },
                     Tile(R.drawable.ic_bookmarks, stringResource(R.string.bookmarks), run(onBookmarks)).takeIf { !controller.incognito },
                     Tile(R.drawable.ic_download, stringResource(R.string.downloads), run(onDownloads)),
-                    Tile(R.drawable.ic_extension, stringResource(R.string.extensions), run(onExtensions)).takeIf { !controller.incognito },
                     Tile(R.drawable.ic_settings, stringResource(R.string.settings), run(onSettings)),
                 ),
             )

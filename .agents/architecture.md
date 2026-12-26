@@ -38,7 +38,6 @@ flowchart LR
 | `app/src/main/java/com/pov/browser/PageTranslator.kt` | Sesi dan status terjemahan per tab, serta bridge `PovTranslate` |
 | `app/src/main/java/com/pov/browser/PageScriptlets.kt` | Pendaftaran scriptlet adblock per tab dan origin (document-start) |
 | `app/src/main/java/com/pov/browser/PermissionPrompts.kt` | Antrean permintaan izin halaman: tanya pengguna, lalu Android |
-| `app/src/main/java/com/pov/browser/PageExtensions.kt` | Menghubungkan ekstensi dengan halaman: bridge per tab, content script, scripting, dan halaman popup/options |
 | `app/src/main/java/com/pov/browser/DownloadOffers.kt` | Unduhan yang menunggu konfirmasi, file dari halaman (`blob:`/`data:`), membuka hasil, dan daftar pengunduh sistem |
 | `app/src/main/java/com/pov/browser/TabMedia.kt` | Media yang diputar halaman per tab dan notifikasinya; jendela kecil tetap diputuskan `BrowserController` |
 | `app/src/main/java/com/pov/browser/AppLinks.kt` | Tautan milik aplikasi lain: buka, tanya, atau abaikan |
@@ -155,10 +154,5 @@ Latar belakang pilihan: `.agents/research/adm-download.md`.
 ## Strategi uji
 - Unit test Rust untuk `resolve_address` (`cargo test`).
 - `cargo clippy -D warnings`, `cargo fmt --check`.
-
-## Ekstensi Pov
-- Engine generik di `app/src/main/java/com/pov/browser/extensions/` memuat paket `.povx` dari store GitHub `nolict/pov-extension`; update ekstensi tidak butuh update APK selama API engine sudah ada.
-- Integrasi: `BrowserController` memasang `ExtensionBridge` di WebView tab, menyuntik content script di `onPageFinished`, melayani aset `https://pov-extension.invalid/<id>/`, dan menjalankan hook popup/options/sidePanel/scripting/tabs messaging. `ExtensionsPanel` dan `ExtensionPageDialog` ada di `ExtensionPanels.kt`.
-- Format paket, format `store.json`, daftar API shim, batasan, dan resep konversi Chrome extension (termasuk Obsidian Web Clipper) ada di `.agents/extensions.md`.
 - Build APK release + cek isi APK (`libpov_core.so`).
 - Uji runtime di perangkat Android nyata: manual untuk tab, unduhan, riwayat, bookmark, persistensi, terjemahan (prompt, pilih bahasa, toggle asli, kegagalan jaringan), dan mode desktop (toggle + reload + restore tab).

@@ -51,9 +51,6 @@ internal fun <T> reinsertClosed(tabs: MutableList<T>, closed: List<IndexedValue<
 /** A popup held back until the user chooses to open it. */
 data class BlockedPopup(val id: Long, val url: String)
 
-/** An extension page shown over the browser: its popup, options page or side panel. */
-data class ExtensionPage(val extensionId: String, val title: String, val path: String)
-
 /** A link to another app that was stopped; [label] names the app when it is known. */
 data class BlockedAppLink(val id: Long, val intent: Intent, val label: String?)
 

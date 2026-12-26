@@ -53,8 +53,6 @@ import com.pov.browser.download.DownloadState
 import com.pov.browser.download.Downloads
 import com.pov.browser.download.HttpRules
 import com.pov.browser.external.ExternalApps
-import com.pov.browser.extensions.ExtensionManager
-import com.pov.browser.extensions.ExtensionTab
 import java.net.URLEncoder
 import java.util.concurrent.CompletableFuture
 import java.util.concurrent.ConcurrentHashMap
@@ -117,7 +115,6 @@ class BrowserController(
     // Controllers of one profile share its permissions, which are kept by tab.
     private var nextId = firstTabId.also { firstTabId += 1L shl 32 }
     val adblock: AdblockManager = AdblockManager.getInstance(activity)
-    val extensions: ExtensionManager = ExtensionManager.getInstance(activity)
     internal val scriptlets = PageScriptlets(adblock) { id -> webViews[id] }
     val tabs = mutableStateListOf<BrowserTab>()
     var activeTabId by mutableLongStateOf(0L)
@@ -126,15 +123,6 @@ class BrowserController(
     val bookmarks = mutableStateListOf<Bookmark>()
     internal val pictures = TabPictures(activity) { id -> tabs.any { it.id == id } }
     private val tabIcons = mutableStateMapOf<Long, Bitmap>()
-    val pageExtensions = PageExtensions(
-        activity = activity,
-        extensions = extensions,
-        enabled = !keepsNothing,
-        tabs = { tabs.map { ExtensionTab(it.id, it.url, it.title, it.id == activeTabId) } },
-        views = webViews,
-        openTab = { newTab(it) },
-        download = ::offerExtensionDownload,
-    )
 
     internal val translator = PageTranslator(
         activity = activity,
@@ -246,7 +234,6 @@ class BrowserController(
         activity.registerComponentCallbacks(memoryCallbacks)
         AdblockUpdateWorker.schedule(activity.applicationContext)
         adblock.initialize()
-        pageExtensions.start()
     }
 
     private fun startWeb() {
@@ -418,7 +405,6 @@ class BrowserController(
     fun dispose() {
         disposed = true
         downloadOffers.dispose()
-        pageExtensions.dispose()
         for (tab in tabs) sitePermissions.onVisit(tab.id, null)
         activity.unregisterComponentCallbacks(memoryCallbacks)
         media.endAll()
@@ -977,20 +963,6 @@ class BrowserController(
         confirmDownload(hold, url, agent, LinkInfo(image.mimeType, null, image.bytes.size.toLong()))
     }
 
-    private fun offerExtensionDownload(url: String, name: String?) {
-        if (!isWebUrl(url)) return
-        val agent = webViews[activeTabId]?.settings?.userAgentString
-        downloadOffers.offer(PendingDownload(
-            url = url,
-            pageUrl = activeTab?.url,
-            fileName = sanitizeFileName(name?.takeIf { it.isNotBlank() } ?: fileNameOf(url, null, null)),
-            mimeType = null,
-            userAgent = agent,
-            size = -1,
-            continues = null,
-        ))
-    }
-
     private fun confirmDownload(hold: PageHold, url: String, agent: String?, info: LinkInfo?) {
         downloadOffers.offer(PendingDownload(
             url = url,
@@ -1246,7 +1218,6 @@ class BrowserController(
         webView.addJavascriptInterface(pageFiles, PAGE_FILE_BRIDGE)
         cookies.setAcceptCookie(true)
         installContentScript(tabId, webView)
-        pageExtensions.install(tabId, webView)
 
         webView.webViewClient = PageClient(tabId, this)
         webView.webChromeClient = PageChrome(tabId, webView, this)

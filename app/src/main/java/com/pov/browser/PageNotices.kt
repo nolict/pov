@@ -104,17 +104,6 @@ internal fun PageDialogs(controller: BrowserController, onOpenInIncognito: ((Str
     controller.permissionPrompts.current?.let { key(it) { PermissionPromptDialog(controller, it) } }
     controller.fileRequest?.let { key(it) { FilePicker(controller, it) } }
     controller.downloadOffers.offered?.let { DownloadSheet(controller, it) }
-    controller.pageExtensions.page?.let { page ->
-        key(page) {
-            ExtensionPageDialog(
-                manager = controller.extensions,
-                extensionId = page.extensionId,
-                title = page.title,
-                path = page.path,
-                onClose = controller.pageExtensions::closePage,
-            )
-        }
-    }
 }
 
 /** A message that leaves by itself, by its action or by a swipe. */

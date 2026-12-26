@@ -75,7 +75,6 @@ private enum class Panel(val parent: Panel? = null) {
     Downloads,
     History,
     Bookmarks,
-    Extensions,
     Site,
     Settings,
     SearchShortcuts(Settings),
@@ -414,10 +413,6 @@ fun BrowserScreen(
                             onClose = { panel = null },
                             onOpen = { url -> openUrl(url) },
                         )
-                        Panel.Extensions -> ExtensionsPanel(
-                            controller = controller,
-                            onClose = { panel = null },
-                        )
                         Panel.Site -> SiteSettingsPanel(
                             controller = controller,
                             onClearData = { siteToClear = it },
@@ -489,7 +484,6 @@ fun BrowserScreen(
                 onDownloads = { panel = Panel.Downloads },
                 onHistory = { panel = Panel.History },
                 onBookmarks = { panel = Panel.Bookmarks },
-                onExtensions = { panel = Panel.Extensions },
                 onSettings = { panel = Panel.Settings },
                 onClose = { menuOpen = false },
             )
