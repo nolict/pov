@@ -77,6 +77,7 @@ private enum class Panel(val parent: Panel? = null) {
     Bookmarks,
     Site,
     Settings,
+    Extensions,
     SearchShortcuts(Settings),
     Adblock(Settings),
     SitePermissions(Settings),
@@ -331,7 +332,7 @@ fun BrowserScreen(
                 }
             }
         }
-        val pageShown = panel == null && controller.reader == null && !motion.deckVisible && !languagePickerOpen && !controller.isFullscreen && currentUrl != HOME_PAGE
+        val pageShown = panel == null && controller.reader == null && controller.extensions?.openPanel == null && !motion.deckVisible && !languagePickerOpen && !controller.isFullscreen && currentUrl != HOME_PAGE
         SideEffect { controller.pageInFront = pageShown && !menuOpen && !profilesOpen }
         // Only the video fits into the small window.
         if (controller.inSmallWindow) return@Box
@@ -427,6 +428,7 @@ fun BrowserScreen(
                             onLicenses = { panel = Panel.Licenses },
                             onClose = { panel = null },
                         )
+                        Panel.Extensions -> controller.extensions?.let { ExtensionsPanel(it, onClose = { panel = null }) }
                         Panel.SearchShortcuts -> SearchShortcutsPanel(controller, onClose = { panel = Panel.Settings })
                         Panel.Adblock -> AdblockPanel(
                             controller = controller,
@@ -465,6 +467,15 @@ fun BrowserScreen(
             }
         }
         BackHandler(enabled = controller.reader != null, onBack = controller::closeReader)
+        controller.extensions?.let { extensions ->
+            SlidingPanel(extensions.openPanel) { extension ->
+                Surface(modifier = Modifier.fillMaxSize(), color = MaterialTheme.colorScheme.background) {
+                    Box(Modifier.fillMaxSize().windowInsetsPadding(WindowInsets.safeDrawing)) { ExtensionPagePanel(extensions, extension) }
+                }
+            }
+            BackHandler(enabled = extensions.openPanel != null, onBack = extensions::closePanel)
+            CaptureScreens(extensions.capture)
+        }
         PageDialogs(controller, onOpenInIncognito)
         controller.installRequest?.let { key(it) { InstallDialog(controller, it, profiles.shortcuts, profile.id) } }
         if (menuOpen) {
@@ -485,6 +496,7 @@ fun BrowserScreen(
                 onHistory = { panel = Panel.History },
                 onBookmarks = { panel = Panel.Bookmarks },
                 onSettings = { panel = Panel.Settings },
+                onExtensions = { panel = Panel.Extensions },
                 onClose = { menuOpen = false },
             )
         }

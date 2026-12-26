@@ -18,6 +18,7 @@ import androidx.compose.ui.text.TextStyle
 import androidx.compose.ui.text.font.FontWeight
 import androidx.compose.ui.unit.dp
 import androidx.compose.ui.unit.sp
+import com.pov.browser.extensions.ExtensionTheme
 
 /** Outside corners of cards and groups. */
 val GroupShape = RoundedCornerShape(20.dp)
@@ -72,9 +73,10 @@ fun systemColors(context: Context, dark: Boolean): ColorScheme = when {
 }
 
 @Composable
-fun PovTheme(darkTheme: Boolean = isSystemInDarkTheme(), content: @Composable () -> Unit) {
+fun PovTheme(darkTheme: Boolean = isSystemInDarkTheme(), theme: ExtensionTheme? = null, content: @Composable () -> Unit) {
+    val system = systemColors(darkTheme)
     MaterialTheme(
-        colorScheme = systemColors(darkTheme),
+        colorScheme = remember(system, theme, darkTheme) { theme?.colors(darkTheme)?.on(system) ?: system },
         typography = PovTypography,
         content = content,
     )

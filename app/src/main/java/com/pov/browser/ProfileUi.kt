@@ -186,45 +186,47 @@ fun BrowserApp(
         // Each profile or tab stack gets a browser of its own; the one left behind is closed.
         if (controller != null) {
             key(if (showingIncognito) Profiles.INCOGNITO_ID else activeProfile.id) {
-                BrowserScreen(
-                    profiles = profiles,
-                    profile = active,
-                    controller = controller,
-                    link = link,
-                    onLinkOpened = onLinkOpened,
-                    incognitoActive = !showingIncognito && incognitoHolder.value != null,
-                    onSwitchProfile = { target, then ->
-                        if (!showingIncognito && switchingTo == null) {
-                            afterSwitch = then
-                            switchingTo = target
-                        }
-                    },
-                    onEnterIncognito = if (!showingIncognito && profiles.supported) {
-                        { openIncognito() }
-                    } else {
-                        null
-                    },
-                    onOpenInIncognito = if (!showingIncognito && profiles.supported) {
-                        { url -> openInIncognito(url) }
-                    } else {
-                        null
-                    },
-                    onShowIncognito = if (!showingIncognito && incognitoHolder.value != null) {
-                        { show(incognito = true) }
-                    } else {
-                        null
-                    },
-                    onShowNormal = if (showingIncognito) {
-                        { show(incognito = false) }
-                    } else {
-                        null
-                    },
-                    onLeaveIncognito = if (showingIncognito) {
-                        { closeIncognito() }
-                    } else {
-                        null
-                    },
-                )
+                PovTheme(theme = controller.extensions?.theme) {
+                    BrowserScreen(
+                        profiles = profiles,
+                        profile = active,
+                        controller = controller,
+                        link = link,
+                        onLinkOpened = onLinkOpened,
+                        incognitoActive = !showingIncognito && incognitoHolder.value != null,
+                        onSwitchProfile = { target, then ->
+                            if (!showingIncognito && switchingTo == null) {
+                                afterSwitch = then
+                                switchingTo = target
+                            }
+                        },
+                        onEnterIncognito = if (!showingIncognito && profiles.supported) {
+                            { openIncognito() }
+                        } else {
+                            null
+                        },
+                        onOpenInIncognito = if (!showingIncognito && profiles.supported) {
+                            { url -> openInIncognito(url) }
+                        } else {
+                            null
+                        },
+                        onShowIncognito = if (!showingIncognito && incognitoHolder.value != null) {
+                            { show(incognito = true) }
+                        } else {
+                            null
+                        },
+                        onShowNormal = if (showingIncognito) {
+                            { show(incognito = false) }
+                        } else {
+                            null
+                        },
+                        onLeaveIncognito = if (showingIncognito) {
+                            { closeIncognito() }
+                        } else {
+                            null
+                        },
+                    )
+                }
             }
         }
         switchingTo?.let { target ->

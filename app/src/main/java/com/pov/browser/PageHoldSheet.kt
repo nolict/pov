@@ -43,6 +43,7 @@ import androidx.compose.ui.res.stringResource
 import androidx.compose.ui.text.style.TextOverflow
 import androidx.compose.ui.unit.dp
 import com.pov.browser.adblock.SiteKey
+import com.pov.browser.extensions.MenuPlace
 import kotlinx.coroutines.Dispatchers
 import kotlinx.coroutines.launch
 import kotlinx.coroutines.withContext
@@ -96,6 +97,15 @@ fun PageHoldSheet(controller: BrowserController, hold: PageHold, onIncognito: ((
                     ActionRow(R.drawable.ic_copy, R.string.hold_copy_image, run { controller.copyImage(hold) })
                     ActionRow(R.drawable.ic_share, R.string.hold_share_image, run { controller.shareImage(hold) })
                     if (web) ActionRow(R.drawable.ic_search, R.string.hold_search_image, run { controller.searchImage(hold, url) })
+                }
+            }
+            controller.extensions?.let { extensions ->
+                val items = listOfNotNull(MenuPlace.LINK.takeIf { hold.linkUrl != null }, MenuPlace.IMAGE.takeIf { hold.imageUrl != null })
+                    .flatMap(extensions::menuItems).distinct().filter { (extension, item) -> extensions.canClick(extension, item) }
+                if (items.isNotEmpty()) Actions {
+                    for ((extension, item) in items) {
+                        ActionRow(R.drawable.ic_extension, item.title, run { extensions.click(extension, item, hold.linkUrl, hold.imageUrl) })
+                    }
                 }
             }
         }
@@ -178,7 +188,10 @@ private fun Actions(content: @Composable ColumnScope.() -> Unit) {
 }
 
 @Composable
-private fun ActionRow(@DrawableRes icon: Int, @StringRes label: Int, onClick: () -> Unit) {
+private fun ActionRow(@DrawableRes icon: Int, @StringRes label: Int, onClick: () -> Unit) = ActionRow(icon, stringResource(label), onClick)
+
+@Composable
+private fun ActionRow(@DrawableRes icon: Int, label: String, onClick: () -> Unit) {
     Row(
         modifier = Modifier
             .fillMaxWidth()
@@ -194,6 +207,6 @@ private fun ActionRow(@DrawableRes icon: Int, @StringRes label: Int, onClick: ()
             tint = MaterialTheme.colorScheme.onSurfaceVariant,
             modifier = Modifier.size(22.dp),
         )
-        Text(stringResource(label), style = MaterialTheme.typography.bodyLarge)
+        Text(label, style = MaterialTheme.typography.bodyLarge)
     }
 }
