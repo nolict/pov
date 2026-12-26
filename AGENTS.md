@@ -3,6 +3,7 @@
 Baca file ini dulu sebelum menyentuh repo.
 
 ## Aturan branch (WAJIB, baca dulu sebelum ngoding)
+- `main` WAJIB selalu stabil. Detail lengkap: `.agents/branching.md`.
 - Semua perubahan kode dikerjakan di branch kerja terpisah; jangan pernah ngoding/commit langsung di `main`.
 - Fitur yang belum stabil atau belum terverifikasi JANGAN di-merge ke `main`.
 - Setelah commit/push, atau setelah merge ke `main`, WAJIB kembali ke branch kerja lama (`git checkout <branch-lama>`); jangan biarkan repo tertinggal di `main`.
@@ -22,7 +23,7 @@ Repository map:
 | `site/` | Landing page statis (Vite, React hanya saat build), untuk Vercel dengan Root Directory `site` |
 | `.github/workflows/release.yml` | Release manual (bump version -> tag, build APK, GitHub Release) |
 | `README.md` | Gambaran publik: fitur, benchmark, cara build |
-| `.agents/` | Dokumentasi proyek: `plan.md`, `architecture.md`, `adr/`, `release.md`; aset di `logo/`, `profiles/`, `benchmark.png` |
+| `.agents/` | Dokumentasi proyek: `plan.md`, `architecture.md`, `branching.md`, `adr/`, `release.md`; aset di `logo/`, `profiles/`, `benchmark.png` |
 
 ## Commands
 Semua perintah dijalankan dari root repo dengan toolchain standar (lihat `README.md`).
