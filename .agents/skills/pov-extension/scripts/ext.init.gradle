@@ -1,0 +1,8 @@
+// A second Pov beside the user's own: com.pov.browser.ext, signed with the debug key.
+allprojects { afterEvaluate { p ->
+  if (p.path == ':app') {
+    p.android.buildTypes.debug.applicationIdSuffix = '.ext'
+    p.android.buildTypes.release.applicationIdSuffix = '.ext'
+    p.android.buildTypes.release.signingConfig = p.android.signingConfigs.debug
+  }
+} }
