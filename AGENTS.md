@@ -24,7 +24,7 @@ Repository map:
 | `site/` | Landing page statis (Vite, React hanya saat build), untuk Vercel dengan Root Directory `site` |
 | `.github/workflows/release.yml` | Release manual (bump version -> tag, build APK, GitHub Release) |
 | `README.md` | Gambaran publik: fitur, benchmark, cara build |
-| `.agents/` | Dokumentasi proyek: `plan.md`, `architecture.md`, `branching.md`, `adr/`, `extensions.md`, `release.md`; aset di `logo/`, `profiles/`, `benchmark.png` |
+| `.agents/` | Dokumentasi proyek: `plan.md`, `architecture.md`, `branching.md`, `adr/`, `extensions.md`, `release.md`, `skills/`; aset di `logo/`, `profiles/`, `benchmark.png` |
 
 ## Commands
 Semua perintah dijalankan dari root repo dengan toolchain standar (lihat `README.md`).
@@ -78,4 +78,5 @@ Wajib bahasa Inggris, satu baris, Conventional Commits.
 - Baca `.agents/plan.md` untuk lingkup dan asumsi.
 - Baca `.agents/architecture.md` sebelum mengubah batas modul atau WebView.
 - Keputusan engine/Rust core: `.agents/adr/0001-android-webview-rust-core.md`.
+- Membuat, mem-port, atau menguji ekstensi: skill `.agents/skills/pov-extension/SKILL.md`.
 - Release: `.agents/release.md`.
