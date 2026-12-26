@@ -3,8 +3,6 @@ package com.pov.browser
 import android.annotation.SuppressLint
 import android.webkit.WebSettings
 import android.webkit.WebView
-import androidx.webkit.WebSettingsCompat
-import androidx.webkit.WebViewFeature
 
 /** What every page may do. The security limits are here too: no local files, no mixed content. */
 @SuppressLint("SetJavaScriptEnabled")
@@ -31,11 +29,4 @@ internal fun WebSettings.applyPageDefaults() {
     userAgentString = userAgentString
         .replace("; wv", "")
         .replace(" Version/4.0", "")
-    // Passkey/WebAuthn lewat Google Password Manager dan provider kredensial lain.
-    if (WebViewFeature.isFeatureSupported(WebViewFeature.WEB_AUTHENTICATION)) {
-        WebSettingsCompat.setWebAuthenticationSupport(
-            this,
-            WebSettingsCompat.WEB_AUTHENTICATION_SUPPORT_FOR_BROWSER,
-        )
-    }
 }
