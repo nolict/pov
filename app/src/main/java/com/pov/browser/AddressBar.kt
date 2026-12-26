@@ -40,8 +40,15 @@ import androidx.compose.foundation.layout.width
 import androidx.compose.foundation.shape.CircleShape
 import androidx.compose.foundation.shape.RoundedCornerShape
 import androidx.compose.foundation.text.BasicTextField
-import androidx.compose.foundation.text.KeyboardActions
 import androidx.compose.foundation.text.KeyboardOptions
+import androidx.compose.foundation.text.input.InputTransformation
+import androidx.compose.foundation.text.input.TextFieldBuffer
+import androidx.compose.foundation.text.input.TextFieldLineLimits
+import androidx.compose.foundation.text.input.TextFieldState
+import androidx.compose.foundation.text.input.placeCursorAtEnd
+import androidx.compose.foundation.text.input.setTextAndPlaceCursorAtEnd
+import androidx.compose.foundation.text.selection.LocalTextSelectionColors
+import androidx.compose.foundation.text.selection.TextSelectionColors
 import androidx.compose.material.icons.Icons
 import androidx.compose.material.icons.filled.Add
 import androidx.compose.material.icons.filled.MoreVert
@@ -52,6 +59,7 @@ import androidx.compose.material3.MaterialTheme
 import androidx.compose.material3.Surface
 import androidx.compose.material3.Text
 import androidx.compose.runtime.Composable
+import androidx.compose.runtime.CompositionLocalProvider
 import androidx.compose.runtime.LaunchedEffect
 import androidx.compose.runtime.getValue
 import androidx.compose.runtime.mutableStateOf
@@ -68,6 +76,7 @@ import androidx.compose.ui.focus.focusRequester
 import androidx.compose.ui.focus.onFocusChanged
 import androidx.compose.ui.geometry.Offset
 import androidx.compose.ui.geometry.Size
+import androidx.compose.ui.graphics.Color
 import androidx.compose.ui.graphics.SolidColor
 import androidx.compose.ui.graphics.graphicsLayer
 import androidx.compose.ui.input.pointer.PointerEventPass
@@ -83,7 +92,6 @@ import androidx.compose.ui.semantics.semantics
 import androidx.compose.ui.text.TextRange
 import androidx.compose.ui.text.input.ImeAction
 import androidx.compose.ui.text.input.KeyboardType
-import androidx.compose.ui.text.input.TextFieldValue
 import androidx.compose.ui.text.style.TextOverflow
 import androidx.compose.ui.unit.dp
 import com.pov.browser.adblock.SiteKey
@@ -129,7 +137,8 @@ internal fun BrowserBar(
     val imeTarget = WindowInsets.imeAnimationTarget
     val density = LocalDensity.current
     val navInsets = WindowInsets.navigationBars
-    var fieldValue by remember { mutableStateOf(TextFieldValue(address)) }
+    // Not a TextFieldValue: that field keeps its handles inside the visible part of a long address.
+    val field = remember { TextFieldState(address) }
     var addressFocused by remember { mutableStateOf(false) }
     // Follows the keyboard only when it types into the address bar; a form's keyboard covers the bar.
     var ridesKeyboard by remember { mutableStateOf(false) }
@@ -166,37 +175,38 @@ internal fun BrowserBar(
         }
     }
 
-    fun type(value: TextFieldValue) {
-        if (value.text == fieldValue.text) {
+    fun TextFieldBuffer.type() {
+        val text = toString()
+        if (text == originalText.toString()) return
+        val longer = text.length > typed.length && text.startsWith(typed)
+        val atEnd = selection.collapsed && selection.end == text.length
+        edited = true
+        typed = text
+        // Never while deleting, or the added part could not be removed.
+        completion = if (longer && atEnd) index?.completionFor(text) else null
+        val added = completion?.detail?.drop(text.length).orEmpty()
+        if (added.isNotEmpty()) {
+            append(added)
+            selection = TextRange(text.length, length)
+        }
+        onAddressChange(text)
+    }
+
+    LaunchedEffect(field) {
+        snapshotFlow { field.selection }.collect { selection ->
             // Only the cursor moved; that accepts the added part.
-            if (completion != null && value.selection != fieldValue.selection) {
-                typed = value.text
+            if (completion != null && selection != TextRange(typed.length, field.text.length)) {
+                typed = field.text.toString()
                 completion = null
             }
-            fieldValue = value
-            return
         }
-        val longer = value.text.length > typed.length && value.text.startsWith(typed)
-        val atEnd = value.selection.collapsed && value.selection.end == value.text.length
-        val fresh = !edited
-        edited = true
-        typed = value.text
-        // Never while deleting, or the added part could not be removed.
-        completion = if ((longer || fresh) && atEnd) index?.completionFor(value.text) else null
-        val added = completion?.detail?.drop(value.text.length).orEmpty()
-        fieldValue = if (added.isEmpty()) {
-            value
-        } else {
-            TextFieldValue(value.text + added, TextRange(value.text.length, value.text.length + added.length))
-        }
-        onAddressChange(value.text)
     }
 
     fun fill(text: String) {
         edited = true
         typed = text
         completion = null
-        fieldValue = TextFieldValue(text, TextRange(text.length))
+        field.setTextAndPlaceCursorAtEnd(text)
         onAddressChange(text)
     }
 
@@ -207,10 +217,10 @@ internal fun BrowserBar(
     }
 
     BackHandler(enabled = addressFocused, onBack = onDismiss)
-    val site = if (addressFocused) null else SiteKey.hostFromUrl(fieldValue.text)?.removePrefix("www.")
+    val site = if (addressFocused) null else SiteKey.hostFromUrl(field.text.toString())?.removePrefix("www.")
     LaunchedEffect(address) {
-        if (!addressFocused && fieldValue.text != address) {
-            fieldValue = TextFieldValue(address, TextRange(address.length))
+        if (!addressFocused && field.text.toString() != address) {
+            field.setTextAndPlaceCursorAtEnd(address)
         }
     }
     val dim by animateFloatAsState(if (addressFocused) 0.45f else 0f, tween(160), label = "dim")
@@ -311,7 +321,7 @@ internal fun BrowserBar(
                                 controller.removeHistory(row.historyUrls)
                                 if (row.url == completion?.url) {
                                     completion = null
-                                    fieldValue = TextFieldValue(typed, TextRange(typed.length))
+                                    field.setTextAndPlaceCursorAtEnd(typed)
                                 }
                             },
                             onFill = { row -> if (row.kind == SuggestionKind.CLIPBOARD) pasteLink(open = false) else fill(row.text) },
@@ -369,60 +379,67 @@ internal fun BrowserBar(
                                         .fillMaxHeight(),
                                     contentAlignment = Alignment.CenterStart,
                                 ) {
-                                    BasicTextField(
-                                        value = fieldValue,
-                                        onValueChange = ::type,
-                                        modifier = Modifier
-                                            .fillMaxWidth()
-                                            .focusRequester(focusRequester)
-                                            .onFocusChanged { state ->
-                                                if (state.isFocused != addressFocused) {
-                                                    edited = false
-                                                    typed = ""
-                                                    completion = null
-                                                    if (state.isFocused) {
-                                                    clipboardLink = controller.links.offersLink(controller.activeTab?.url.orEmpty())
-                                                        fieldValue = fieldValue.copy(
-                                                            selection = TextRange(0, fieldValue.text.length),
+                                    val colors = LocalTextSelectionColors.current
+                                    CompositionLocalProvider(
+                                        // The added part is selected too, but handles there would only get in the way of typing.
+                                        LocalTextSelectionColors provides
+                                            if (completion == null) colors else TextSelectionColors(Color.Transparent, colors.backgroundColor),
+                                    ) {
+                                        BasicTextField(
+                                            state = field,
+                                            inputTransformation = InputTransformation { type() },
+                                            modifier = Modifier
+                                                .fillMaxWidth()
+                                                .focusRequester(focusRequester)
+                                                .onFocusChanged { state ->
+                                                    if (state.isFocused != addressFocused) {
+                                                        edited = false
+                                                        typed = ""
+                                                        completion = null
+                                                        if (state.isFocused) {
+                                                        clipboardLink = controller.links.offersLink(controller.activeTab?.url.orEmpty())
+                                                            // The address counts as typed: deleting from its end must not complete it again.
+                                                            typed = field.text.toString()
+                                                            field.edit { placeCursorAtEnd() }
+                                                        }
+                                                    }
+                                                    addressFocused = state.isFocused
+                                                    onAddressFocus(state.isFocused)
+                                                },
+                                            lineLimits = TextFieldLineLimits.SingleLine,
+                                            textStyle = MaterialTheme.typography.bodyMedium.copy(color = scheme.onSurface),
+                                            cursorBrush = SolidColor(scheme.primary),
+                                            keyboardOptions = KeyboardOptions(
+                                                keyboardType = KeyboardType.Uri,
+                                                imeAction = ImeAction.Go,
+                                            ),
+                                            onKeyboardAction = { completion?.let(onSuggestion) ?: onGo() },
+                                            decorator = { innerTextField ->
+                                                Box(contentAlignment = Alignment.CenterStart) {
+                                                    if (field.text.isEmpty()) {
+                                                        Text(
+                                                            text = stringResource(R.string.address_hint),
+                                                            style = MaterialTheme.typography.bodyMedium,
+                                                            color = scheme.onSurfaceVariant,
+                                                            maxLines = 1,
+                                                            overflow = TextOverflow.Ellipsis,
                                                         )
                                                     }
+                                                    if (site != null) {
+                                                        // Cut the start, so a long subdomain cannot hide the real domain.
+                                                        Text(
+                                                            text = site,
+                                                            style = MaterialTheme.typography.bodyMedium,
+                                                            color = scheme.onSurface,
+                                                            maxLines = 1,
+                                                            overflow = TextOverflow.StartEllipsis,
+                                                        )
+                                                    }
+                                                    Box(Modifier.alpha(if (site == null) 1f else 0f)) { innerTextField() }
                                                 }
-                                                addressFocused = state.isFocused
-                                                onAddressFocus(state.isFocused)
                                             },
-                                        singleLine = true,
-                                        textStyle = MaterialTheme.typography.bodyMedium.copy(color = scheme.onSurface),
-                                        cursorBrush = SolidColor(scheme.primary),
-                                        keyboardOptions = KeyboardOptions(
-                                            keyboardType = KeyboardType.Uri,
-                                            imeAction = ImeAction.Go,
-                                        ),
-                                        keyboardActions = KeyboardActions(onGo = { completion?.let(onSuggestion) ?: onGo() }),
-                                        decorationBox = { innerTextField ->
-                                            Box(contentAlignment = Alignment.CenterStart) {
-                                                if (fieldValue.text.isEmpty()) {
-                                                    Text(
-                                                        text = stringResource(R.string.address_hint),
-                                                        style = MaterialTheme.typography.bodyMedium,
-                                                        color = scheme.onSurfaceVariant,
-                                                        maxLines = 1,
-                                                        overflow = TextOverflow.Ellipsis,
-                                                    )
-                                                }
-                                                if (site != null) {
-                                                    // Cut the start, so a long subdomain cannot hide the real domain.
-                                                    Text(
-                                                        text = site,
-                                                        style = MaterialTheme.typography.bodyMedium,
-                                                        color = scheme.onSurface,
-                                                        maxLines = 1,
-                                                        overflow = TextOverflow.StartEllipsis,
-                                                    )
-                                                }
-                                                Box(Modifier.alpha(if (site == null) 1f else 0f)) { innerTextField() }
-                                            }
-                                        },
-                                    )
+                                        )
+                                    }
                                     if (!addressFocused) {
                                         Box(
                                             modifier = Modifier
