@@ -2,6 +2,7 @@ package com.pov.browser
 
 import android.content.Intent
 import android.net.Uri
+import android.webkit.WebChromeClient
 import android.webkit.WebResourceRequest
 import android.webkit.WebResourceResponse
 import android.webkit.WebView
@@ -360,12 +361,14 @@ fun ExtensionPageDialog(
                                 ),
                                 ExtensionScripts.HOST_BRIDGE,
                             )
-                            if (WebViewFeature.isFeatureSupported(WebViewFeature.DOCUMENT_START_SCRIPT)) {
-                                WebViewCompat.addDocumentStartJavaScript(
-                                    this,
-                                    ExtensionScripts.hostShim(extensionId, token, baseUrl),
-                                    setOf("*"),
-                                )
+                            webChromeClient = object : WebChromeClient() {
+                                override fun onConsoleMessage(consoleMessage: android.webkit.ConsoleMessage): Boolean {
+                                    android.util.Log.w(
+                                        "PovExtensions",
+                                        "page $extensionId: ${consoleMessage.message()} (${consoleMessage.sourceId()}:${consoleMessage.lineNumber()})",
+                                    )
+                                    return true
+                                }
                             }
                             webViewClient = object : WebViewClient() {
                                 override fun shouldInterceptRequest(
@@ -388,7 +391,27 @@ fun ExtensionPageDialog(
                                     }.getOrDefault(false)
                                 }
                             }
-                            loadUrl(if (path.startsWith("http")) path else baseUrl + path.removePrefix("/"))
+                            val queryLess = path.substringBefore('?').substringBefore('#').removePrefix("/")
+                            val htmlFile = manager.extensionFile(extensionId, queryLess)
+                            val html = if (htmlFile != null && htmlFile.isFile && htmlFile.extension.lowercase() in setOf("html", "htm")) {
+                                htmlFile.readText()
+                            } else {
+                                null
+                            }
+                            val fullUrl = if (path.startsWith("http")) path else baseUrl + path.removePrefix("/")
+                            if (html != null) {
+                                val shimScript = "<script>" + ExtensionScripts.hostShim(extensionId, token, baseUrl) + "</script>"
+                                val headTag = Regex("<head[^>]*>", RegexOption.IGNORE_CASE)
+                                val head = headTag.find(html)
+                                val injected = if (head != null) {
+                                    html.substring(0, head.range.last + 1) + shimScript + html.substring(head.range.last + 1)
+                                } else {
+                                    shimScript + html
+                                }
+                                loadDataWithBaseURL(fullUrl, injected, "text/html", "utf-8", null)
+                            } else {
+                                loadUrl(fullUrl)
+                            }
                         }
                     },
                     onRelease = { webView ->

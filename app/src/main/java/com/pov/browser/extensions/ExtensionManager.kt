@@ -4,6 +4,8 @@ import android.content.Context
 import android.content.SharedPreferences
 import android.os.Handler
 import android.os.Looper
+import android.util.Log
+import android.webkit.WebChromeClient
 import android.webkit.WebResourceRequest
 import android.webkit.WebResourceResponse
 import android.webkit.WebView
@@ -83,7 +85,30 @@ class ExtensionManager private constructor(private val appContext: Context) {
     @Volatile
     var tabMessageRequest: ((Long, String, String, String) -> Unit)? = null
 
-    private class BackgroundHost(val webView: WebView, val token: String)
+    private class BackgroundHost(val webView: WebView, val token: String) {
+        var ready = false
+        val queued = mutableListOf<Pair<String, String>>()
+    }
+
+    /** Called by the background page once its scripts finished executing. */
+    fun backgroundReady(extensionId: String, token: String) {
+        mainHandler.post {
+            val host = backgroundHosts[extensionId] ?: return@post
+            if (host.token != token || host.ready) return@post
+            host.ready = true
+            val pending = host.queued.toList()
+            host.queued.clear()
+            for ((requestId, messageJson) in pending) dispatchToBackground(host, requestId, messageJson)
+        }
+    }
+
+    private fun dispatchToBackground(host: BackgroundHost, requestId: String, messageJson: String) {
+        host.webView.evaluateJavascript(
+            "window.__povExtensionMessageDispatch&&window.__povExtensionMessageDispatch(" +
+                "${JSONObject.quote(requestId)},${JSONObject.quote(messageJson)})",
+            null,
+        )
+    }
 
     init {
         load()
@@ -315,22 +340,31 @@ class ExtensionManager private constructor(private val appContext: Context) {
         )
         backgroundHosts[extension.id] = BackgroundHost(webView, token)
         val baseUrl = ExtensionScripts.baseUrl(extension.id)
+        webView.webChromeClient = object : WebChromeClient() {
+            override fun onConsoleMessage(consoleMessage: android.webkit.ConsoleMessage): Boolean {
+                Log.w(
+                    "PovExtensions",
+                    "bg ${extension.id}: ${consoleMessage.message()} (${consoleMessage.sourceId()}:${consoleMessage.lineNumber()})",
+                )
+                return true
+            }
+        }
         webView.webViewClient = object : WebViewClient() {
             override fun shouldInterceptRequest(
                 view: WebView,
                 request: WebResourceRequest,
             ): WebResourceResponse? = serveExtensionAsset(this@ExtensionManager, request.url.toString())
         }
+        val readyCall = ";window.__povExtensionInstalled&&window.__povExtensionInstalled();window.__povExtensionReady&&window.__povExtensionReady();"
         val html = buildString {
             append("<!doctype html><html><head><meta charset=\"utf-8\"></head><body>")
             append("<script>").append(ExtensionScripts.hostShim(extension.id, token, baseUrl)).append("</script>")
             if (extension.backgroundModule) {
                 append("<script type=\"module\">import ")
                     .append(JSONObject.quote(script.removePrefix("/")))
-                    .append(";window.__povExtensionInstalled&&window.__povExtensionInstalled();</script>")
+                    .append(readyCall).append("</script>")
             } else {
-                append("<script>").append(code).append("</script>")
-                append("<script>window.__povExtensionInstalled&&window.__povExtensionInstalled();</script>")
+                append("<script>").append(code).append(readyCall).append("</script>")
             }
             append("</body></html>")
         }
@@ -362,11 +396,14 @@ class ExtensionManager private constructor(private val appContext: Context) {
                 deliver(requestId, "null")
                 return@post
             }
-            host.webView.evaluateJavascript(
-                "window.__povExtensionMessageDispatch&&window.__povExtensionMessageDispatch(" +
-                    "${JSONObject.quote(requestId)},${JSONObject.quote(messageJson)})",
-                null,
-            )
+            if (!host.ready) {
+                host.queued.add(requestId to messageJson)
+                mainHandler.postDelayed({
+                    if (pendingRuntimeReplies.remove(requestId) != null) deliver(requestId, "null")
+                }, 8000)
+            } else {
+                dispatchToBackground(host, requestId, messageJson)
+            }
         }
     }
 

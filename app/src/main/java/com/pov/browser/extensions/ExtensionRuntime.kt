@@ -147,6 +147,9 @@ class ExtensionHostBridge(
     }
 
     @JavascriptInterface
+    fun backgroundReady(token: String, id: String) = manager.backgroundReady(id, token)
+
+    @JavascriptInterface
     fun sendReply(token: String, id: String, requestId: String, responseJson: String) {
         if (token == this.token) manager.deliverRuntimeReply(requestId, responseJson)
     }
