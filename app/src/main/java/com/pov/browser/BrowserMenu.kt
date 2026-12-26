@@ -38,6 +38,7 @@ import androidx.compose.runtime.rememberCoroutineScope
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.draw.alpha
+import androidx.compose.ui.graphics.ImageBitmap
 import androidx.compose.ui.res.painterResource
 import androidx.compose.ui.res.stringResource
 import androidx.compose.ui.semantics.Role
@@ -249,6 +250,7 @@ private fun ExtensionTiles(extensions: ExtensionHost, run: (() -> Unit) -> () ->
     val items = extensions.menuItems(MenuPlace.PAGE).map { (extension, item) ->
         Tile(
             iconRes = R.drawable.ic_extension,
+            image = extensions.iconOf(extension),
             label = item.title,
             onClick = run { extensions.click(extension, item) },
             enabled = extensions.canClick(extension, item),
@@ -267,6 +269,8 @@ private class Tile(
     val enabled: Boolean = true,
     val active: Boolean? = null,
     val description: String = label,
+    /** Shown in its own colors instead of [iconRes]. */
+    val image: ImageBitmap? = null,
 )
 
 /** Rows of tiles that look like one card. */
@@ -320,7 +324,7 @@ private fun TileButton(tile: Tile, topStart: Boolean, topEnd: Boolean, bottomSta
             horizontalAlignment = Alignment.CenterHorizontally,
             verticalArrangement = Arrangement.spacedBy(6.dp, Alignment.CenterVertically),
         ) {
-            Icon(painterResource(tile.iconRes), contentDescription = null, modifier = Modifier.size(22.dp))
+            ExtensionIcon(tile.image, 22.dp, tile.iconRes)
             Text(
                 text = tile.label,
                 modifier = Modifier.semantics { contentDescription = tile.description },

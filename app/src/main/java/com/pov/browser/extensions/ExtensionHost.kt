@@ -1,6 +1,7 @@
 package com.pov.browser.extensions
 
 import android.annotation.SuppressLint
+import android.graphics.BitmapFactory
 import android.os.Handler
 import android.os.Looper
 import android.webkit.RenderProcessGoneDetail
@@ -14,6 +15,8 @@ import androidx.compose.runtime.getValue
 import androidx.compose.runtime.mutableStateListOf
 import androidx.compose.runtime.mutableStateOf
 import androidx.compose.runtime.setValue
+import androidx.compose.ui.graphics.ImageBitmap
+import androidx.compose.ui.graphics.asImageBitmap
 import androidx.webkit.JavaScriptReplyProxy
 import androidx.webkit.ScriptHandler
 import androidx.webkit.WebViewCompat
@@ -139,6 +142,7 @@ class ExtensionHost(private val activity: ComponentActivity, profileId: String, 
             old?.takeIf { it.enabled }?.let(::start)
             throw e
         }
+        icons.keys.removeAll { it.first == new.id }
         put(new)
         if (new.enabled) start(new)
         // An update changes only the theme that came with the extension, not one the user chose in it.
@@ -164,6 +168,7 @@ class ExtensionHost(private val activity: ComponentActivity, profileId: String, 
         if (extension.enabled) reloadIfTouched(extension)
         installed.removeAll { it.id == extension.id }
         data.remove(extension.id)
+        icons.keys.removeAll { it.first == extension.id }
         savedTimers.remove(extension.id)
         write { store.remove(extension.id) }
     }
@@ -318,6 +323,14 @@ class ExtensionHost(private val activity: ComponentActivity, profileId: String, 
     }
 
     // ---- Menus ----
+
+    /** By extension and version, as an update may bring another one. */
+    private val icons = mutableMapOf<Pair<String, String>, ImageBitmap?>()
+
+    /** Null when the extension has no picture of its own, or none that can be read. */
+    fun iconOf(extension: InstalledExtension): ImageBitmap? = icons.getOrPut(extension.id to extension.manifest.version) {
+        extension.manifest.icon?.let { file -> runCatching { store.readBytes(extension.id, file) }.getOrNull() }?.let(::decodeIcon)
+    }
 
     fun menuItems(place: MenuPlace): List<Pair<InstalledExtension, ExtensionMenuItem>> = installed.filter { it.enabled }
         .flatMap { extension -> extension.manifest.menu.filter { place in it.places }.map { extension to it } }
@@ -652,6 +665,17 @@ class ExtensionHost(private val activity: ComponentActivity, profileId: String, 
             "media-src data: blob:; font-src data:; form-action 'none'; base-uri 'none'; webrtc 'block'"
     }
 }
+
+/** Reads only as many pixels as are shown, however large the picture says it is. */
+internal fun decodeIcon(bytes: ByteArray): ImageBitmap? {
+    val options = BitmapFactory.Options().apply { inJustDecodeBounds = true }
+    BitmapFactory.decodeByteArray(bytes, 0, bytes.size, options)
+    options.inSampleSize = (maxOf(options.outWidth, options.outHeight) / ICON_PX).coerceAtLeast(1)
+    options.inJustDecodeBounds = false
+    return BitmapFactory.decodeByteArray(bytes, 0, bytes.size, options)?.asImageBitmap()
+}
+
+private const val ICON_PX = 192
 
 /** An address that no server can have. */
 internal fun extensionOrigin(id: String): String = "https://$id.pov-extension.invalid"

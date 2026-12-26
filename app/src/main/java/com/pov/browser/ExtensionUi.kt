@@ -4,6 +4,7 @@ import android.Manifest
 import android.content.pm.PackageManager
 import android.os.Build
 import androidx.activity.compose.BackHandler
+import androidx.annotation.DrawableRes
 import androidx.activity.compose.rememberLauncherForActivityResult
 import androidx.activity.result.contract.ActivityResultContracts
 import androidx.compose.foundation.Image
@@ -27,6 +28,7 @@ import androidx.compose.foundation.layout.windowInsetsPadding
 import androidx.compose.foundation.lazy.LazyColumn
 import androidx.compose.foundation.lazy.items
 import androidx.compose.foundation.rememberScrollState
+import androidx.compose.foundation.selection.toggleable
 import androidx.compose.foundation.text.KeyboardActions
 import androidx.compose.foundation.text.KeyboardOptions
 import androidx.compose.foundation.verticalScroll
@@ -34,6 +36,7 @@ import androidx.compose.material3.AlertDialog
 import androidx.compose.material3.Button
 import androidx.compose.material3.CircularProgressIndicator
 import androidx.compose.material3.Icon
+import androidx.compose.material3.LocalContentColor
 import androidx.compose.material3.MaterialTheme
 import androidx.compose.material3.OutlinedButton
 import androidx.compose.material3.OutlinedTextField
@@ -48,6 +51,9 @@ import androidx.compose.runtime.remember
 import androidx.compose.runtime.setValue
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
+import androidx.compose.ui.graphics.Color
+import androidx.compose.ui.graphics.FilterQuality
+import androidx.compose.ui.graphics.ImageBitmap
 import androidx.compose.ui.graphics.asImageBitmap
 import androidx.compose.ui.input.pointer.pointerInput
 import androidx.compose.ui.layout.ContentScale
@@ -62,6 +68,7 @@ import androidx.compose.ui.semantics.semantics
 import androidx.compose.ui.text.input.ImeAction
 import androidx.compose.ui.text.input.KeyboardCapitalization
 import androidx.compose.ui.text.input.KeyboardType
+import androidx.compose.ui.unit.Dp
 import androidx.compose.ui.unit.dp
 import androidx.compose.ui.viewinterop.AndroidView
 import androidx.compose.ui.zIndex
@@ -70,6 +77,7 @@ import com.pov.browser.extensions.ExtensionHost
 import com.pov.browser.extensions.ExtensionOffer
 import com.pov.browser.extensions.InstalledExtension
 import com.pov.browser.extensions.PageCapture
+import com.pov.browser.extensions.decodeIcon
 
 /** The extensions of the profile, and the way to add more. */
 @Composable
@@ -127,13 +135,20 @@ fun ExtensionsPanel(extensions: ExtensionHost, onClose: () -> Unit) {
             for (extension in extensions.installed) {
                 val manifest = extension.manifest
                 SettingGroup {
-                    SettingRow(
-                        title = manifest.name,
-                        value = listOf("${manifest.version} · ${extension.repo}", manifest.description).filter { it.isNotEmpty() }.joinToString("\n"),
-                        checked = extension.enabled && extensions.supported,
-                        enabled = extensions.supported,
-                        onCheckedChange = { extensions.setEnabled(extension, it) },
-                    )
+                    val on = extension.enabled && extensions.supported
+                    SettingRowFrame(
+                        Modifier.toggleable(on, enabled = extensions.supported, role = Role.Switch) { extensions.setEnabled(extension, it) },
+                    ) {
+                        ExtensionIcon(extensions.iconOf(extension), 32.dp, tint = scheme.onSurfaceVariant)
+                        Spacer(Modifier.width(16.dp))
+                        SettingText(
+                            title = manifest.name,
+                            value = listOf("${manifest.version} · ${extension.repo}", manifest.description).filter { it.isNotEmpty() }.joinToString("\n"),
+                            modifier = Modifier.weight(1f),
+                        )
+                        Spacer(Modifier.width(12.dp))
+                        PovSwitch(on, onCheckedChange = null, enabled = extensions.supported)
+                    }
                     extension.latest?.let { latest ->
                         ActionRow(R.drawable.ic_download, stringResource(R.string.extension_update, latest), enabled = !extensions.busy && extensions.supported) {
                             extensions.look(extension.repo)
@@ -171,6 +186,16 @@ private fun ActionRow(icon: Int, label: String, enabled: Boolean, onClick: () ->
     }
 }
 
+/** The picture of an extension in its own colors, or the [fallback] in [tint]. */
+@Composable
+internal fun ExtensionIcon(image: ImageBitmap?, size: Dp, @DrawableRes fallback: Int = R.drawable.ic_extension, tint: Color = LocalContentColor.current) {
+    if (image == null) {
+        Icon(painterResource(fallback), contentDescription = null, modifier = Modifier.size(size), tint = tint)
+    } else {
+        Image(image, contentDescription = null, modifier = Modifier.size(size), filterQuality = FilterQuality.Medium)
+    }
+}
+
 /** What the user agrees to. */
 @Composable
 private fun OfferDialog(offer: ExtensionOffer, onAccept: () -> Unit, onDecline: () -> Unit) {
@@ -180,8 +205,10 @@ private fun OfferDialog(offer: ExtensionOffer, onAccept: () -> Unit, onDecline: 
         manifest.everySite -> stringResource(R.string.extension_every_site)
         else -> stringResource(R.string.extension_some_sites, manifest.matches.joinToString { it.text })
     }
+    val icon = remember(offer) { manifest.icon?.let(offer.extension.files::get)?.let(::decodeIcon) }
     AlertDialog(
         onDismissRequest = onDecline,
+        icon = { ExtensionIcon(icon, 40.dp) },
         title = { Text(stringResource(if (offer.old == null) R.string.extension_install_title else R.string.extension_update_title, manifest.name)) },
         text = {
             Column(Modifier.verticalScroll(rememberScrollState()), verticalArrangement = Arrangement.spacedBy(12.dp)) {

@@ -31,6 +31,7 @@ data class ExtensionManifest(
     val name: String,
     val version: String,
     val description: String,
+    val icon: String?,
     val matches: List<MatchPattern>,
     val permissions: Set<ExtensionPermission>,
     val script: String?,
@@ -42,7 +43,7 @@ data class ExtensionManifest(
     val menu: List<ExtensionMenuItem>,
     val theme: ExtensionTheme?,
 ) {
-    val files: List<String> get() = listOfNotNull(script, style, panel, background)
+    val files: List<String> get() = listOfNotNull(icon, script, style, panel, background)
     val everySite: Boolean get() = matches.any { it.everySite }
 
     fun matches(url: String?): Boolean = url != null && matches.any { it.matches(url) }
@@ -82,6 +83,7 @@ data class ExtensionManifest(
                 name = json.getString("name").trim().take(60),
                 version = version,
                 description = json.optString("description").trim().take(300),
+                icon = json.file("icon", ".png"),
                 matches = json.strings("matches").map(MatchPattern::parse),
                 permissions = permissions,
                 script = content?.file("js", ".js"),

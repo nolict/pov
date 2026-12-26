@@ -63,6 +63,8 @@ class ExtensionStore(private val root: File) {
 
     fun read(id: String, file: String): String = File(root, "$id/$PACKAGE/$file").readText()
 
+    fun readBytes(id: String, file: String): ByteArray = File(root, "$id/$PACKAGE/$file").readBytes()
+
     fun data(id: String): JSONObject = json(File(root, "$id/data.json"))
 
     fun saveData(id: String, data: JSONObject) = write(File(root, "$id/data.json"), data)

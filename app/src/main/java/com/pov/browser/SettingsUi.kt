@@ -303,7 +303,7 @@ internal fun SettingRowFrame(action: Modifier, content: @Composable androidx.com
 }
 
 @Composable
-private fun SettingText(title: String, value: String, modifier: Modifier) {
+internal fun SettingText(title: String, value: String, modifier: Modifier) {
     Column(modifier) {
         Text(title, style = MaterialTheme.typography.bodyLarge)
         Text(
