@@ -16,6 +16,8 @@ import com.pov.browser.download.DownloadState
 import com.pov.browser.download.Downloads
 import com.pov.browser.download.HttpRules
 import kotlin.concurrent.thread
+import kotlinx.coroutines.Dispatchers
+import kotlinx.coroutines.withContext
 
 /** Downloads the user still has to confirm, and what can be done with the finished ones. */
 class DownloadOffers(private val activity: Activity, private val profileId: String, private val downloads: Downloads) {
@@ -67,6 +69,28 @@ class DownloadOffers(private val activity: Activity, private val profileId: Stri
             continues = null,
             file = page.file,
         )
+    }
+
+    /** A file an extension made. The user confirms it like any other. */
+    suspend fun offerText(name: String, text: String, mimeType: String, pageUrl: String?): Boolean {
+        if (offered != null) return false
+        val file = downloads.newPageFile()
+        val written = withContext(Dispatchers.IO) { runCatching { file.writeText(text) }.isSuccess }
+        if (!written || disposed || offered != null) {
+            file.delete()
+            return false
+        }
+        offered = PendingDownload(
+            url = "blob:",
+            pageUrl = pageUrl,
+            fileName = if (name.isBlank()) fileNameOf("", null, mimeType) else sanitizeFileName(name),
+            mimeType = mimeType.substringBefore(';').ifBlank { null },
+            userAgent = null,
+            size = file.length(),
+            continues = null,
+            file = file,
+        )
+        return true
     }
 
     fun start(pending: PendingDownload, name: String) {

@@ -75,6 +75,7 @@ import androidx.compose.ui.zIndex
 import com.pov.browser.extensions.CapturedPage
 import com.pov.browser.extensions.ExtensionHost
 import com.pov.browser.extensions.ExtensionOffer
+import com.pov.browser.extensions.ExtensionPanel
 import com.pov.browser.extensions.InstalledExtension
 import com.pov.browser.extensions.PageCapture
 import com.pov.browser.extensions.decodeIcon
@@ -148,6 +149,9 @@ fun ExtensionsPanel(extensions: ExtensionHost, onClose: () -> Unit) {
                         )
                         Spacer(Modifier.width(12.dp))
                         PovSwitch(on, onCheckedChange = null, enabled = extensions.supported)
+                    }
+                    if (on && manifest.settings != null) {
+                        ActionRow(R.drawable.ic_settings, stringResource(R.string.settings), enabled = true) { extensions.openSettings(extension) }
                     }
                     extension.latest?.let { latest ->
                         ActionRow(R.drawable.ic_download, stringResource(R.string.extension_update, latest), enabled = !extensions.busy && extensions.supported) {
@@ -224,14 +228,14 @@ private fun OfferDialog(offer: ExtensionOffer, onAccept: () -> Unit, onDecline: 
     )
 }
 
-/** The panel of one extension. */
+/** One page of an extension. */
 @Composable
-internal fun ExtensionPagePanel(extensions: ExtensionHost, extension: InstalledExtension) {
+internal fun ExtensionPagePanel(extensions: ExtensionHost, panel: ExtensionPanel) {
     Column(Modifier.fillMaxSize()) {
-        PanelHeader(title = extension.manifest.name, onClose = extensions::closePanel)
+        PanelHeader(title = panel.extension.manifest.name, onClose = extensions::closePanel)
         AndroidView(
             modifier = Modifier.fillMaxWidth().weight(1f),
-            factory = { extensions.createPanelView(extension) },
+            factory = { extensions.createPanelView(panel) },
             onRelease = { it.destroy() },
         )
     }

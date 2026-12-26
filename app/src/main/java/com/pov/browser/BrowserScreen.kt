@@ -428,7 +428,12 @@ fun BrowserScreen(
                             onLicenses = { panel = Panel.Licenses },
                             onClose = { panel = null },
                         )
-                        Panel.Extensions -> controller.extensions?.let { ExtensionsPanel(it, onClose = { panel = null }) }
+                        Panel.Extensions -> controller.extensions?.let {
+                            ExtensionsPanel(it, onClose = { panel = null })
+                            // The page of an extension opened another tab.
+                            val tab = remember { controller.activeTabId }
+                            LaunchedEffect(controller.activeTabId) { if (controller.activeTabId != tab) panel = null }
+                        }
                         Panel.SearchShortcuts -> SearchShortcutsPanel(controller, onClose = { panel = Panel.Settings })
                         Panel.Adblock -> AdblockPanel(
                             controller = controller,
@@ -468,9 +473,9 @@ fun BrowserScreen(
         }
         BackHandler(enabled = controller.reader != null, onBack = controller::closeReader)
         controller.extensions?.let { extensions ->
-            SlidingPanel(extensions.openPanel) { extension ->
+            SlidingPanel(extensions.openPanel) { page ->
                 Surface(modifier = Modifier.fillMaxSize(), color = MaterialTheme.colorScheme.background) {
-                    Box(Modifier.fillMaxSize().windowInsetsPadding(WindowInsets.safeDrawing)) { ExtensionPagePanel(extensions, extension) }
+                    Box(Modifier.fillMaxSize().windowInsetsPadding(WindowInsets.safeDrawing)) { key(page) { ExtensionPagePanel(extensions, page) } }
                 }
             }
             BackHandler(enabled = extensions.openPanel != null, onBack = extensions::closePanel)

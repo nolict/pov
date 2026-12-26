@@ -2,9 +2,13 @@ package com.pov.browser.extensions
 
 import android.annotation.SuppressLint
 import android.graphics.BitmapFactory
+import android.net.Uri
+import android.view.ViewGroup
 import android.os.Handler
 import android.os.Looper
 import android.webkit.RenderProcessGoneDetail
+import android.webkit.ValueCallback
+import android.webkit.WebChromeClient
 import android.webkit.WebResourceRequest
 import android.webkit.WebResourceResponse
 import android.webkit.WebSettings
@@ -17,12 +21,18 @@ import androidx.compose.runtime.mutableStateOf
 import androidx.compose.runtime.setValue
 import androidx.compose.ui.graphics.ImageBitmap
 import androidx.compose.ui.graphics.asImageBitmap
+import androidx.webkit.JavaScriptExecutionException
 import androidx.webkit.JavaScriptReplyProxy
 import androidx.webkit.ScriptHandler
 import androidx.webkit.WebViewCompat
 import androidx.webkit.WebViewFeature
+import androidx.webkit.WebViewOutcomeReceiver
 import com.pov.browser.BrowserController
+import com.pov.browser.BrowserTab
+import com.pov.browser.FileRequest
 import com.pov.browser.R
+import com.pov.browser.external.ExternalLinkDecision
+import com.pov.browser.external.ExternalLinkPolicy
 import com.pov.browser.toast
 import java.io.IOException
 import java.util.concurrent.Executors
@@ -39,6 +49,9 @@ import org.json.JSONObject
 
 /** An extension the user may install; [old] is set when an update asks for more than the installed version. */
 class ExtensionOffer(val extension: ExtensionPackage, val old: InstalledExtension?)
+
+/** A page of an extension on the screen; each opening is another one, also of the same page. */
+class ExtensionPanel(val extension: InstalledExtension, val page: String)
 
 /** Runs the extensions of one profile: their scripts in pages, their panel and their background script. */
 class ExtensionHost(private val activity: ComponentActivity, profileId: String, private val browser: BrowserController) {
@@ -168,6 +181,7 @@ class ExtensionHost(private val activity: ComponentActivity, profileId: String, 
         if (extension.enabled) reloadIfTouched(extension)
         installed.removeAll { it.id == extension.id }
         data.remove(extension.id)
+        dataSizes.remove(extension.id)
         icons.keys.removeAll { it.first == extension.id }
         savedTimers.remove(extension.id)
         write { store.remove(extension.id) }
@@ -240,7 +254,7 @@ class ExtensionHost(private val activity: ComponentActivity, profileId: String, 
             }
             contentPorts.remove(tabId to id)
         }
-        if (openPanel?.id == id) closePanel()
+        if (openPanel?.extension?.id == id) closePanel()
         sleep(id)
         timers.keys.filter { it.first == id }.forEach { key -> timers.remove(key)?.let(main::removeCallbacks) }
         if (themeOwner == id) useTheme(null, null)
@@ -311,7 +325,7 @@ class ExtensionHost(private val activity: ComponentActivity, profileId: String, 
     }
 
     private fun makePov(manifest: ExtensionManifest, place: Place): String {
-        val info = JSONObject().put("id", manifest.id).put("version", manifest.version).put("apiVersion", API_VERSION)
+        val info = JSONObject().put("id", manifest.id).put("version", manifest.version).put("apiVersion", API_VERSION).put("maxMessage", MAX_MESSAGE)
         return "(\n$runtime\n)($PORT, '${place.name.lowercase()}', $info)"
     }
 
@@ -350,22 +364,24 @@ class ExtensionHost(private val activity: ComponentActivity, profileId: String, 
 
     // ---- Panels ----
 
-    var openPanel by mutableStateOf<InstalledExtension?>(null)
+    var openPanel by mutableStateOf<ExtensionPanel?>(null)
         private set
     private var panelPort: JavaScriptReplyProxy? = null
 
-    private fun showPanel(extension: InstalledExtension) {
-        if (extension.manifest.panel != null) openPanel = extension
+    private fun showPanel(extension: InstalledExtension, page: String? = extension.manifest.panel) {
+        if (page != null) openPanel = ExtensionPanel(extension, page)
     }
+
+    fun openSettings(extension: InstalledExtension) = showPanel(extension, extension.manifest.settings)
 
     fun closePanel() {
         openPanel = null
     }
 
-    fun createPanelView(extension: InstalledExtension): WebView {
+    fun createPanelView(panel: ExtensionPanel): WebView {
         panelPort = null
-        return extensionView(extension, Place.PANEL) {
-            if (openPanel?.id == extension.id) closePanel()
+        return extensionView(panel.extension, Place.PANEL, panel.page, { openPanel === panel }) {
+            if (openPanel === panel) closePanel()
         }
     }
 
@@ -380,7 +396,9 @@ class ExtensionHost(private val activity: ComponentActivity, profileId: String, 
     private val sleeps = mutableMapOf<String, Runnable>()
 
     private fun wake(extension: InstalledExtension): Background {
-        val background = backgrounds.getOrPut(extension.id) { Background(extensionView(extension, Place.BACKGROUND) { sleep(extension.id) }) }
+        val background = backgrounds.getOrPut(extension.id) {
+            Background(extensionView(extension, Place.BACKGROUND, "", { backgrounds[extension.id]?.view === it }) { sleep(extension.id) })
+        }
         stayAwake(extension.id)
         return background
     }
@@ -401,49 +419,76 @@ class ExtensionHost(private val activity: ComponentActivity, profileId: String, 
         background.port?.postMessage(event.toString()) ?: background.waiting.add(event.toString())
     }
 
-    /** A page of the extension itself. It has no way into the network. */
+    /** A page of the extension itself. Without the permission it has no way into the network. */
     @SuppressLint("SetJavaScriptEnabled")
-    private fun extensionView(extension: InstalledExtension, place: Place, onGone: () -> Unit): WebView {
+    private fun extensionView(extension: InstalledExtension, place: Place, page: String, isCurrent: (WebView) -> Boolean, onGone: () -> Unit): WebView {
+        val network = ExtensionPermission.NETWORK in extension.manifest.permissions
         val view = WebView(activity)
         browser.useProfile(view)
+        // Otherwise the page takes 100vh as nothing.
+        view.layoutParams = ViewGroup.LayoutParams(ViewGroup.LayoutParams.MATCH_PARENT, ViewGroup.LayoutParams.MATCH_PARENT)
         view.settings.apply {
             javaScriptEnabled = true
             allowFileAccess = false
             allowContentAccess = false
             mixedContentMode = WebSettings.MIXED_CONTENT_NEVER_ALLOW
-            blockNetworkLoads = true
+            blockNetworkLoads = !network
         }
         val origin = extensionOrigin(extension.id)
         WebViewCompat.addWebMessageListener(view, PORT, setOf(origin)) { from, message, _, isMainFrame, reply ->
-            val current = if (place == Place.PANEL) openPanel?.id == extension.id else backgrounds[extension.id]?.view === from
-            if (isMainFrame && current) receive(Port(extension.id, place, null, reply), message.data)
+            if (isMainFrame && isCurrent(from)) receive(Port(extension.id, place, null, reply), message.data)
         }
         view.webViewClient = object : WebViewClient() {
-            override fun shouldInterceptRequest(view: WebView, request: WebResourceRequest): WebResourceResponse =
-                runCatching { answer(extension.manifest, place, request.url.toString().removePrefix("$origin/")) }.getOrNull()
+            override fun shouldInterceptRequest(view: WebView, request: WebResourceRequest): WebResourceResponse? {
+                val url = request.url.toString()
+                // The policy of the page keeps this to pictures, media, fonts and frames.
+                if (network && url.startsWith("https://") && !url.startsWith("$origin/")) return null
+                return runCatching { answer(extension.manifest, place, url.removePrefix("$origin/").substringBefore('#').substringBefore('?')) }.getOrNull()
                     ?: WebResourceResponse("text/plain", "utf-8", 404, "Not Found", emptyMap(), "".byteInputStream())
+            }
 
-            override fun shouldOverrideUrlLoading(view: WebView, request: WebResourceRequest): Boolean = true
+            override fun shouldOverrideUrlLoading(view: WebView, request: WebResourceRequest): Boolean {
+                if (!request.isForMainFrame) return false
+                val url = request.url.toString()
+                if (place == Place.PANEL && url.startsWith("$origin/")) return false
+                val mayOpen = ExtensionPermission.TABS in extension.manifest.permissions
+                if (place == Place.PANEL && isCurrent(view) && request.hasGesture() && mayOpen) runCatching { openTab(url, here = false) }
+                return true
+            }
 
             override fun onRenderProcessGone(view: WebView, detail: RenderProcessGoneDetail): Boolean {
                 main.post(onGone)
                 return true
             }
         }
-        view.loadUrl("$origin/")
+        if (place == Place.PANEL) {
+            view.webChromeClient = object : WebChromeClient() {
+                override fun onShowFileChooser(view: WebView, callback: ValueCallback<Array<Uri>>, params: FileChooserParams): Boolean {
+                    val multiple = params.mode == FileChooserParams.MODE_OPEN_MULTIPLE
+                    if (!isCurrent(view) || !multiple && params.mode != FileChooserParams.MODE_OPEN) return false
+                    browser.askForFiles(FileRequest(browser.activeTabId, params.acceptTypes.orEmpty().toList(), multiple, callback))
+                    return true
+                }
+            }
+        }
+        view.loadUrl("$origin/$page")
         return view
     }
 
     /** Runs on a thread of the WebView. */
     private fun answer(manifest: ExtensionManifest, place: Place, path: String): WebResourceResponse? {
-        val background = manifest.background
-        val (type, body) = when {
-            path.isEmpty() -> "text/html" to "<!doctype html><script>globalThis.pov = ${makePov(manifest, place)};</script>" +
-                if (place == Place.PANEL) store.read(manifest.id, checkNotNull(manifest.panel)) else "<script src=\"$background\"></script>"
-            place == Place.BACKGROUND && path == background -> "text/javascript" to store.read(manifest.id, background)
-            else -> return null
+        val name = path.ifEmpty { checkNotNull(manifest.background) }
+        if (name !in manifest.files) return null
+        val network = ExtensionPermission.NETWORK in manifest.permissions
+        val pov = "<!doctype html><script>${if (network) "" else NO_WEBRTC}globalThis.pov = ${makePov(manifest, place)};</script>"
+        val body = when {
+            path.isEmpty() -> "$pov<script src=\"$name\"></script>".toByteArray()
+            name.endsWith(".html") -> (pov + store.read(manifest.id, name)).toByteArray()
+            else -> store.readBytes(manifest.id, name)
         }
-        return WebResourceResponse(type, "utf-8", 200, "OK", mapOf("Content-Security-Policy" to PAGE_POLICY), body.byteInputStream())
+        val type = if (path.isEmpty()) "text/html" else FILE_TYPES.getValue(name.substringAfterLast('.'))
+        val policy = if (network) NETWORK_PAGE_POLICY else PAGE_POLICY
+        return WebResourceResponse(type, "utf-8", 200, "OK", mapOf("Content-Security-Policy" to policy), body.inputStream())
     }
 
     // ---- Calls ----
@@ -502,14 +547,16 @@ class ExtensionHost(private val activity: ComponentActivity, profileId: String, 
         }
         if (permission != null && permission !in extension.manifest.permissions) return fail("Missing permission: ${permission.key}")
         when (api) {
-            "message.send" -> ask(extension, port, args.opt("data"), respond)
+            "message.send" -> ask(extension, port, args.opt("data"), args.optLong("tabId", browser.activeTabId), respond)
             "panel.open" -> {
                 if (port.place == Place.CONTENT && port.tabId != browser.activeTabId) return fail("The tab is not open")
-                showPanel(extension)
+                val page = args.optString("page").ifEmpty { extension.manifest.panel.orEmpty() }
+                if (page.substringBefore('#').substringBefore('?').let { !it.endsWith(".html") || it !in extension.manifest.files }) return fail("No such page: $page")
+                showPanel(extension, page)
                 respond(null)
             }
             "panel.close" -> {
-                if (openPanel?.id == extension.id) closePanel()
+                if (openPanel?.extension?.id == extension.id) closePanel()
                 respond(null)
             }
             "theme.set" -> {
@@ -537,17 +584,84 @@ class ExtensionHost(private val activity: ComponentActivity, profileId: String, 
                 val area = if (api == "capture.area") PageArea.parse(args) else null
                 capture.start(port.reply, asset("capture.js"), wholePage = api == "capture.page", area, respond, fail)
             }
+            "files.run" -> {
+                if (port.place != Place.CONTENT) return fail("Only for pages of the web")
+                val script = readFile(extension, args.getString("name"), ".js")
+                port.reply.executeJavaScript(script, object : WebViewOutcomeReceiver<String, JavaScriptExecutionException> {
+                    override fun onResult(result: String?) = respond(null)
+                    override fun onError(error: JavaScriptExecutionException) = fail(error.message ?: "The script failed")
+                })
+            }
+            "files.read" -> respond(readFile(extension, args.getString("name"), null))
+            "tabs.active" -> respond(browser.activeTab?.let(::describe))
+            "tabs.get" -> respond(browser.tabs.firstOrNull { it.id == args.getLong("tabId") }?.let(::describe))
+            "tabs.open" -> {
+                openTab(args.getString("url"), args.optBoolean("here"))
+                respond(null)
+            }
+            "network.fetch" -> scope.launch {
+                try {
+                    respond(withContext(Dispatchers.IO) { extensionFetch(args, WebSettings.getDefaultUserAgent(activity), MAX_MESSAGE / 2) })
+                } catch (e: IOException) {
+                    fail(e.message ?: "The connection failed")
+                } catch (e: IllegalArgumentException) {
+                    fail(e.message ?: "The request is not valid")
+                } catch (e: JSONException) {
+                    fail(e.message.orEmpty())
+                }
+            }
+            "clipboard.write" -> {
+                // Android refuses texts of about 1 MB and more.
+                val copied = runCatching { browser.links.copyText(args.getString("text")) }.isSuccess
+                if (copied) respond(null) else fail("The text is too large for the clipboard")
+            }
+            "download.save" -> {
+                if (port.place == Place.CONTENT && port.tabId != browser.activeTabId) return fail("The tab is not open")
+                val text = args.getString("text")
+                scope.launch {
+                    val offered = browser.downloadOffers.offerText(args.optString("name"), text, args.optString("type"), browser.activeTab?.url)
+                    if (offered) respond(null) else fail("Could not save the file")
+                }
+            }
             else -> fail("Unknown call: $api")
         }
     }
 
+    private fun readFile(extension: InstalledExtension, name: String, ending: String?): String {
+        if (name !in extension.manifest.files || ending != null && !name.endsWith(ending)) throw InvalidExtension("No such file: $name")
+        return try {
+            store.read(extension.id, name)
+        } catch (_: IOException) {
+            throw InvalidExtension("Could not read $name")
+        }
+    }
+
+    private fun describe(tab: BrowserTab): JSONObject = JSONObject().put("id", tab.id).put("url", tab.url).put("title", tab.title)
+
+    /** Links of other apps take the same way as those in pages, so the user is asked first. */
+    private fun openTab(url: String, here: Boolean) {
+        when {
+            url.startsWith("https://", ignoreCase = true) || url.startsWith("http://", ignoreCase = true) -> {
+                closePanel()
+                if (here) browser.navigate(url) else browser.newTab(url)
+            }
+            !ExternalLinkPolicy.isExternal(url) -> throw InvalidExtension("This address cannot be opened")
+            browser.appLinks.handle(url, tapped = true) == ExternalLinkDecision.DROP -> {
+                activity.toast(R.string.app_link_failed)
+                throw InvalidExtension("No app can open this link")
+            }
+        }
+    }
+
     /** Asks the other parts of the extension; the first answer that is not empty counts. */
-    private fun ask(extension: InstalledExtension, from: Port, data: Any?, respond: (Any?) -> Unit) {
+    private fun ask(extension: InstalledExtension, from: Port, data: Any?, tabId: Long, respond: (Any?) -> Unit) {
         val id = ++lastQuestion
-        val message = event("message", data).put("answer", id)
+        val sender = JSONObject().put("script", from.place.name.lowercase())
+        browser.tabs.firstOrNull { it.id == from.tabId }?.let { sender.put("tab", describe(it)) }
+        val message = event("message", data).put("answer", id).put("from", sender)
         val direct = listOfNotNull(
-            contentPorts[browser.activeTabId to extension.id].takeIf { from.place != Place.CONTENT },
-            panelPort.takeIf { from.place != Place.PANEL && openPanel?.id == extension.id },
+            contentPorts[tabId to extension.id].takeIf { from.place != Place.CONTENT },
+            panelPort.takeIf { from.place != Place.PANEL && openPanel?.extension?.id == extension.id },
         )
         val background = from.place != Place.BACKGROUND && extension.manifest.background != null
         val count = direct.size + if (background) 1 else 0
@@ -579,20 +693,32 @@ class ExtensionHost(private val activity: ComponentActivity, profileId: String, 
     // ---- Data ----
 
     private val data = mutableMapOf<String, JSONObject>()
+    private val dataSizes = mutableMapOf<String, Int>()
 
     private fun dataOf(id: String): JSONObject = data.getOrPut(id) { store.data(id) }
 
+    /** Saved trees are never changed again, so the disk thread can write one while the next is made. */
     private fun changeData(id: String, key: String, value: Any?, respond: (Any?) -> Unit, fail: (String) -> Unit) {
-        val changed = JSONObject(dataOf(id).toString())
+        val old = dataOf(id)
+        val size = dataSizes.getOrPut(id) { old.toString().length } - sizeOf(old.opt(key)) + sizeOf(value)
+        if (size > MAX_DATA) return fail("The storage is full: at most ${MAX_DATA shr 20} MB")
+        val changed = JSONObject()
+        for (name in old.keys()) changed.put(name, old.get(name))
         // JSONObject.put with null removes the key.
         changed.put(key, value)
-        if (changed.toString().length > MAX_DATA) return fail("The storage is full: at most 1 MB")
         data[id] = changed
+        dataSizes[id] = size
         scope.launch {
             val saved = withContext(disk) { runCatching { store.saveData(id, changed) } }
             if (saved.isSuccess) respond(null) else fail("Could not save")
         }
+        val event = event("storage", JSONObject().put("key", key)).toString()
+        for ((place, port) in contentPorts) if (place.second == id) port.postMessage(event)
+        if (openPanel?.extension?.id == id) panelPort?.postMessage(event)
+        backgrounds[id]?.port?.postMessage(event)
     }
+
+    private fun sizeOf(value: Any?): Int = value?.toString()?.length ?: 0
 
     // ---- Timers ----
 
@@ -653,16 +779,28 @@ class ExtensionHost(private val activity: ComponentActivity, profileId: String, 
 
     private companion object {
         const val PORT = "povPort"
-        const val MAX_MESSAGE = 2 shl 20
-        const val MAX_DATA = 1 shl 20
+        const val MAX_MESSAGE = 8 shl 20
+        const val MAX_DATA = 5 shl 20
         const val ANSWER_MS = 30_000L
         const val BACKGROUND_IDLE_MS = 30_000L
         const val UPDATE_CHECK_MS = 24 * 60 * 60 * 1000L
         const val MAX_TIMERS = 10
         const val MIN_TIMER_SECONDS = 30
         const val MAX_TIMER_SECONDS = 7 * 24 * 60 * 60
-        const val PAGE_POLICY = "default-src 'none'; script-src 'self' 'unsafe-inline'; style-src 'unsafe-inline'; img-src data: blob:; " +
-            "media-src data: blob:; font-src data:; form-action 'none'; base-uri 'none'; webrtc 'block'"
+        private const val POLICY_START = "default-src 'none'; script-src 'self' 'unsafe-inline'; style-src 'self' 'unsafe-inline'; " +
+            "form-action 'none'; "
+        const val PAGE_POLICY = POLICY_START + "base-uri 'none'; img-src 'self' data: blob:; media-src data: blob:; font-src data:"
+        const val NETWORK_PAGE_POLICY = POLICY_START + "base-uri 'none'; img-src 'self' data: blob: https:; media-src data: blob: https:; " +
+            "font-src data: https:; frame-src https:"
+        /** Neither the policy nor blockNetworkLoads stops these. */
+        const val NO_WEBRTC = "delete globalThis.RTCPeerConnection; delete globalThis.webkitRTCPeerConnection; "
+        val FILE_TYPES = mapOf(
+            "html" to "text/html",
+            "js" to "text/javascript",
+            "css" to "text/css",
+            "svg" to "image/svg+xml",
+            "png" to "image/png",
+        )
     }
 }
 

@@ -22,13 +22,15 @@ class AppLinks(
     private var nextId = 1L
 
     /** Never lets the page itself go: a blocked app link leaves it on screen. */
-    fun handle(url: String, tapped: Boolean) {
+    fun handle(url: String, tapped: Boolean): ExternalLinkDecision {
         val link = apps.resolve(url)
-        when (ExternalLinkPolicy.decide(link?.allowed == true, link != null, tapped)) {
+        val decision = ExternalLinkPolicy.decide(link?.allowed == true, link != null, tapped)
+        when (decision) {
             ExternalLinkDecision.OPEN -> launch(link!!.intent)
             ExternalLinkDecision.ASK -> blocked = BlockedAppLink(nextId++, link!!.intent, link.app?.label)
             ExternalLinkDecision.DROP -> Unit
         }
+        return decision
     }
 
     /** Opens a tapped link to another site in the app the user allowed for it. */
