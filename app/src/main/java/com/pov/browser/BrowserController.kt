@@ -1337,6 +1337,11 @@ class BrowserController(
             )
             WebViewCompat.addDocumentStartJavaScript(webView, PAGE_FILE_JS, setOf("*"))
             WebViewCompat.addDocumentStartJavaScript(webView, PAGE_POSTER_JS, setOf("*"))
+            WebViewCompat.addDocumentStartJavaScript(
+                webView,
+                PASSKEY_CONDITIONAL_JS,
+                setOf("https://accounts.google.com"),
+            )
             if (WebViewFeature.isFeatureSupported(WebViewFeature.WEB_MESSAGE_LISTENER)) {
                 WebViewCompat.addWebMessageListener(webView, PAGE_MEDIA_PORT, setOf("*")) { view, message, _, isMainFrame, reply ->
                     if (!disposed && webViews[tabId] === view && tabId !in popups) media.onMessage(tabId, view, message.data, isMainFrame, reply)
@@ -1351,6 +1356,7 @@ class BrowserController(
         webView.evaluateJavascript(AdblockContentScript.source(activity), null)
         webView.evaluateJavascript(PAGE_FILE_JS, null)
         webView.evaluateJavascript(PAGE_POSTER_JS, null)
+        webView.evaluateJavascript(PASSKEY_CONDITIONAL_JS, null)
     }
 
     // ---- Adblock policy toggles (reload only when the active page is affected) ----
