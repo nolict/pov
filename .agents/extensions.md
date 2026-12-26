@@ -6,7 +6,7 @@ Contoh lengkap: `pov-screenshot`.
 Buat repositori GitHub publik dan sebuah rilis. Unggah file berikut sebagai aset rilis, bukan hanya di dalam repositori. Pov membaca rilis terbaru yang bukan pre-release. Setiap file maksimal 2 MB, tanpa folder.
 
 ```bash
-gh release create 1.0.0 manifest.json main.js
+gh release create 1.0.0 manifest.json main.js icon.png
 ```
 
 Naikkan `version` di manifest pada setiap rilis; dari situ Pov tahu ada versi baru (dicek sekali sehari, dipasang oleh pengguna).
@@ -20,6 +20,7 @@ Naikkan `version` di manifest pada setiap rilis; dari situ Pov tahu ada versi ba
   "name": "My extension",
   "version": "1.0.0",
   "description": "What it does.",
+  "icon": "icon.png",
   "matches": ["https://*.example.com/*"],
   "permissions": ["menu", "panel", "storage", "background", "theme", "capture"],
   "content": { "js": "main.js", "css": "styles.css" },
@@ -31,6 +32,7 @@ Naikkan `version` di manifest pada setiap rilis; dari situ Pov tahu ada versi ba
 ```
 
 - Wajib: `apiVersion`, `id` (a-z, 0-9, `-`), `name`, `version` (angka dan titik).
+- `icon`: opsional, PNG persegi dengan latar transparan atau penuh, sebaiknya 192 x 192. Tampil dengan warnanya sendiri di menu, panel Ekstensi, dan dialog persetujuan. Tanpa ini Pov memakai ikon puzzle.
 - `matches`: `skema://host/path`. `*://*/*` berarti semua situs; `*.example.com` termasuk `example.com`.
 - `permissions`: tulis hanya yang dipakai. Yang tidak ditulis ditolak. Izin baru dalam update meminta persetujuan lagi.
 - `menu`: tanpa `places` tombol muncul di menu utama; `link` dan `image` untuk menu tekan-lama. `"panel": true` langsung membuka panel.

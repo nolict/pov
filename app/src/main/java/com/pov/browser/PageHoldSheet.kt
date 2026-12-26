@@ -36,6 +36,7 @@ import androidx.compose.runtime.setValue
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.draw.clip
+import androidx.compose.ui.graphics.ImageBitmap
 import androidx.compose.ui.graphics.asImageBitmap
 import androidx.compose.ui.layout.ContentScale
 import androidx.compose.ui.res.painterResource
@@ -104,7 +105,7 @@ fun PageHoldSheet(controller: BrowserController, hold: PageHold, onIncognito: ((
                     .flatMap(extensions::menuItems).distinct().filter { (extension, item) -> extensions.canClick(extension, item) }
                 if (items.isNotEmpty()) Actions {
                     for ((extension, item) in items) {
-                        ActionRow(R.drawable.ic_extension, item.title, run { extensions.click(extension, item, hold.linkUrl, hold.imageUrl) })
+                        ActionRow(R.drawable.ic_extension, item.title, extensions.iconOf(extension), run { extensions.click(extension, item, hold.linkUrl, hold.imageUrl) })
                     }
                 }
             }
@@ -188,10 +189,10 @@ private fun Actions(content: @Composable ColumnScope.() -> Unit) {
 }
 
 @Composable
-private fun ActionRow(@DrawableRes icon: Int, @StringRes label: Int, onClick: () -> Unit) = ActionRow(icon, stringResource(label), onClick)
+private fun ActionRow(@DrawableRes icon: Int, @StringRes label: Int, onClick: () -> Unit) = ActionRow(icon, stringResource(label), null, onClick)
 
 @Composable
-private fun ActionRow(@DrawableRes icon: Int, label: String, onClick: () -> Unit) {
+private fun ActionRow(@DrawableRes icon: Int, label: String, image: ImageBitmap?, onClick: () -> Unit) {
     Row(
         modifier = Modifier
             .fillMaxWidth()
@@ -201,12 +202,7 @@ private fun ActionRow(@DrawableRes icon: Int, label: String, onClick: () -> Unit
         horizontalArrangement = Arrangement.spacedBy(16.dp),
         verticalAlignment = Alignment.CenterVertically,
     ) {
-        Icon(
-            painterResource(icon),
-            contentDescription = null,
-            tint = MaterialTheme.colorScheme.onSurfaceVariant,
-            modifier = Modifier.size(22.dp),
-        )
+        ExtensionIcon(image, 22.dp, icon, MaterialTheme.colorScheme.onSurfaceVariant)
         Text(label, style = MaterialTheme.typography.bodyLarge)
     }
 }

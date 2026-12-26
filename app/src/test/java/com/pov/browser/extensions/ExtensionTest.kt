@@ -31,6 +31,8 @@ class ExtensionTest {
         assertEquals(listOf("main.js"), read.files)
         assertEquals(setOf(MenuPlace.PAGE), read.menu.single().places)
         assertFalse(read.everySite)
+        assertNull(read.icon)
+        assertEquals(listOf("icon.png", "main.js"), ExtensionManifest.parse(manifest { put("icon", "icon.png") }).files)
     }
 
     @Test
@@ -43,6 +45,8 @@ class ExtensionTest {
         refused { put("permissions", listOf("menu", "root")) }
         refused { put("content", JSONObject().put("js", "../../state.js")) }
         refused { put("content", JSONObject().put("js", "main.html")) }
+        refused { put("icon", "../icon.png") }
+        refused { put("icon", "icon.svg") }
         // Used but not asked for.
         refused { put("permissions", listOf("capture")) }
         refused { put("panel", "panel.html") }
