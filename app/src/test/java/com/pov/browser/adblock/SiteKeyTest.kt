@@ -58,6 +58,14 @@ class SiteKeyTest {
     }
 
     @Test
+    fun identifiesPublicSuffixes() {
+        assertTrue(SiteKey.isPublicSuffix("co.id"))
+        assertTrue(SiteKey.isPublicSuffix("com"))
+        assertFalse(SiteKey.isPublicSuffix("shopee.co.id"))
+        assertFalse(SiteKey.isPublicSuffix("example.com"))
+    }
+
+    @Test
     fun handlesIdnHostsAsAscii() {
         assertEquals("xn--bcher-kva.example", SiteKey.fromUrl("https://bücher.example/"))
     }

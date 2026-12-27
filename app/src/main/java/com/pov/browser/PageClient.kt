@@ -24,6 +24,13 @@ internal class PageClient(private val tabId: Long, private val browser: BrowserC
         view: WebView,
         request: WebResourceRequest,
     ): WebResourceResponse? {
+        val url = request.url?.toString().orEmpty()
+        if (browser.isSiteBlocked(url)) {
+            if (request.isForMainFrame) {
+                view.post { browser.onBlockedNavigation(tabId, view, url) }
+            }
+            return blockedSiteResponse(request.isForMainFrame)
+        }
         if (request.isForMainFrame) return null
         val response = filterRequest(browser.adblock, request, browser.tabPageUrls[tabId])
         if (response == null && acceptsHtml(request)) {
@@ -38,6 +45,10 @@ internal class PageClient(private val tabId: Long, private val browser: BrowserC
         request: WebResourceRequest,
     ): Boolean {
         val url = request.url?.toString() ?: return false
+        if (browser.isSiteBlocked(url)) {
+            if (request.isForMainFrame) browser.onBlockedNavigation(tabId, view, url)
+            return true
+        }
         val popup = browser.popups[tabId]
         // Frames included: an ad frame can open another app just as well as the page.
         if (ExternalLinkPolicy.isExternal(url)) {
@@ -81,6 +92,11 @@ internal class PageClient(private val tabId: Long, private val browser: BrowserC
 
     override fun onPageStarted(view: WebView, url: String?, favicon: Bitmap?) {
         val current = url?.takeIf { it.isNotEmpty() && it != "about:blank" }
+        if (current != null && browser.isSiteBlocked(current)) {
+            view.stopLoading()
+            browser.onBlockedNavigation(tabId, view, current)
+            return
+        }
         val popup = browser.popups[tabId]
         if (popup != null) {
             // Form posts reach a new window without shouldOverrideUrlLoading.
@@ -129,6 +145,12 @@ internal class PageClient(private val tabId: Long, private val browser: BrowserC
     }
 
     override fun onPageCommitVisible(view: WebView, url: String?) {
+        val current = url?.takeIf { it.isNotEmpty() && it != "about:blank" }
+        if (current != null && browser.isSiteBlocked(current)) {
+            browser.onBlockedPageCommitted(tabId, view, current)
+            return
+        }
+        if (current != null && isWebUrl(current)) browser.rememberSafePage(tabId, current)
         browser.applyDesktopOverrides(tabId, view)
     }
 
@@ -141,7 +163,12 @@ internal class PageClient(private val tabId: Long, private val browser: BrowserC
             }
         }
         val current = url?.takeIf { it.isNotEmpty() && it != "about:blank" }
+        if (current != null && browser.isSiteBlocked(current)) {
+            browser.onBlockedPageCommitted(tabId, view, current)
+            return
+        }
         if (current != null && isWebUrl(current)) {
+            browser.rememberSafePage(tabId, current)
             browser.tabPageUrls[tabId] = current
         }
         browser.updateTab(tabId) {
@@ -171,6 +198,11 @@ internal class PageClient(private val tabId: Long, private val browser: BrowserC
 
     override fun doUpdateVisitedHistory(view: WebView, url: String?, isReload: Boolean) {
         if (url.isNullOrEmpty() || url == "about:blank") return
+        if (browser.isSiteBlocked(url)) {
+            browser.onBlockedPageCommitted(tabId, view, url)
+            return
+        }
+        if (isWebUrl(url)) browser.rememberSafePage(tabId, url)
         val previousUrl = browser.tabs.firstOrNull { it.id == tabId }?.url
         val isLoading = browser.tabs.firstOrNull { it.id == tabId }?.loading == true
         if (isWebUrl(url)) browser.tabPageUrls[tabId] = url

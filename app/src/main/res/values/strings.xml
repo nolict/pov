@@ -279,6 +279,17 @@
     <string name="site_unknown">This site cannot be identified</string>
     <string name="adblock_global">Turn on adblock</string>
     <string name="adblock_global_desc">Network and cosmetic filters are active everywhere</string>
+    <string name="adblock_blocked_sites">Blocked sites</string>
+    <string name="adblock_blocked_sites_desc">These sites and their subdomains cannot open, including through redirects. This works even when adblock is off.</string>
+    <string name="adblock_blocked_hint">shopee.co.id</string>
+    <string name="adblock_blocked_add">Block</string>
+    <string name="adblock_blocked_empty">No blocked sites yet</string>
+    <string name="adblock_blocked_empty_site">Enter a site address</string>
+    <string name="adblock_blocked_invalid">Enter a valid site address, such as shopee.co.id</string>
+    <string name="adblock_blocked_duplicate">This site is already blocked</string>
+    <string name="adblock_unblock_site">Unblock %1$s</string>
+    <string name="site_blocked_title">Site blocked</string>
+    <string name="site_blocked_text">%1$s is blocked. Unblock it in Adblock &amp; filters to open it.</string>
     <string name="popup_blocked">Popup blocked: %1$s</string>
     <string name="app_link_blocked">Stopped from opening %1$s</string>
     <string name="app_link_blocked_unknown">Stopped from opening another app</string>

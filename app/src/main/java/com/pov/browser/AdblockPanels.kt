@@ -47,6 +47,7 @@ import androidx.compose.ui.res.stringResource
 import androidx.compose.ui.text.input.KeyboardType
 import androidx.compose.ui.text.style.TextOverflow
 import androidx.compose.ui.unit.dp
+import com.pov.browser.adblock.BlockedSiteError
 import com.pov.browser.adblock.SiteKey
 import com.pov.browser.external.ExternalApps
 import com.pov.browser.external.InstalledApp
@@ -186,9 +187,15 @@ fun AdblockPanel(controller: BrowserController, onClose: () -> Unit) {
     }
     var customUrl by remember { mutableStateOf("") }
     var customError by remember { mutableStateOf<String?>(null) }
+    var blockedInput by remember { mutableStateOf("") }
+    var blockedError by remember { mutableStateOf<String?>(null) }
+    val blockedSites = remember(policy.blockedSites) { policy.blockedSites.sorted() }
     val exceptions = remember(policy.siteExceptions) { policy.siteExceptions.sorted() }
     val locale = appLocale()
     val emptyUrl = stringResource(R.string.adblock_url_empty)
+    val blockedEmpty = stringResource(R.string.adblock_blocked_empty_site)
+    val blockedInvalid = stringResource(R.string.adblock_blocked_invalid)
+    val blockedDuplicate = stringResource(R.string.adblock_blocked_duplicate)
     val lastCheckedText = remember(manager.lastChecked, locale) {
         if (manager.lastChecked <= 0L) {
             null
@@ -291,6 +298,105 @@ fun AdblockPanel(controller: BrowserController, onClose: () -> Unit) {
                                     .height(4.dp)
                                     .clip(RoundedCornerShape(2.dp)),
                             )
+                        }
+                    }
+                }
+            }
+            item(key = "blocked_header") {
+                SectionTitle(stringResource(R.string.adblock_blocked_sites), Modifier.padding(vertical = 8.dp))
+            }
+            item(key = "blocked_hint") {
+                HintRow(stringResource(R.string.adblock_blocked_sites_desc))
+            }
+            item(key = "blocked_add") {
+                Surface(
+                    modifier = Modifier.fillMaxWidth(),
+                    shape = rowShape(first = true, last = blockedSites.isEmpty()),
+                    color = MaterialTheme.colorScheme.surfaceContainerHigh,
+                ) {
+                    Column(Modifier.padding(16.dp)) {
+                        OutlinedTextField(
+                            value = blockedInput,
+                            onValueChange = {
+                                blockedInput = it
+                                blockedError = null
+                            },
+                            modifier = Modifier.fillMaxWidth(),
+                            singleLine = true,
+                            placeholder = { Text(stringResource(R.string.adblock_blocked_hint)) },
+                            keyboardOptions = KeyboardOptions(keyboardType = KeyboardType.Uri),
+                            shape = SmallShape,
+                        )
+                        Spacer(Modifier.height(8.dp))
+                        Row(
+                            modifier = Modifier.fillMaxWidth(),
+                            verticalAlignment = Alignment.CenterVertically,
+                        ) {
+                            if (blockedError != null) {
+                                Text(
+                                    text = blockedError.orEmpty(),
+                                    style = MaterialTheme.typography.bodySmall,
+                                    color = MaterialTheme.colorScheme.error,
+                                    modifier = Modifier.weight(1f),
+                                )
+                            } else {
+                                Spacer(Modifier.weight(1f))
+                            }
+                            Spacer(Modifier.width(8.dp))
+                            Button(
+                                onClick = {
+                                    when (controller.addBlockedSite(blockedInput)) {
+                                        null -> {
+                                            blockedInput = ""
+                                            blockedError = null
+                                        }
+                                        BlockedSiteError.EMPTY -> blockedError = blockedEmpty
+                                        BlockedSiteError.INVALID -> blockedError = blockedInvalid
+                                        BlockedSiteError.DUPLICATE -> blockedError = blockedDuplicate
+                                    }
+                                },
+                                enabled = blockedInput.isNotBlank(),
+                            ) {
+                                Text(stringResource(R.string.adblock_blocked_add))
+                            }
+                        }
+                    }
+                }
+            }
+            if (blockedSites.isEmpty()) {
+                item(key = "blocked_empty") {
+                    HintRow(stringResource(R.string.adblock_blocked_empty))
+                }
+            } else {
+                itemsIndexed(blockedSites, key = { _, site -> "blocked_$site" }) { index, site ->
+                    Surface(
+                        modifier = Modifier.fillMaxWidth(),
+                        shape = rowShape(first = false, last = index == blockedSites.lastIndex),
+                        color = MaterialTheme.colorScheme.surfaceContainerHigh,
+                    ) {
+                        Row(
+                            modifier = Modifier
+                                .fillMaxWidth()
+                                .padding(start = 16.dp, top = 8.dp, bottom = 8.dp, end = 4.dp),
+                            verticalAlignment = Alignment.CenterVertically,
+                        ) {
+                            Text(
+                                text = site,
+                                style = MaterialTheme.typography.titleMedium,
+                                modifier = Modifier.weight(1f),
+                                maxLines = 1,
+                                overflow = TextOverflow.Ellipsis,
+                            )
+                            IconButton(onClick = {
+                                controller.removeBlockedSite(site)
+                                blockedError = null
+                            }) {
+                                Icon(
+                                    Icons.Filled.Delete,
+                                    contentDescription = stringResource(R.string.adblock_unblock_site, site),
+                                    modifier = Modifier.size(20.dp),
+                                )
+                            }
                         }
                     }
                 }

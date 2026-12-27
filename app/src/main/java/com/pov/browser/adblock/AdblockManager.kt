@@ -37,7 +37,11 @@ class AdblockManager private constructor(context: Context) {
     @Volatile private var activeCatalog: List<BuiltinListSpec> = emptyList()
     @Volatile private var activeCatalogVersion: Int = 1
     @Volatile private var policySnapshot: AdblockPolicy =
-        AdblockPolicy(store.loadGlobalEnabled(), store.loadExceptions())
+        AdblockPolicy(
+            globalEnabled = store.loadGlobalEnabled(),
+            siteExceptions = store.loadExceptions(),
+            blockedSites = store.loadBlockedSites(),
+        )
     @Volatile private var readySnapshot: Boolean = false
     @Volatile private var skipCountdownSnapshot: Boolean = store.loadSkipCountdown()
 
@@ -244,6 +248,28 @@ class AdblockManager private constructor(context: Context) {
         policySnapshot = updated
         policy = updated
         store.saveExceptions(updated.siteExceptions)
+    }
+
+    fun isSiteBlocked(url: String?): Boolean = policySnapshot.isSiteBlocked(url)
+
+    /** Adds a custom blocked site; returns null on success. */
+    fun addBlockedSite(raw: String): BlockedSiteError? {
+        if (raw.isBlank()) return BlockedSiteError.EMPTY
+        val site = BlockedSiteInput.normalize(raw) ?: return BlockedSiteError.INVALID
+        if (site in policySnapshot.blockedSites) return BlockedSiteError.DUPLICATE
+        val updated = policySnapshot.withBlockedSite(site)
+        policySnapshot = updated
+        policy = updated
+        store.saveBlockedSites(updated.blockedSites)
+        return null
+    }
+
+    fun removeBlockedSite(site: String) {
+        val normalized = site.trim().lowercase(Locale.ROOT)
+        val updated = policySnapshot.withoutBlockedSite(normalized)
+        policySnapshot = updated
+        policy = updated
+        store.saveBlockedSites(updated.blockedSites)
     }
 
     // ---- List configuration ----------------------------------------------------

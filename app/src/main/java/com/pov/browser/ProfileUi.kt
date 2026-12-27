@@ -127,7 +127,7 @@ fun BrowserApp(
         val before = incognitoHolder.value
         openIncognito()
         val controller = incognitoHolder.value ?: return
-        controller.newTab(url)
+        if (!controller.newTab(url)) return
         // A new session starts with an empty tab, which nobody asked for here.
         if (before == null) controller.closeTab(controller.tabs.first().id)
     }

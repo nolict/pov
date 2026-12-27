@@ -51,6 +51,9 @@ internal fun <T> reinsertClosed(tabs: MutableList<T>, closed: List<IndexedValue<
 /** A popup held back until the user chooses to open it. */
 data class BlockedPopup(val id: Long, val url: String)
 
+/** A custom-blocked site the page or the user tried to open. */
+data class BlockedSite(val id: Long, val site: String)
+
 /** A link to another app that was stopped; [label] names the app when it is known. */
 data class BlockedAppLink(val id: Long, val intent: Intent, val label: String?)
 

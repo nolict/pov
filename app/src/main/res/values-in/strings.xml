@@ -275,6 +275,17 @@
     <string name="site_unknown">Situs ini tidak dapat dikenali</string>
     <string name="adblock_global">Aktifkan adblock</string>
     <string name="adblock_global_desc">Filter jaringan dan kosmetik aktif secara global</string>
+    <string name="adblock_blocked_sites">Situs diblokir</string>
+    <string name="adblock_blocked_sites_desc">Situs ini beserta subdomainnya tidak bisa dibuka, termasuk lewat pengalihan. Tetap berlaku saat adblock dimatikan.</string>
+    <string name="adblock_blocked_hint">shopee.co.id</string>
+    <string name="adblock_blocked_add">Blokir</string>
+    <string name="adblock_blocked_empty">Belum ada situs yang diblokir</string>
+    <string name="adblock_blocked_empty_site">Masukkan alamat situs</string>
+    <string name="adblock_blocked_invalid">Masukkan alamat situs yang valid, misalnya shopee.co.id</string>
+    <string name="adblock_blocked_duplicate">Situs ini sudah diblokir</string>
+    <string name="adblock_unblock_site">Buka blokir %1$s</string>
+    <string name="site_blocked_title">Situs diblokir</string>
+    <string name="site_blocked_text">%1$s diblokir. Buka blokirnya di Adblock &amp; filter untuk membukanya.</string>
     <string name="popup_blocked">Popup diblokir: %1$s</string>
     <string name="app_link_blocked">Dicegah membuka %1$s</string>
     <string name="app_link_blocked_unknown">Dicegah membuka aplikasi lain</string>

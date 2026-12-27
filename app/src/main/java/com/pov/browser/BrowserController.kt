@@ -47,6 +47,7 @@ import com.pov.browser.adblock.AdblockBridge
 import com.pov.browser.adblock.AdblockContentScript
 import com.pov.browser.adblock.AdblockManager
 import com.pov.browser.adblock.AdblockUpdateWorker
+import com.pov.browser.adblock.BlockedSiteError
 import com.pov.browser.adblock.SiteKey
 import com.pov.browser.core.PovCore
 import com.pov.browser.download.DownloadRecord
@@ -88,6 +89,7 @@ class BrowserController(
     internal val tabPageUrls = ConcurrentHashMap<Long, String>()
     private val tabLoadGenerations = ConcurrentHashMap<Long, Long>()
     private val loadCounter = AtomicLong(0L)
+    private val mainHandler = Handler(Looper.getMainLooper())
     private var host: PageFrame? = null
 
     /** Where pages play on while another tab stack is on the screen. */
@@ -157,6 +159,12 @@ class BrowserController(
     private val popupOpeners = mutableMapOf<Long, String>()
     var closedTabs by mutableStateOf<ClosedTabs?>(null)
         private set
+    /** A custom-blocked site the user or a page tried to open. */
+    var blockedSite by mutableStateOf<BlockedSite?>(null)
+        private set
+    private var nextBlockedSiteId = 1L
+    private val safePageUrls = ConcurrentHashMap<Long, String>()
+    private val blockedRecoveryAt = ConcurrentHashMap<Long, Long>()
     private var fullscreen by mutableStateOf<Fullscreen?>(null)
     val isFullscreen: Boolean get() = fullscreen != null
     val popups = PopupWindows(
@@ -247,8 +255,10 @@ class BrowserController(
         val adblock = adblock
         val serviceWorkers = webProfile?.serviceWorkerController ?: ServiceWorkerController.getInstance()
         serviceWorkers.setServiceWorkerClient(object : ServiceWorkerClient() {
-            override fun shouldInterceptRequest(request: WebResourceRequest): WebResourceResponse? =
-                filterRequest(adblock, request, pageUrl = null)
+            override fun shouldInterceptRequest(request: WebResourceRequest): WebResourceResponse? {
+                if (adblock.isSiteBlocked(request.url?.toString())) return blockedSiteResponse(mainFrame = false)
+                return filterRequest(adblock, request, pageUrl = null)
+            }
         })
     }
 
@@ -561,6 +571,26 @@ class BrowserController(
             showOnly(container, null)
             return
         }
+        if (isSiteBlocked(tab.url)) {
+            val blockedUrl = tab.url
+            releaseWebView(tab.id)
+            updateTab(tab.id) {
+                it.copy(
+                    url = HOME_PAGE,
+                    title = "",
+                    loading = false,
+                    progress = 100,
+                    canGoBack = false,
+                    canGoForward = false,
+                    openerId = null,
+                    fromHome = false,
+                )
+            }
+            showOnly(container, null)
+            persistTabs()
+            showBlockedSite(blockedUrl)
+            return
+        }
         val pageHadFocus = container.hasFocus()
         val existing = webViews[tab.id]
         // The settings may have changed in another window.
@@ -614,7 +644,11 @@ class BrowserController(
         persistTabs()
     }
 
-    fun newTab(url: String = HOME_PAGE, select: Boolean = true, openerId: Long? = null) {
+    fun newTab(url: String = HOME_PAGE, select: Boolean = true, openerId: Long? = null): Boolean {
+        if (url != HOME_PAGE && isSiteBlocked(url)) {
+            showBlockedSite(url)
+            return false
+        }
         val tab = BrowserTab(id = nextId++, url = url, openerId = openerId)
         tabs.add(tab)
         if (select) {
@@ -622,6 +656,7 @@ class BrowserController(
             showActiveTab()
         }
         persistTabs()
+        return true
     }
 
     fun closeTab(id: Long, undoable: Boolean = false) {
@@ -733,6 +768,10 @@ class BrowserController(
 
     fun navigate(url: String) {
         val tab = activeTab ?: return
+        if (url != HOME_PAGE && isSiteBlocked(url)) {
+            showBlockedSite(url)
+            return
+        }
         val home = url == HOME_PAGE
         mainFrameErrors.remove(tab.id)
         translator.reset(tab.id)
@@ -764,7 +803,14 @@ class BrowserController(
     fun goBack() {
         val tab = activeTab ?: return
         when (backStep(tab, tabs)) {
-            BackStep.PAGE -> activeWebView?.goBack()
+            BackStep.PAGE -> {
+                val blocked = blockedHistoryUrl(-1)
+                if (blocked != null) {
+                    showBlockedSite(blocked)
+                    return
+                }
+                activeWebView?.goBack()
+            }
             BackStep.HOME -> navigate(HOME_PAGE)
             BackStep.OPENER -> {
                 selectTab(checkNotNull(tab.openerId), capture = false)
@@ -775,12 +821,29 @@ class BrowserController(
     }
 
     fun goForward() {
+        val blocked = blockedHistoryUrl(1)
+        if (blocked != null) {
+            showBlockedSite(blocked)
+            return
+        }
         activeWebView?.goForward()
+    }
+
+    private fun blockedHistoryUrl(offset: Int): String? {
+        val list = activeWebView?.copyBackForwardList() ?: return null
+        val index = list.currentIndex + offset
+        if (index !in 0 until list.size) return null
+        return list.getItemAtIndex(index)?.url?.takeIf(::isSiteBlocked)
     }
 
     fun reload() {
         val webView = activeWebView
         val tab = activeTab
+        if (tab != null && isSiteBlocked(tab.url)) {
+            showBlockedSite(tab.url)
+            navigate(HOME_PAGE)
+            return
+        }
         if (webView != null && tab != null) {
             if (isWebUrl(tab.url)) loadWithAdblock(tab.id, webView, tab.url) else webView.reload()
         } else if (tab?.url != HOME_PAGE) {
@@ -986,7 +1049,7 @@ class BrowserController(
 
     /** Sends the address of the image to Google. */
     fun searchImage(hold: PageHold, url: String) {
-        selectTab(openBeside(hold, "https://lens.google.com/uploadbyurl?url=" + URLEncoder.encode(url, "UTF-8")))
+        openBeside(hold, "https://lens.google.com/uploadbyurl?url=" + URLEncoder.encode(url, "UTF-8"))?.let(::selectTab)
     }
 
     fun showOpenedTab() {
@@ -998,7 +1061,11 @@ class BrowserController(
         openedTab = null
     }
 
-    private fun openBeside(hold: PageHold, url: String, title: String = ""): Long {
+    private fun openBeside(hold: PageHold, url: String, title: String = ""): Long? {
+        if (isSiteBlocked(url)) {
+            showBlockedSite(url)
+            return null
+        }
         val id = nextId++
         val index = childIndex(tabs.map { it.id }, linkOpeners, hold.tabId)
         linkOpeners[id] = hold.tabId
@@ -1019,6 +1086,10 @@ class BrowserController(
     }
 
     fun downloadLink(hold: PageHold, url: String) {
+        if (isSiteBlocked(url)) {
+            showBlockedSite(url)
+            return
+        }
         val agent = webViews[hold.tabId]?.settings?.userAgentString
         CompletableFuture.runAsync {
             // The address alone rarely tells the name and type of the file.
@@ -1028,6 +1099,10 @@ class BrowserController(
     }
 
     fun downloadImage(hold: PageHold, url: String) {
+        if (isSiteBlocked(url)) {
+            showBlockedSite(url)
+            return
+        }
         val image = hold.image?.getNow(null) ?: return downloadLink(hold, url)
         val agent = webViews[hold.tabId]?.settings?.userAgentString
         confirmDownload(hold, url, agent, LinkInfo(image.mimeType, null, image.bytes.size.toLong()))
@@ -1267,6 +1342,11 @@ class BrowserController(
 
     fun openBlockedPopup() {
         val (blocked, popup) = popups.openBlocked() ?: return
+        if (isSiteBlocked(blocked.url)) {
+            releaseWebView(blocked.id)
+            showBlockedSite(blocked.url)
+            return
+        }
         loadWithAdblock(blocked.id, webViews.getValue(blocked.id), blocked.url, popup.openerUrl)
     }
 
@@ -1368,6 +1448,10 @@ class BrowserController(
         referer: String? = null,
         saved: Bundle? = null,
     ) {
+        if (isWebUrl(url) && isSiteBlocked(url)) {
+            showBlockedSite(url)
+            return
+        }
         val generation = loadCounter.incrementAndGet()
         tabLoadGenerations[tabId] = generation
         if (!isWebUrl(url)) {
@@ -1456,6 +1540,99 @@ class BrowserController(
         adblock.removeException(site)
         val after = hadWebUrl && adblock.isFilteringEnabledFor(activeUrl)
         if (hadWebUrl && before != after) reload()
+    }
+
+    internal fun isSiteBlocked(url: String?): Boolean = adblock.isSiteBlocked(url)
+
+    /** Adds a custom blocked site and drops the active page if it is now blocked. */
+    fun addBlockedSite(raw: String): BlockedSiteError? {
+        val error = adblock.addBlockedSite(raw)
+        if (error != null) return error
+        val activeUrl = activeTab?.url
+        if (activeUrl != null && isSiteBlocked(activeUrl)) {
+            showBlockedSite(activeUrl)
+            navigate(HOME_PAGE)
+        }
+        return null
+    }
+
+    fun removeBlockedSite(site: String) = adblock.removeBlockedSite(site)
+
+    /** Runs on the WebView thread; the dialog waits for the main thread. */
+    internal fun onBlockedNavigation(tabId: Long, view: WebView, url: String) {
+        if (Looper.myLooper() != Looper.getMainLooper()) {
+            mainHandler.post { onBlockedNavigation(tabId, view, url) }
+            return
+        }
+        if (disposed || webViews[tabId] !== view) return
+        if (tabId in popups) popups.discardLater(tabId)
+        showBlockedSite(url)
+    }
+
+    internal fun rememberSafePage(tabId: Long, url: String) {
+        if (isWebUrl(url) && !isSiteBlocked(url)) safePageUrls[tabId] = url
+    }
+
+    /** Stops a blocked page that committed anyway (for example after a server redirect) and restores a safe page. */
+    internal fun onBlockedPageCommitted(tabId: Long, view: WebView, url: String) {
+        if (Looper.myLooper() != Looper.getMainLooper()) {
+            mainHandler.post { onBlockedPageCommitted(tabId, view, url) }
+            return
+        }
+        if (disposed || webViews[tabId] !== view) return
+        view.stopLoading()
+        if (tabId in popups) {
+            popups.discardLater(tabId)
+            showBlockedSite(url)
+            return
+        }
+        showBlockedSite(url)
+        // Loading or destroying the WebView synchronously from a callback is unsafe.
+        mainHandler.post {
+            if (disposed || webViews[tabId] !== view || !isSiteBlocked(view.url)) return@post
+            val now = SystemClock.elapsedRealtime()
+            val last = blockedRecoveryAt[tabId] ?: 0L
+            val safe = safePageUrls[tabId]?.takeIf { isWebUrl(it) && !isSiteBlocked(it) }
+            if (safe != null && safe != url && now - last > 1500L) {
+                blockedRecoveryAt[tabId] = now
+                loadWithAdblock(tabId, view, safe)
+                return@post
+            }
+            blockedRecoveryAt[tabId] = now
+            if (tabId == activeTabId) {
+                navigate(HOME_PAGE)
+            } else {
+                updateTab(tabId) {
+                    it.copy(
+                        url = HOME_PAGE,
+                        title = "",
+                        loading = false,
+                        progress = 100,
+                        canGoBack = false,
+                        canGoForward = false,
+                        openerId = null,
+                        fromHome = false,
+                    )
+                }
+                releaseWebView(tabId)
+                persistTabs()
+            }
+        }
+    }
+
+    internal fun showBlockedSite(url: String) {
+        if (Looper.myLooper() != Looper.getMainLooper()) {
+            mainHandler.post { showBlockedSite(url) }
+            return
+        }
+        if (disposed) return
+        val site = SiteKey.fromUrl(url) ?: return
+        if (blockedSite?.site == site) return
+        blockedSite = BlockedSite(nextBlockedSiteId++, site)
+    }
+
+    fun dismissBlockedSite() {
+        blockedSite = null
     }
 
     internal fun updateTab(id: Long, transform: (BrowserTab) -> BrowserTab) {
@@ -1554,6 +1731,8 @@ class BrowserController(
         tabLoadGenerations[id] = loadCounter.incrementAndGet()
         scriptlets.forget(id)
         tabPageUrls.remove(id)
+        safePageUrls.remove(id)
+        blockedRecoveryAt.remove(id)
         permissionPrompts.forget(id)
         httpLogins.cancelAll(id)
         media.end(id)

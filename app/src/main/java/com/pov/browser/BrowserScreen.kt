@@ -150,7 +150,7 @@ fun BrowserScreen(
 
     fun openUrl(url: String) {
         controller.navigate(url)
-        address = if (url == HOME_PAGE) "" else url
+        address = displayAddress(controller.activeTab)
         editing = false
         focusManager.clearFocus()
         keyboard?.hide()

@@ -13,6 +13,16 @@ import java.util.Locale
 internal fun isWebUrl(url: String): Boolean =
     url.startsWith("http://") || url.startsWith("https://")
 
+/** Main-frame 204 keeps the current page; subresource 403 stops the request before any network I/O. */
+internal fun blockedSiteResponse(mainFrame: Boolean): WebResourceResponse = WebResourceResponse(
+    "text/plain",
+    "utf-8",
+    if (mainFrame) 204 else 403,
+    if (mainFrame) "No Content" else "Forbidden",
+    mapOf("Cache-Control" to "no-store"),
+    ByteArrayInputStream(ByteArray(0)),
+)
+
 /** Runs on background threads of the WebView. */
 internal fun filterRequest(adblock: AdblockManager, request: WebResourceRequest, pageUrl: String?): WebResourceResponse? {
     val url = request.url?.toString() ?: return null

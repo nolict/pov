@@ -97,8 +97,16 @@ class AdblockStore(context: Context) {
         prefs.edit().putBoolean(KEY_SKIP_COUNTDOWN, enabled).apply()
     }
 
-    fun loadExceptions(): Set<String> {
-        val raw = prefs.getString(KEY_EXCEPTIONS, null) ?: return emptySet()
+    fun loadExceptions(): Set<String> = loadSiteSet(KEY_EXCEPTIONS)
+
+    fun saveExceptions(exceptions: Set<String>) = saveSiteSet(KEY_EXCEPTIONS, exceptions)
+
+    fun loadBlockedSites(): Set<String> = loadSiteSet(KEY_BLOCKED_SITES)
+
+    fun saveBlockedSites(sites: Set<String>) = saveSiteSet(KEY_BLOCKED_SITES, sites)
+
+    private fun loadSiteSet(key: String): Set<String> {
+        val raw = prefs.getString(key, null) ?: return emptySet()
         return runCatching {
             val array = JSONArray(raw)
             buildSet {
@@ -110,10 +118,10 @@ class AdblockStore(context: Context) {
         }.getOrDefault(emptySet())
     }
 
-    fun saveExceptions(exceptions: Set<String>) {
+    private fun saveSiteSet(key: String, sites: Set<String>) {
         val array = JSONArray()
-        for (site in exceptions) array.put(site)
-        prefs.edit().putString(KEY_EXCEPTIONS, array.toString()).apply()
+        for (site in sites) array.put(site)
+        prefs.edit().putString(key, array.toString()).apply()
     }
 
     fun loadHttpMeta(): Map<String, HttpMeta> {
@@ -255,6 +263,7 @@ class AdblockStore(context: Context) {
         const val KEY_GLOBAL_ENABLED = "global_enabled"
         const val KEY_SKIP_COUNTDOWN = "skip_countdown"
         const val KEY_EXCEPTIONS = "site_exceptions"
+        const val KEY_BLOCKED_SITES = "blocked_sites"
         const val KEY_LIST_CONFIG = "list_config"
         const val KEY_HTTP_META = "http_meta"
         const val KEY_LIST_REVS = "list_revs"

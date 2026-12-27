@@ -3,6 +3,7 @@ package com.pov.browser
 import androidx.compose.foundation.layout.Row
 import androidx.compose.foundation.layout.fillMaxWidth
 import androidx.compose.foundation.layout.padding
+import androidx.compose.material3.AlertDialog
 import androidx.compose.material3.ExperimentalMaterial3Api
 import androidx.compose.material3.MaterialTheme
 import androidx.compose.material3.Surface
@@ -104,6 +105,20 @@ internal fun PageDialogs(controller: BrowserController, onOpenInIncognito: ((Str
     controller.permissionPrompts.current?.let { key(it) { PermissionPromptDialog(controller, it) } }
     controller.fileRequest?.let { key(it) { FilePicker(controller, it) } }
     controller.downloadOffers.offered?.let { DownloadSheet(controller, it) }
+    controller.blockedSite?.let { blocked ->
+        key(blocked) {
+            AlertDialog(
+                onDismissRequest = controller::dismissBlockedSite,
+                title = { Text(stringResource(R.string.site_blocked_title)) },
+                text = { Text(stringResource(R.string.site_blocked_text, blocked.site)) },
+                confirmButton = {
+                    TextButton(onClick = controller::dismissBlockedSite) {
+                        Text(stringResource(R.string.close))
+                    }
+                },
+            )
+        }
+    }
 }
 
 /** A message that leaves by itself, by its action or by a swipe. */

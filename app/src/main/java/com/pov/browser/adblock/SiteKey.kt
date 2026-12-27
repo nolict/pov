@@ -109,6 +109,13 @@ object SiteKey {
         return psl.registrableDomain(normalized)
     }
 
+    internal fun isPublicSuffix(host: String): Boolean {
+        val normalized = asciiLower(host.trimEnd('.'))
+        if (normalized.isEmpty() || isIpLiteral(normalized) || normalized == "localhost") return false
+        val probe = "x.$normalized"
+        return psl.registrableDomain(probe) == probe
+    }
+
     internal fun isIpLiteral(host: String): Boolean {
         if (host.contains(':')) return true
         val parts = host.split('.')
