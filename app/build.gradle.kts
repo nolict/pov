@@ -44,6 +44,9 @@ android {
         }
     }
 
+    // Logo merah untuk nightly, menimpa warna di src/main.
+    if (project.hasProperty("nightly")) sourceSets.getByName("release").res.directories.add("src/nightly/res")
+
     compileOptions {
         sourceCompatibility = JavaVersion.VERSION_17
         targetCompatibility = JavaVersion.VERSION_17

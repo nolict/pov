@@ -1,0 +1,8 @@
+<resources>
+    <color name="logo_lightest">#BDF4E6</color>
+    <color name="logo_light">#5ED9C2</color>
+    <color name="logo_mid">#0E9A8C</color>
+    <color name="logo_dark">#075E63</color>
+    <color name="logo_darkest">#062E35</color>
+    <color name="logo_background">#ECFBF7</color>
+</resources>

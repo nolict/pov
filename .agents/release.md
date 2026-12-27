@@ -17,7 +17,7 @@ Untuk mencoba fitur yang belum masuk `main`, misalnya ekstensi.
    git tag v0.2.0-nightly.20261227 && git push origin v0.2.0-nightly.20261227
    ```
 2. Yang di-push hanya tag; branch kerja tetap lokal. Tag itu menjalankan workflow yang sama, dari isi commit yang di-tag.
-3. Hasilnya pre-release di GitHub dengan paket `com.pov.browser.nightly` ("Pov Nightly", `-Pnightly`), jadi bisa dipasang berdampingan dengan versi stabil. `versionCode` dari tanggal dan jam UTC (`yyMMddHH`).
+3. Hasilnya pre-release di GitHub dengan paket `com.pov.browser.nightly` ("Pov Nightly", logo merah dari `app/src/nightly/res`, `-Pnightly`), jadi bisa dipasang berdampingan dengan versi stabil. `versionCode` dari tanggal dan jam UTC (`yyMMddHH`).
 
 Tag nightly diabaikan saat versi stabil berikutnya dihitung.
 
