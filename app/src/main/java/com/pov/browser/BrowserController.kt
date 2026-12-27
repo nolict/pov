@@ -193,6 +193,7 @@ class BrowserController(
         iconOf = { id -> tabPageUrls[id]?.let(::siteIconFor) },
         headersFor = { id, view -> tabPageUrls[id]?.let { headersFor(it, view.settings.userAgentString, crossSiteCookies = false) } },
         onChange = ::offerSmallWindow,
+        onFullscreenShape = ::turnForVideo,
     )
     val hasMedia: Boolean get() = media.any
     private val smallWindow = SmallWindow(activity) { closed ->
@@ -332,7 +333,13 @@ class BrowserController(
         val tabId: Long,
         val view: ViewGroup,
         val callback: WebChromeClient.CustomViewCallback,
-    )
+        val page: WebView,
+    ) {
+        val width = page.width
+        val scrollX = page.scrollX
+        val scrollY = page.scrollY
+        var shapeKnown = false
+    }
 
     internal fun enterFullscreen(
         tabId: Long,
@@ -352,6 +359,7 @@ class BrowserController(
                 view.addOnLayoutChangeListener { _, _, _, _, _, _, _, _, _ -> post { offerSmallWindow() } }
             },
             callback,
+            webView,
         )
         fullscreen = entered
         offerSmallWindow()
@@ -369,23 +377,75 @@ class BrowserController(
             systemBarsBehavior = WindowInsetsControllerCompat.BEHAVIOR_SHOW_TRANSIENT_BARS_BY_SWIPE
             hide(WindowInsetsCompat.Type.systemBars())
         }
-        // Portrait videos such as Shorts keep the current orientation.
-        webView.evaluateJavascript(PORTRAIT_VIDEO_JS) { portrait ->
-            if (fullscreen === entered && portrait != "true") {
-                activity.requestedOrientation = ActivityInfo.SCREEN_ORIENTATION_SENSOR_LANDSCAPE
-            }
-        }
+        // Players without a video that Pov can see get the wide screen too.
+        entered.view.postDelayed({ if (fullscreen === entered && !entered.shapeKnown) turnForVideo(tabId, 0f) }, SHAPE_WAIT_MS)
+    }
+
+    /** Portrait videos such as Shorts keep the current orientation. See [TabMedia] for [ratio]. */
+    private fun turnForVideo(tabId: Long, ratio: Float) {
+        val current = fullscreen?.takeIf { it.tabId == tabId } ?: return
+        current.shapeKnown = true
+        if (ratio < 0f) return
+        activity.requestedOrientation =
+            if (ratio > 0f && ratio < 1f) ActivityInfo.SCREEN_ORIENTATION_UNSPECIFIED else ActivityInfo.SCREEN_ORIENTATION_SENSOR_LANDSCAPE
     }
 
     fun exitFullscreen() {
         val current = fullscreen ?: return
         fullscreen = null
         offerSmallWindow()
-        (current.view.parent as? ViewGroup)?.removeView(current.view)
         current.view.removeAllViews()
         systemBars().show(WindowInsetsCompat.Type.systemBars())
         activity.requestedOrientation = ActivityInfo.SCREEN_ORIENTATION_UNSPECIFIED
         current.callback.onCustomViewHidden()
+        restoreScroll(current)
+    }
+
+    /**
+     * Chromium scrolls the page to its top for a fullscreen video and leaves it there. The black screen of the video
+     * stays until the page is back in its place, so that the jump is not seen.
+     */
+    private fun restoreScroll(left: Fullscreen) {
+        val page = left.page
+        val cover = left.view
+        val start = SystemClock.uptimeMillis()
+        var centered = false
+        fun uncover() {
+            (cover.parent as? ViewGroup)?.removeView(cover)
+        }
+        fun returning() = !disposed && fullscreen == null && activeTabId == left.tabId && webViews[left.tabId] === page
+        fun whenDrawn(then: () -> Unit) = page.postVisualStateCallback(0, object : WebView.VisualStateCallback() {
+            override fun onComplete(requestId: Long) = then()
+        })
+        fun restore() {
+            if (!returning()) return uncover()
+            // The offset only fits the old width, so give the phone time to turn back.
+            if (page.width != left.width) {
+                val waited = SystemClock.uptimeMillis() - start
+                if (waited >= TURN_BACK_MS && !centered) {
+                    // The phone is held the other way: show the video instead.
+                    centered = true
+                    page.evaluateJavascript(SHOW_FULLSCREEN_VIDEO_JS) { if (returning()) whenDrawn(::uncover) else uncover() }
+                }
+                if (waited < SCROLL_RESTORE_MS) page.postDelayed(::restore, 50)
+                return
+            }
+            // Until the page is drawn in its old layout, it may be too short for the offset.
+            whenDrawn {
+                if (!returning()) return@whenDrawn uncover()
+                // Sites may change the address meanwhile, but another document must not be scrolled.
+                page.evaluateJavascript(SAME_DOCUMENT_JS) { same ->
+                    if (!returning()) return@evaluateJavascript uncover()
+                    if (same == "true") page.scrollTo(left.scrollX, left.scrollY)
+                    whenDrawn(::uncover)
+                }
+            }
+        }
+        if (!returning() || smallWindow.open) uncover()
+        cover.isClickable = true
+        // A page that hangs must not keep the screen black.
+        Handler(Looper.getMainLooper()).postDelayed(::uncover, COVER_MS)
+        restore()
     }
 
     internal fun exitFullscreenOf(tabId: Long) {
@@ -1566,13 +1626,18 @@ class BrowserController(
 
         const val MAX_HISTORY = 1_000
         const val CRASH_LOOP_MS = 15_000L
+        const val SHAPE_WAIT_MS = 1_000L
+        const val COVER_MS = 1_200L
+        const val TURN_BACK_MS = 600L
+        const val SCROLL_RESTORE_MS = 2_000L
         const val BAR_CHECK_MS = 300L
         const val BAR_ANSWER_MS = 2_000L
         const val BAR_OVER_VIDEO = 2
         const val BRIDGE_NAME = "PovTranslate"
-        const val PORTRAIT_VIDEO_JS = "(function(){var e=document.fullscreenElement;" +
-            "var v=e&&(e.matches('video')?e:e.querySelector('video'));" +
-            "return !!v&&v.videoHeight>v.videoWidth})()"
+        // Set by PAGE_MEDIA_JS.
+        const val SAME_DOCUMENT_JS = "!!window.__povFullscreen"
+        const val SHOW_FULLSCREEN_VIDEO_JS =
+            "window.__povFullscreen&&window.__povFullscreen.scrollIntoView({block:'center',behavior:'instant'})"
     }
 }
 

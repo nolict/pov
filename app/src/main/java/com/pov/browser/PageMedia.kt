@@ -189,6 +189,22 @@ internal const val PAGE_MEDIA_JS = """
     }
     return play.apply(this, arguments);
   };
+
+  // Only the frame of the video knows its shape, also of a silent one, and often not before it has loaded.
+  let shape = null;
+  const report = () => {
+    let element = document.fullscreenElement;
+    if (!element) { shape = null; return; }
+    if (window === top) window.__povFullscreen = element;
+    while (element.shadowRoot && element.shadowRoot.fullscreenElement) element = element.shadowRoot.fullscreenElement;
+    if (/^(IFRAME|FRAME|OBJECT|EMBED)$/.test(element.tagName)) return;
+    const videos = element.localName === 'video' ? [element] : [...element.querySelectorAll('video')];
+    const video = videos.find(v => v.videoHeight > 0);
+    const ratio = video ? video.videoWidth / video.videoHeight : videos.length ? -1 : 0;
+    if (ratio !== shape) send('shape', { ratio: shape = ratio });
+  };
+  for (const name of ['fullscreenchange', 'loadedmetadata', 'resize']) addEventListener(name, report, true);
+
   addEventListener('pagehide', () => { if (told) send('gone'); });
 
   if (!('mediaSession' in navigator) && isSecureContext) {

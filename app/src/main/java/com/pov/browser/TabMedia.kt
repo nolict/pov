@@ -21,6 +21,8 @@ class TabMedia(
     private val iconOf: (Long) -> Bitmap?,
     private val headersFor: (Long, WebView) -> ((String) -> Map<String, String>)?,
     private val onChange: () -> Unit,
+    /** Width by height of the video that fills the screen, 0 when there is none in it, or -1 until it has loaded. */
+    private val onFullscreenShape: (tabId: Long, ratio: Float) -> Unit,
 ) {
     internal class Playing(val frame: String, val source: MediaSource, var now: NowPlaying) {
         var place: VideoPlace? = null
@@ -48,6 +50,7 @@ class TabMedia(
         val frame = data.optString("frame")
         when (data.optString("type")) {
             "gone" -> if (known?.frame == frame) end(tabId)
+            "shape" -> onFullscreenShape(tabId, data.optDouble("ratio", 0.0).toFloat())
             "place" -> if (known != null && fromPage) {
                 known.place = parseVideoPlace(data)
                 onChange()
