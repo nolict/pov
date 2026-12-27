@@ -89,12 +89,16 @@ private const val TYPING_PAUSE_MS = 90L
 fun SuggestionList(
     controller: BrowserController,
     rows: List<Suggestion>,
+    previousUrl: String,
+    onEditPrevious: () -> Unit,
+    onCopyPrevious: () -> Unit,
     highlightFirst: Boolean,
     maxHeight: Dp,
     onOpen: (Suggestion) -> Unit,
     onRemove: (Suggestion) -> Unit,
     onFill: (Suggestion) -> Unit,
 ) {
+    val clipboardIndex = rows.indexOfFirst { it.kind == SuggestionKind.CLIPBOARD }
     Column(
         modifier = Modifier
             .fillMaxWidth()
@@ -103,8 +107,13 @@ fun SuggestionList(
             .padding(start = 8.dp, end = 8.dp, top = 8.dp),
         verticalArrangement = Arrangement.spacedBy(GROUP_GAP),
     ) {
+        var previousShown = false
         for (index in rows.indices.reversed()) {
             val row = rows[index]
+            if (previousUrl.isNotEmpty() && !previousShown && index == clipboardIndex) {
+                PreviousAddressRow(controller, previousUrl, onEditPrevious, onCopyPrevious)
+                previousShown = true
+            }
             key(row.kind, row.url) {
                 SuggestionRow(
                     controller = controller,
@@ -116,6 +125,64 @@ fun SuggestionList(
                 )
             }
         }
+        if (previousUrl.isNotEmpty() && !previousShown) {
+            PreviousAddressRow(controller, previousUrl, onEditPrevious, onCopyPrevious)
+        }
+    }
+}
+
+@Composable
+private fun PreviousAddressRow(
+    controller: BrowserController,
+    url: String,
+    onEdit: () -> Unit,
+    onCopy: () -> Unit,
+) {
+    val scheme = MaterialTheme.colorScheme
+    Row(
+        modifier = Modifier
+            .fillMaxWidth()
+            .height(48.dp)
+            .clip(SmallShape)
+            .padding(start = 12.dp),
+        verticalAlignment = Alignment.CenterVertically,
+    ) {
+        Box(Modifier.size(20.dp), contentAlignment = Alignment.Center) {
+            LaunchedEffect(url) { controller.requestSiteIcon(url, fetch = false) }
+            TabFavicon(controller.siteIconFor(url), isHome = false, title = shortAddress(url), size = 20.dp)
+        }
+        Spacer(Modifier.width(12.dp))
+        Text(
+            text = url,
+            modifier = Modifier.weight(1f),
+            style = MaterialTheme.typography.bodyMedium,
+            color = scheme.onSurface,
+            maxLines = 1,
+            overflow = TextOverflow.Ellipsis,
+        )
+        IconButton(
+            onClick = onEdit,
+            modifier = Modifier.size(40.dp),
+        ) {
+            Icon(
+                painterResource(R.drawable.ic_edit),
+                contentDescription = stringResource(R.string.edit_previous_address),
+                tint = scheme.onSurfaceVariant,
+                modifier = Modifier.size(18.dp),
+            )
+        }
+        IconButton(
+            onClick = onCopy,
+            modifier = Modifier.size(40.dp),
+        ) {
+            Icon(
+                painterResource(R.drawable.ic_copy),
+                contentDescription = stringResource(R.string.copy_address),
+                tint = scheme.onSurfaceVariant,
+                modifier = Modifier.size(18.dp),
+            )
+        }
+        Spacer(Modifier.width(4.dp))
     }
 }
 

@@ -90,6 +90,8 @@
     <string name="share">Share</string>
     <string name="clipboard_open">Open link from clipboard</string>
     <string name="clipboard_paste">Paste link into address bar</string>
+    <string name="edit_previous_address">Edit previous address</string>
+    <string name="copy_address">Copy address</string>
     <string name="reader_mode">Reader mode</string>
     <string name="reader_unavailable">Reader mode is not available for this page</string>
     <string name="reader_minutes">%1$d min read</string>

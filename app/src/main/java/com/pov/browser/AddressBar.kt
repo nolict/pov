@@ -45,7 +45,6 @@ import androidx.compose.foundation.text.input.InputTransformation
 import androidx.compose.foundation.text.input.TextFieldBuffer
 import androidx.compose.foundation.text.input.TextFieldLineLimits
 import androidx.compose.foundation.text.input.TextFieldState
-import androidx.compose.foundation.text.input.placeCursorAtEnd
 import androidx.compose.foundation.text.input.setTextAndPlaceCursorAtEnd
 import androidx.compose.foundation.text.selection.LocalTextSelectionColors
 import androidx.compose.foundation.text.selection.TextSelectionColors
@@ -156,6 +155,8 @@ internal fun BrowserBar(
     // What the user typed, without the part of a known site that was added behind it.
     var typed by remember { mutableStateOf("") }
     var edited by remember { mutableStateOf(false) }
+    // The page's address before focusing cleared the field, for the restore and copy buttons.
+    var previousAddress by remember { mutableStateOf("") }
     var completion by remember { mutableStateOf<Suggestion?>(null) }
     val index by rememberSuggestionIndex(controller, addressFocused)
     val siteSearch = remember(typed, controller.searchSuggestions.shortcuts) { controller.searchSuggestions.shortcuts.match(typed) }
@@ -166,11 +167,10 @@ internal fun BrowserBar(
         val openTabs = controller.tabs.filter { it.id != controller.activeTabId && it.url != HOME_PAGE }
             .associate { shortAddress(it.url) to it.id }
         when {
+            // Before anything is typed: only the clipboard offer and the previous address row.
+            !edited || typed.isBlank() ->
+                listOfNotNull(Suggestion(SuggestionKind.CLIPBOARD, clipboardLabel, url = "").takeIf { clipboardLink && !edited })
             index == null -> emptyList()
-            !edited || typed.isBlank() -> {
-                val offer = Suggestion(SuggestionKind.CLIPBOARD, clipboardLabel, url = "").takeIf { clipboardLink && !edited }
-                listOfNotNull(offer) + index?.start(controller.activeTab?.url.orEmpty(), openTabs).orEmpty()
-            }
             else -> index?.match(typed, controller.resolve(typed), completion, suggested, openTabs, siteSearch).orEmpty()
         }
     }
@@ -303,17 +303,23 @@ internal fun BrowserBar(
                 shadowElevation = 4.dp,
             ) {
                 Column {
+                    val previousOffer = if (addressFocused && field.text.isEmpty() && previousAddress.isNotEmpty()) previousAddress else ""
                     AnimatedVisibility(
-                        visible = addressFocused && rows.isNotEmpty(),
+                        visible = addressFocused && (rows.isNotEmpty() || previousOffer.isNotEmpty()),
                         enter = fadeIn(tween(140)) + expandVertically(tween(180, easing = LinearOutSlowInEasing), Alignment.Bottom),
                         exit = fadeOut(tween(90)) + shrinkVertically(tween(130), Alignment.Bottom),
                     ) {
                         // Keep the rows while the list closes.
-                        val last = remember { arrayOf(rows) }
-                        if (rows.isNotEmpty()) last[0] = rows
+                        var last by remember { mutableStateOf(rows to previousOffer) }
+                        if (rows.isNotEmpty() || previousOffer.isNotEmpty()) {
+                            last = rows to previousOffer
+                        }
                         SuggestionList(
                             controller = controller,
-                            rows = last[0],
+                            rows = last.first,
+                            previousUrl = last.second,
+                            onEditPrevious = { fill(last.second) },
+                            onCopyPrevious = { controller.copyText(last.second, isLink = true) },
                             highlightFirst = edited && typed.isNotBlank(),
                             maxHeight = listHeight,
                             onOpen = { row -> if (row.kind == SuggestionKind.CLIPBOARD) pasteLink(open = true) else onSuggestion(row) },
@@ -397,10 +403,14 @@ internal fun BrowserBar(
                                                         typed = ""
                                                         completion = null
                                                         if (state.isFocused) {
-                                                        clipboardLink = controller.links.offersLink(controller.activeTab?.url.orEmpty())
-                                                            // The address counts as typed: deleting from its end must not complete it again.
-                                                            typed = field.text.toString()
-                                                            field.edit { placeCursorAtEnd() }
+                                                            clipboardLink = controller.links.offersLink(controller.activeTab?.url.orEmpty())
+                                                            val current = field.text.toString()
+                                                            previousAddress = current
+                                                            // Empty field like Brave: typing replaces the old address or search.
+                                                            if (current.isNotEmpty()) {
+                                                                field.setTextAndPlaceCursorAtEnd("")
+                                                                onAddressChange("")
+                                                            }
                                                         }
                                                     }
                                                     addressFocused = state.isFocused

@@ -90,6 +90,8 @@
     <string name="share">Bagikan</string>
     <string name="clipboard_open">Buka link dari clipboard</string>
     <string name="clipboard_paste">Tempel link ke address bar</string>
+    <string name="edit_previous_address">Ubah alamat sebelumnya</string>
+    <string name="copy_address">Salin alamat</string>
     <string name="reader_mode">Mode baca</string>
     <string name="reader_unavailable">Mode baca tidak tersedia untuk halaman ini</string>
     <string name="reader_minutes">%1$d menit baca</string>
