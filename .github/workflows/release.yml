@@ -16,6 +16,9 @@ on:
         description: Mark as pre-release
         type: boolean
         default: false
+  push:
+    tags:
+      - 'v*-nightly.*'
 
 permissions:
   contents: write
@@ -26,7 +29,7 @@ concurrency:
 
 jobs:
   release:
-    if: github.ref == 'refs/heads/main'
+    if: github.ref == 'refs/heads/main' || github.event_name == 'push'
     runs-on: ubuntu-latest
     steps:
       - uses: actions/checkout@v4
@@ -36,7 +39,19 @@ jobs:
       - name: Determine version
         id: version
         run: |
-          previous=$(git describe --tags --abbrev=0 2>/dev/null | sed 's/^v//' | tr -d '\n' || true)
+          if [ "$GITHUB_EVENT_NAME" = push ]; then
+            if ! echo "$GITHUB_REF_NAME" | grep -qE '^v[0-9]+\.[0-9]+\.[0-9]+-nightly\.[0-9]{8}(\.[0-9]+)?$'; then
+              echo "::error::Tag must look like v0.2.0-nightly.20261227"
+              exit 1
+            fi
+            previous=$(git describe --tags --abbrev=0 HEAD^ | sed 's/^v//')
+            echo "previous=$previous" >> "$GITHUB_OUTPUT"
+            echo "next=${GITHUB_REF_NAME#v}" >> "$GITHUB_OUTPUT"
+            # Jumlah commit bisa turun setelah rebase; Android menolak versi yang lebih rendah.
+            echo "code=$(date -u +%y%m%d%H)" >> "$GITHUB_OUTPUT"
+            exit 0
+          fi
+          previous=$(git describe --tags --abbrev=0 --exclude '*-*' 2>/dev/null | sed 's/^v//' | tr -d '\n' || true)
           if [ -z "$previous" ]; then
             # Rilis pertama selalu 0.1.0.
             previous="0.0.0"
@@ -136,13 +151,14 @@ jobs:
           -PRELEASE_STORE_PASSWORD="$RELEASE_STORE_PASSWORD"
           -PRELEASE_KEY_ALIAS="$RELEASE_KEY_ALIAS"
           -PRELEASE_KEY_PASSWORD="$RELEASE_KEY_PASSWORD"
+          ${{ github.event_name == 'push' && '-Pnightly' || '' }}
 
       - name: Create release
         env:
           GH_TOKEN: ${{ github.token }}
         run: |
           flags=""
-          if [ "${{ inputs.prerelease }}" = "true" ]; then flags="--prerelease"; fi
+          if [ "${{ inputs.prerelease || github.event_name == 'push' }}" = "true" ]; then flags="--prerelease"; fi
           gh release create "v${{ steps.version.outputs.next }}" \
             app/build/outputs/apk/release/app-release.apk \
             --repo "${{ github.repository }}" \
@@ -151,6 +167,7 @@ jobs:
             $flags
 
       - name: Tag source repo
+        if: github.event_name != 'push'
         run: |
           git tag "v${{ steps.version.outputs.next }}"
           git push origin "v${{ steps.version.outputs.next }}"

@@ -14,6 +14,11 @@ android {
         versionCode = (project.findProperty("versionCode") as String?)?.toIntOrNull() ?: 1
         versionName = (project.findProperty("versionName") as String?) ?: "0.1.0"
 
+        // Dipasang berdampingan dengan versi stabil, dengan data sendiri.
+        val nightly = project.hasProperty("nightly")
+        if (nightly) applicationIdSuffix = ".nightly"
+        manifestPlaceholders["appLabel"] = if (nightly) "Pov Nightly" else "@string/app_name"
+
         ndk {
             abiFilters += "arm64-v8a"
         }
