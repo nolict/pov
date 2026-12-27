@@ -137,6 +137,8 @@ fun SettingsPanel(
                 )
                 SettingRow(stringResource(R.string.clear_data), stringResource(R.string.clear_data_desc), onClearData)
             }
+            SectionTitle(stringResource(R.string.settings_passwords))
+            PasswordSettings(controller, visits)
             SectionTitle(stringResource(R.string.settings_about))
             SettingGroup {
                 SettingRow(stringResource(R.string.version), remember { appVersion(context) }, onClick = null)
@@ -151,6 +153,39 @@ fun SettingsPanel(
             current = search.engine,
             onPick = { search.pick(it); pickingEngine = false },
             onDismiss = { pickingEngine = false },
+        )
+    }
+}
+
+/** The password manager is chosen in Android; [visits] changes when the user comes back from there. */
+@Composable
+private fun PasswordSettings(controller: BrowserController, visits: Int) {
+    val context = LocalContext.current
+    val managers = remember { PasswordManagers.get(context) }
+    val app = remember(visits) { PasswordManagers.chosenApp(context) }
+    SettingGroup {
+        SettingRow(
+            stringResource(R.string.password_manager),
+            when (app) {
+                null -> stringResource(R.string.password_manager_none)
+                "" -> stringResource(R.string.password_manager_choose)
+                else -> app
+            },
+            { open(context, Intent(Settings.ACTION_REQUEST_SET_AUTOFILL_SERVICE, Uri.parse("package:${context.packageName}"))) },
+        )
+        SettingRow(
+            title = stringResource(R.string.fill_passwords),
+            value = stringResource(R.string.fill_passwords_desc),
+            checked = managers.fillPasswords,
+            enabled = true,
+            onCheckedChange = { managers.enableFill(it); controller.applyPasswordManagers() },
+        )
+        SettingRow(
+            title = stringResource(R.string.passkeys),
+            value = stringResource(if (managers.passkeysSupported) R.string.passkeys_desc else R.string.passkeys_unsupported),
+            checked = managers.passkeys && managers.passkeysSupported,
+            enabled = managers.passkeysSupported,
+            onCheckedChange = { managers.enablePasskeys(it); controller.applyPasswordManagers() },
         )
     }
 }
@@ -216,9 +251,11 @@ internal fun rememberDefaultBrowserRequest(context: Context): () -> Unit {
     }
 }
 
-private fun open(context: Context, action: String) {
+private fun open(context: Context, action: String) = open(context, Intent(action))
+
+private fun open(context: Context, intent: Intent) {
     try {
-        context.startActivity(Intent(action))
+        context.startActivity(intent)
     } catch (_: ActivityNotFoundException) {
         context.startActivity(Intent(Settings.ACTION_SETTINGS))
     }

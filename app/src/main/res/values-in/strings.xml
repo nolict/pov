@@ -103,6 +103,15 @@
     <string name="settings">Pengaturan</string>
     <string name="settings_general">Umum</string>
     <string name="settings_privacy">Privasi &amp; keamanan</string>
+    <string name="settings_passwords">Kata sandi</string>
+    <string name="password_manager">Pengelola kata sandi</string>
+    <string name="password_manager_none">Belum dipilih</string>
+    <string name="password_manager_choose">Pilih di setelan Android</string>
+    <string name="fill_passwords">Isi dan simpan kata sandi</string>
+    <string name="fill_passwords_desc">Memakai pengelola kata sandimu. Kalau tidak ada tawaran simpan, nyalakan di pengaturan aplikasinya.</string>
+    <string name="passkeys">Passkey</string>
+    <string name="passkeys_desc">Pengelola kata sandimu harus memercayai Pov dulu. Google belum. Muat ulang halaman setelah mengubahnya.</string>
+    <string name="passkeys_unsupported">Butuh Android 14 dan Android System WebView terbaru</string>
     <string name="settings_about">Tentang</string>
     <string name="default_browser">Browser default</string>
     <string name="default_browser_none">Belum dipilih</string>

@@ -16,6 +16,7 @@ import android.os.Message
 import android.os.SystemClock
 import android.view.View
 import android.view.ViewGroup
+import android.view.autofill.AutofillManager
 import android.webkit.CookieManager
 import android.webkit.JavascriptInterface
 import android.webkit.ServiceWorkerClient
@@ -140,6 +141,7 @@ class BrowserController(
     val searchSuggestions = SearchSuggestions(activity)
     val links = PageLinks(activity)
     val readerSettings = ReaderSettings(activity)
+    private val passwordManagers = PasswordManagers.get(activity)
 
     /** The article shown in reader mode. */
     var reader by mutableStateOf<ReaderArticle?>(null)
@@ -561,7 +563,8 @@ class BrowserController(
         }
         val pageHadFocus = container.hasFocus()
         val existing = webViews[tab.id]
-        val webView = existing ?: createWebView(tab.id)
+        // The settings may have changed in another window.
+        val webView = existing?.also(passwordManagers::applyTo) ?: createWebView(tab.id)
         if (webView.parent !== container) {
             container.take(webView)
         }
@@ -828,6 +831,12 @@ class BrowserController(
     /** A page keeps a camera it was given until it is loaded again. */
     private fun reloadRevoked() {
         for (id in sitePermissions.takeRevoked(webViews::containsKey)) webViews[id]?.reload()
+    }
+
+    fun applyPasswordManagers() {
+        webViews.values.forEach(passwordManagers::applyTo)
+        // A page that was offered passwords already would go on offering them.
+        if (!passwordManagers.fillPasswords) activity.getSystemService(AutofillManager::class.java)?.cancel()
     }
 
     fun openReader() {
@@ -1271,6 +1280,7 @@ class BrowserController(
             ViewGroup.LayoutParams.MATCH_PARENT,
         )
         webView.settings.applyPageDefaults()
+        passwordManagers.applyTo(webView)
         baseUserAgents[tabId] = webView.settings.userAgentString
         webView.addJavascriptInterface(translator.Bridge(tabId), BRIDGE_NAME)
         val pageFiles = PageFileBridge({ downloadOffers.pageFile }) { page, name, mimeType, complete ->
