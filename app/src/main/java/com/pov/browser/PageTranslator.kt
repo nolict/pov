@@ -1,12 +1,14 @@
 package com.pov.browser
 
 import android.app.Activity
+import android.content.res.Resources
 import android.webkit.JavascriptInterface
 import android.webkit.WebView
 import androidx.compose.runtime.getValue
 import androidx.compose.runtime.mutableStateMapOf
 import androidx.compose.runtime.mutableStateOf
 import androidx.compose.runtime.setValue
+import com.pov.browser.adblock.SiteKey
 import java.util.UUID
 import java.util.concurrent.Executors
 import kotlin.concurrent.thread
@@ -20,7 +22,11 @@ class PageTranslator(
     private val store: BrowserStore?,
     private val urlOf: (Long) -> String?,
     private val viewOf: (Long) -> WebView?,
+    readerable: () -> String,
 ) {
+    private val detectJs by lazy { translationDetectJs(readerable()) }
+    /** Sites where the user closed the offer, until Pov is closed. */
+    private val declinedSites = mutableSetOf<String>()
     private val executor = Executors.newFixedThreadPool(3)
     private val sessions = mutableMapOf<Long, TranslationSession>()
     private val states = mutableStateMapOf<Long, TranslationUiState>()
@@ -80,6 +86,7 @@ class PageTranslator(
 
     fun dismissBanner(tabId: Long) {
         val state = states[tabId] ?: return
+        if (state.phase == TranslationPhase.OFFERED) SiteKey.fromUrl(urlOf(tabId))?.let(declinedSites::add)
         states[tabId] = state.copy(bannerDismissed = true)
     }
 
@@ -89,17 +96,20 @@ class PageTranslator(
     }
 
     fun detect(tabId: Long, view: WebView) {
-        if (!isWebUrl(urlOf(tabId) ?: return)) return
+        val url = urlOf(tabId) ?: return
+        if (!isWebUrl(url) || SiteKey.fromUrl(url) in declinedSites) return
         val generation = generations[tabId] ?: 0L
-        view.evaluateJavascript(TRANSLATION_DETECT_JS) { result ->
+        view.evaluateJavascript(detectJs) { result ->
             if (disposed) return@evaluateJavascript
             if ((generations[tabId] ?: 0L) != generation) return@evaluateJavascript
             if (!isWebUrl(urlOf(tabId) ?: return@evaluateJavascript)) return@evaluateJavascript
             val existing = states[tabId]
             if (existing != null && existing.phase != TranslationPhase.IDLE) return@evaluateJavascript
             val page = parseDetectedPage(result) ?: return@evaluateJavascript
-            val detected = detectLanguageFromSample(page.lang, page.sample) ?: return@evaluateJavascript
-            if (sameLanguage(detected, target)) return@evaluateJavascript
+            // The languages of the phone, not of Pov, are the ones the user reads.
+            val phone = Resources.getSystem().configuration.locales
+            val known = List(phone.size()) { phone[it].toLanguageTag() } + target
+            val detected = foreignLanguage(page.lang, page.sample, known) ?: return@evaluateJavascript
             states[tabId] = TranslationUiState(
                 phase = TranslationPhase.OFFERED,
                 sourceLanguage = detected,

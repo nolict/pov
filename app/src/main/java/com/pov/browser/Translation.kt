@@ -91,6 +91,17 @@ private fun primaryLanguage(code: String?): String? {
     }
 }
 
+/**
+ * The language to offer a translation from, or null if the user knows it. Many sites declare the English of their
+ * template whatever they are written in, so there the text decides.
+ */
+internal fun foreignLanguage(lang: String?, sample: String, known: List<String>): String? {
+    val written = latinLanguage(sample)
+    val declared = normalizeLanguageCode(lang).takeUnless { it == "en" && written != null }
+    val detected = declared ?: written ?: detectLanguageFromSample(null, sample) ?: return null
+    return detected.takeIf { known.none { sameLanguage(it, detected) || sameLanguage(it, written) } }
+}
+
 fun detectLanguageFromSample(lang: String?, sample: String): String? {
     normalizeLanguageCode(lang)?.let { return it }
     val text = sample.trim()
@@ -106,6 +117,11 @@ fun detectLanguageFromSample(lang: String?, sample: String): String? {
         text.any { it in '\u0900'..'\u097F' } -> return "hi"
         text.any { it in '\u0370'..'\u03FF' } -> return "el"
     }
+    return latinLanguage(text)
+}
+
+/** Guessed by the most common words. */
+private fun latinLanguage(text: String): String? {
     val words = Regex("[A-Za-z]+").findAll(text.lowercase()).map { it.value }.toList()
     if (words.isEmpty()) return null
     val stopwords = mapOf(
@@ -401,12 +417,22 @@ internal const val DESKTOP_MODE_JS = """
     })()
 """
 
-internal const val TRANSLATION_DETECT_JS = """
+/** Null unless the page is one to read, by the check of reader mode: not a start page, a search, a sign-in, a shop or an app. */
+internal fun translationDetectJs(readerable: String): String = """
     (function() {
+      var module;
+      $readerable
+      if (location.pathname === '/' || !isProbablyReaderable(document)) return null;
+      // Pages to sign in may carry long terms; hidden forms of articles do not count.
+      if ([].some.call(document.querySelectorAll('input[type=password]'), function(e) { return e.getClientRects().length; })) return null;
       var lang = document.documentElement ? (document.documentElement.getAttribute('lang') || '') : '';
       var sample = '';
       if (document.body) {
-        sample = (document.body.innerText || document.body.textContent || '').replace(/\s+/g, ' ').trim().slice(0, 800);
+        // The article itself, as menus are often in another language.
+        document.querySelectorAll('p').forEach(function(p) {
+          if (sample.length < 1500 && p.textContent.trim().length >= 80) sample += p.textContent + ' ';
+        });
+        sample = (sample || document.body.innerText || '').replace(/\s+/g, ' ').trim().slice(0, 1500);
       }
       return { lang: lang, sample: sample };
     })()

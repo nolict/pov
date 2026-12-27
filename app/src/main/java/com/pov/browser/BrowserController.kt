@@ -129,6 +129,7 @@ class BrowserController(
         store = store.takeUnless { incognito },
         urlOf = { id -> tabs.firstOrNull { it.id == id }?.url },
         viewOf = { id -> webViews[id] },
+        readerable = { readerAsset("Readability-readerable.js") },
     )
     val translateTarget: String get() = translator.target
     private val siteIcons = SiteIcons(activity, keeps = !incognito) { Profiles.iconDir(activity, profile.id) }
