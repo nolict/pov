@@ -87,6 +87,15 @@ fun SettingsPanel(
     val defaultBrowser = remember(visits) { defaultBrowserName(context) }
     val dns = remember(visits) { privateDns(context) }
     val askDefault = rememberDefaultBrowserRequest(context)
+    val updates = remember { AppUpdates.get(context) }
+    val release = updates.release
+    val previewText = when {
+        !updates.preview -> stringResource(R.string.update_preview_desc)
+        updates.loading -> stringResource(R.string.update_preview_loading)
+        updates.failed -> stringResource(R.string.update_preview_failed)
+        release != null -> stringResource(R.string.update_preview_on, release.tag)
+        else -> stringResource(R.string.update_preview_desc)
+    }
 
     Column(Modifier.fillMaxSize()) {
         PanelHeader(title = stringResource(R.string.settings), onClose = onClose)
@@ -142,6 +151,13 @@ fun SettingsPanel(
             SectionTitle(stringResource(R.string.settings_about))
             SettingGroup {
                 SettingRow(stringResource(R.string.version), remember { appVersion(context) }, onClick = null)
+                SettingRow(
+                    title = stringResource(R.string.update_preview),
+                    value = previewText,
+                    checked = updates.preview,
+                    enabled = true,
+                    onCheckedChange = updates::enablePreview,
+                )
                 SettingRow(stringResource(R.string.licenses), stringResource(R.string.licenses_desc), onLicenses)
             }
         }
@@ -284,7 +300,7 @@ private fun privateDns(context: Context): String? {
     return link.privateDnsServerName ?: "".takeIf { link.isPrivateDnsActive }
 }
 
-private fun appVersion(context: Context): String =
+internal fun appVersion(context: Context): String =
     context.packageManager.getPackageInfo(context.packageName, 0).versionName.orEmpty()
 
 @Composable

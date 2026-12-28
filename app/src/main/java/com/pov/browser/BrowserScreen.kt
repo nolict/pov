@@ -136,6 +136,14 @@ fun BrowserScreen(
     val activeTab = controller.activeTab
     val barTab = motion.currentTab
     val recent by remember(controller) { derivedStateOf { controller.history.take(10) } }
+    val updates = remember { AppUpdates.get(context) }
+    val currentVersion = remember { appVersion(context) }
+    LaunchedEffect(profile.incognito) {
+        if (!profile.incognito) updates.check()
+    }
+    val update = updates.release?.takeIf { updates.preview || isNewerVersion(it.version, currentVersion) }
+        ?.takeUnless { profile.incognito }
+    val updateDownload = update?.let(controller::updateDownloadFor)
 
     LaunchedEffect(barTab?.id, barTab?.url) {
         if (!editing) address = displayAddress(barTab)
@@ -244,6 +252,14 @@ fun BrowserScreen(
                         onProfiles = { profilesOpen = true },
                         onAddProfile = { addingProfile = true },
                         onHistory = { panel = Panel.History },
+                        update = update,
+                        updateDownload = updateDownload,
+                        onUpdate = {
+                            val pending = update
+                            if (pending != null) {
+                                if (updateDownload?.isActive == true) panel = Panel.Downloads else controller.installUpdate(pending)
+                            }
+                        },
                     )
                 }
                 val picture: @Composable (BrowserTab) -> Unit = { tab ->

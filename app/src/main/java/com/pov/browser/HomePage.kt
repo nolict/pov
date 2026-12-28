@@ -50,6 +50,8 @@ import androidx.compose.ui.text.style.TextAlign
 import androidx.compose.ui.text.style.TextOverflow
 import androidx.compose.ui.unit.dp
 import androidx.lifecycle.compose.LifecycleResumeEffect
+import com.pov.browser.download.DownloadRecord
+import com.pov.browser.download.DownloadState
 import kotlin.math.abs
 import kotlinx.coroutines.launch
 
@@ -69,6 +71,9 @@ fun HomePage(
     onProfiles: () -> Unit,
     onAddProfile: () -> Unit,
     onHistory: () -> Unit,
+    update: AppUpdate?,
+    updateDownload: DownloadRecord?,
+    onUpdate: () -> Unit,
     modifier: Modifier = Modifier,
 ) {
     BoxWithConstraints(
@@ -92,7 +97,16 @@ fun HomePage(
                 IncognitoNote()
                 Spacer(Modifier)
             } else {
-                Spacer(Modifier)
+                if (update != null) {
+                    UpdateBanner(
+                        update = update,
+                        download = updateDownload,
+                        onClick = onUpdate,
+                        modifier = Modifier.fillMaxWidth().padding(start = 16.dp, end = 16.dp, top = 12.dp),
+                    )
+                } else {
+                    Spacer(Modifier)
+                }
                 if (profiles.isEmpty()) {
                     Column(
                         modifier = Modifier.padding(vertical = 24.dp),
@@ -109,6 +123,67 @@ fun HomePage(
                 } else {
                     RecentHistory(recent, iconFor, onRequestIcon, onOpen, onHistory)
                 }
+            }
+        }
+    }
+}
+
+/** Shows a newer stable release, or the state of the update download behind it. */
+@Composable
+private fun UpdateBanner(
+    update: AppUpdate,
+    download: DownloadRecord?,
+    onClick: () -> Unit,
+    modifier: Modifier = Modifier,
+) {
+    val scheme = MaterialTheme.colorScheme
+    val fraction = download?.fraction
+    val detail = if (download == null) {
+        stringResource(R.string.update_tap_download)
+    } else when (download.state) {
+        DownloadState.COMPLETED -> stringResource(R.string.update_tap_install)
+        DownloadState.FAILED -> stringResource(R.string.update_download_failed)
+        DownloadState.PAUSED -> stringResource(R.string.update_paused)
+        DownloadState.WAITING_NETWORK -> stringResource(R.string.update_waiting_network)
+        else -> if (fraction != null) {
+            stringResource(R.string.update_downloading, (fraction * 100).toInt())
+        } else {
+            stringResource(R.string.update_downloading_unknown)
+        }
+    }
+    Surface(
+        onClick = onClick,
+        modifier = modifier,
+        shape = GroupShape,
+        color = scheme.surfaceContainerHighest,
+        contentColor = scheme.onSurface,
+    ) {
+        Row(
+            modifier = Modifier.fillMaxWidth().heightIn(min = 64.dp).padding(horizontal = 16.dp, vertical = 12.dp),
+            verticalAlignment = Alignment.CenterVertically,
+        ) {
+            Icon(
+                painter = painterResource(R.drawable.ic_download),
+                contentDescription = null,
+                tint = scheme.primary,
+                modifier = Modifier.size(24.dp),
+            )
+            Spacer(Modifier.width(14.dp))
+            Column(Modifier.weight(1f)) {
+                Text(
+                    text = stringResource(R.string.update_available, update.tag),
+                    style = MaterialTheme.typography.titleSmall,
+                    color = scheme.onSurface,
+                    maxLines = 1,
+                    overflow = TextOverflow.Ellipsis,
+                )
+                Text(
+                    text = detail,
+                    style = MaterialTheme.typography.bodySmall,
+                    color = scheme.onSurfaceVariant,
+                    maxLines = 2,
+                    overflow = TextOverflow.Ellipsis,
+                )
             }
         }
     }

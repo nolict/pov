@@ -1313,6 +1313,27 @@ class BrowserController(
         activity.toast(R.string.download_renew_hint)
     }
 
+    fun updateDownloadFor(update: AppUpdate): DownloadRecord? =
+        downloads.items.filter { it.url == update.downloadUrl }.maxByOrNull { it.id }
+
+    /** Downloads the release APK, or continues a paused or failed one. */
+    fun installUpdate(update: AppUpdate) {
+        val record = updateDownloadFor(update)
+        if (record == null) {
+            downloads.add(profile.id, update.downloadUrl, null, update.fileName, UPDATE_APK_MIME, null)
+            activity.toast(activity.getString(R.string.update_download_started, update.tag))
+            return
+        }
+        when (record.state) {
+            DownloadState.COMPLETED -> downloadOffers.open(record)
+            DownloadState.FAILED, DownloadState.PAUSED -> {
+                downloads.resume(record.id)
+                activity.toast(activity.getString(R.string.update_download_started, update.tag))
+            }
+            else -> Unit
+        }
+    }
+
     private val activeWebView: WebView?
         get() = activeTab?.let { webViews[it.id] }
 
