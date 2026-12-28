@@ -563,7 +563,6 @@ private fun DeckHeader(
             TabFavicon(
                 icon = icon,
                 isHome = isHome,
-                title = title,
                 size = 16.dp,
             )
             Text(

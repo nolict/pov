@@ -36,13 +36,11 @@ import androidx.compose.ui.layout.layout
 import androidx.compose.ui.res.painterResource
 import androidx.compose.ui.res.stringResource
 import androidx.compose.ui.semantics.clearAndSetSemantics
-import androidx.compose.ui.text.font.FontWeight
 import androidx.compose.ui.text.style.TextAlign
 import androidx.compose.ui.text.style.TextOverflow
 import androidx.compose.ui.unit.Constraints
 import androidx.compose.ui.unit.Dp
 import androidx.compose.ui.unit.dp
-import androidx.compose.ui.unit.sp
 import kotlin.math.roundToInt
 
 @Composable
@@ -109,8 +107,7 @@ fun TabPreview(controller: BrowserController, tab: BrowserTab, modifier: Modifie
 
 @Composable
 internal fun tabIcon(controller: BrowserController, tab: BrowserTab): Bitmap? {
-    val icon = controller.iconFor(tab.id)
-        ?: if (tab.url == HOME_PAGE) null else controller.siteIconFor(tab.url)
+    val icon = if (tab.url == HOME_PAGE) null else controller.siteIconFor(tab.url)
     LaunchedEffect(tab.url) {
         if (icon == null && tab.url != HOME_PAGE) controller.requestSiteIcon(tab.url)
     }
@@ -121,7 +118,6 @@ internal fun tabIcon(controller: BrowserController, tab: BrowserTab): Bitmap? {
 fun TabFavicon(
     icon: Bitmap?,
     isHome: Boolean,
-    title: String,
     size: Dp,
     modifier: Modifier = Modifier,
 ) {
@@ -146,17 +142,14 @@ fun TabFavicon(
         )
     } else {
         Box(
-            modifier = modifier
-                .size(size)
-                .clip(CircleShape)
-                .background(scheme.surfaceContainerHighest),
+            modifier = modifier.size(size),
             contentAlignment = Alignment.Center,
         ) {
-            Text(
-                text = title.trim().take(1).uppercase().ifEmpty { "?" },
-                color = scheme.onSurfaceVariant,
-                fontSize = (size.value * 0.6f).sp,
-                fontWeight = FontWeight.SemiBold,
+            Icon(
+                painter = painterResource(R.drawable.ic_globe),
+                contentDescription = null,
+                tint = scheme.onSurfaceVariant,
+                modifier = Modifier.size(size * 0.9f),
             )
         }
     }
@@ -186,7 +179,6 @@ private fun TabFace(
             TabFavicon(
                 icon = tabIcon(controller, tab),
                 isHome = tab.url == HOME_PAGE,
-                title = title,
                 size = 40.dp,
             )
             Text(

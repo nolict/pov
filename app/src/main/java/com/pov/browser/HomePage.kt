@@ -323,7 +323,12 @@ private fun HistoryCard(entry: HistoryEntry, icon: Bitmap?, onRequestIcon: (Stri
                 if (icon != null && !icon.isRecycled) {
                     Image(icon.asImageBitmap(), contentDescription = null, modifier = Modifier.fillMaxSize())
                 } else {
-                    Text(title.take(1).uppercase(), style = MaterialTheme.typography.titleSmall, color = scheme.primary)
+                    Icon(
+                        painter = painterResource(R.drawable.ic_globe),
+                        contentDescription = null,
+                        tint = scheme.onSurfaceVariant,
+                        modifier = Modifier.size(22.dp),
+                    )
                 }
             }
             Spacer(Modifier.height(8.dp))

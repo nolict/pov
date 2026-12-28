@@ -18,6 +18,7 @@ class SiteIcons(private val activity: Activity, private val keeps: Boolean, priv
     /** Apart from [saved], so that a slow site does not hold up the saved icons. */
     private val fetcher = Executors.newFixedThreadPool(3)
     @Volatile private var disposed = false
+    private var cacheVersionChecked = false
 
     fun iconFor(url: String): Bitmap? = siteHost(url)?.let { icons[it] }
 
@@ -28,6 +29,7 @@ class SiteIcons(private val activity: Activity, private val keeps: Boolean, priv
         val host = siteHost(url) ?: return
         if (icons.containsKey(host) || !requested.add(host)) return
         val submitted = submit {
+            ensureCache()
             val icon = runCatching { BitmapFactory.decodeFile(iconFile(host).path) }.getOrNull()
             if (icon == null && fetch) {
                 runCatching { fetcher.execute { fetchIcon(host) } }
@@ -54,10 +56,27 @@ class SiteIcons(private val activity: Activity, private val keeps: Boolean, priv
 
     private fun save(host: String, icon: Bitmap) {
         runCatching {
+            ensureCache()
             val dir = folder()
             dir.mkdirs()
             FileOutputStream(iconFile(host)).use { out ->
                 icon.compress(Bitmap.CompressFormat.PNG, 100, out)
+            }
+        }
+    }
+
+    /** Older builds saved previous pages' icons under the wrong hosts: drop those files once. */
+    private fun ensureCache() {
+        if (cacheVersionChecked) return
+        cacheVersionChecked = true
+        runCatching {
+            val dir = folder()
+            dir.mkdirs()
+            val marker = File(dir, CACHE_VERSION_FILE)
+            val version = runCatching { marker.readText() }.getOrNull()
+            if (version != CACHE_VERSION) {
+                dir.listFiles()?.forEach { it.delete() }
+                marker.writeText(CACHE_VERSION)
             }
         }
     }
@@ -103,5 +122,7 @@ class SiteIcons(private val activity: Activity, private val keeps: Boolean, priv
     private companion object {
         const val MAX_ICON_BYTES = 256 shl 10
         const val ICON_PX = 64
+        const val CACHE_VERSION = "2"
+        const val CACHE_VERSION_FILE = ".cache-version"
     }
 }

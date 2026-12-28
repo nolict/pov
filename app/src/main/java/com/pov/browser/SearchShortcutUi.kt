@@ -65,7 +65,7 @@ fun SearchShortcutsPanel(controller: BrowserController, onClose: () -> Unit) {
                     SettingRowFrame(
                         Modifier.clickable(role = Role.Button, onClickLabel = stringResource(R.string.search_shortcut_edit)) { editing = shortcut },
                     ) {
-                        SiteSearchIcon(controller, shortcut.template, shortcut.name, 24.dp)
+                        SiteSearchIcon(controller, shortcut.template, 24.dp)
                         Spacer(Modifier.width(16.dp))
                         Column(Modifier.weight(1f)) {
                             Text(shortcut.name, style = MaterialTheme.typography.bodyLarge, maxLines = 1, overflow = TextOverflow.Ellipsis)
@@ -182,12 +182,12 @@ private fun ShortcutDialog(old: SearchShortcut?, taken: List<String>, onSave: (S
 
 /** The icon of the site at [url]; asked from the site itself when there is none yet. */
 @Composable
-internal fun SiteSearchIcon(controller: BrowserController, url: String, name: String, size: Dp) {
+internal fun SiteSearchIcon(controller: BrowserController, url: String, size: Dp) {
     if (shortAddress(url).startsWith("youtube.com/")) {
         // The one YouTube offers is only 16 pixels wide.
         Image(painterResource(R.drawable.ic_youtube), contentDescription = null, modifier = Modifier.size(size))
         return
     }
     LaunchedEffect(url) { controller.requestSiteIcon(url) }
-    TabFavicon(controller.siteIconFor(url), isHome = false, title = name, size = size)
+    TabFavicon(controller.siteIconFor(url), isHome = false, size = size)
 }

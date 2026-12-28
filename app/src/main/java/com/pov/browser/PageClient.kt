@@ -112,9 +112,7 @@ internal class PageClient(private val tabId: Long, private val browser: BrowserC
         browser.httpLogins.cancelAll(tabId)
         browser.media.end(tabId)
         browser.translator.reset(tabId)
-        if (favicon != null) {
-            browser.onIcon(tabId, current ?: view.url, favicon)
-        }
+        // The favicon passed here is the previous page's icon until the new one arrives in onReceivedIcon.
         browser.pictures.remove(tabId)
         if (current != null && isWebUrl(current)) {
             browser.tabPageUrls[tabId] = current

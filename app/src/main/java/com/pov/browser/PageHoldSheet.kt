@@ -116,7 +116,7 @@ private fun LinkHeader(controller: BrowserController, url: String, text: String)
         horizontalArrangement = Arrangement.spacedBy(12.dp),
         verticalAlignment = Alignment.CenterVertically,
     ) {
-        TabFavicon(controller.siteIconFor(url), isHome = false, title = SiteKey.hostFromUrl(url) ?: url, size = 32.dp)
+        TabFavicon(controller.siteIconFor(url), isHome = false, size = 32.dp)
         Column(Modifier.weight(1f)) {
             if (text.isNotEmpty()) {
                 Text(text, style = MaterialTheme.typography.titleMedium, maxLines = 2, overflow = TextOverflow.Ellipsis)

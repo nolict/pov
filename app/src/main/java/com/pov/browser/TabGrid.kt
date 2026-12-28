@@ -319,7 +319,7 @@ private fun GridTile(
             verticalAlignment = Alignment.CenterVertically,
             horizontalArrangement = Arrangement.spacedBy(8.dp),
         ) {
-            TabFavicon(tabIcon(controller, tab), isHome, title, 16.dp)
+            TabFavicon(tabIcon(controller, tab), isHome, 16.dp)
             Text(
                 text = title,
                 modifier = Modifier.weight(1f).clearAndSetSemantics { },

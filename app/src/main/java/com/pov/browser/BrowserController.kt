@@ -125,7 +125,6 @@ class BrowserController(
     val history = mutableStateListOf<HistoryEntry>()
     val bookmarks = mutableStateListOf<Bookmark>()
     internal val pictures = TabPictures(activity) { id -> tabs.any { it.id == id } }
-    private val tabIcons = mutableStateMapOf<Long, Bitmap>()
 
     internal val translator = PageTranslator(
         activity = activity,
@@ -490,7 +489,6 @@ class BrowserController(
         }
         webViews.clear()
         pictures.clear()
-        tabIcons.clear()
         siteIcons.dispose()
         translator.dispose()
         baseUserAgents.clear()
@@ -1687,8 +1685,6 @@ class BrowserController(
 
     fun thumbnailFor(id: Long): Bitmap? = pictures.of(id)
 
-    fun iconFor(id: Long): Bitmap? = tabIcons[id]
-
     fun siteIconFor(url: String): Bitmap? = siteIcons.iconFor(url)
 
     /** Loads the saved icon of a site; with [fetch] a missing one is asked from the site itself. */
@@ -1712,8 +1708,7 @@ class BrowserController(
 
     internal fun isPageOf(tabId: Long, view: WebView): Boolean = webViews[tabId] === view
 
-    internal fun onIcon(tabId: Long, url: String?, icon: Bitmap) {
-        tabIcons[tabId] = icon
+    internal fun onIcon(url: String?, icon: Bitmap) {
         siteIcons.record(url, icon)
     }
 
@@ -1726,7 +1721,6 @@ class BrowserController(
     private fun destroyWebView(id: Long, delayMs: Long = 0) {
         tabsAboveBar.remove(id)
         pictures.remove(id)
-        tabIcons.remove(id)
         popupOpeners.remove(id)
         linkOpeners.remove(id)
         savedPages.remove(id)

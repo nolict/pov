@@ -149,7 +149,7 @@ private fun PreviousAddressRow(
     ) {
         Box(Modifier.size(20.dp), contentAlignment = Alignment.Center) {
             LaunchedEffect(url) { controller.requestSiteIcon(url, fetch = false) }
-            TabFavicon(controller.siteIconFor(url), isHome = false, title = shortAddress(url), size = 20.dp)
+            TabFavicon(controller.siteIconFor(url), isHome = false, size = 20.dp)
         }
         Spacer(Modifier.width(12.dp))
         Text(
@@ -212,9 +212,9 @@ private fun SuggestionRow(
             when {
                 row.kind == SuggestionKind.PAGE -> {
                     LaunchedEffect(row.url) { controller.requestSiteIcon(row.url, fetch = false) }
-                    TabFavicon(controller.siteIconFor(row.url), isHome = false, title = row.detail.ifEmpty { row.text }, size = 20.dp)
+                    TabFavicon(controller.siteIconFor(row.url), isHome = false, size = 20.dp)
                 }
-                row.kind == SuggestionKind.SITE -> SiteSearchIcon(controller, row.url, row.detail, 20.dp)
+                row.kind == SuggestionKind.SITE -> SiteSearchIcon(controller, row.url, 20.dp)
                 row.kind == SuggestionKind.CLIPBOARD ->
                     Icon(painterResource(R.drawable.ic_paste), contentDescription = null, tint = scheme.primary, modifier = Modifier.size(18.dp))
                 row.historyUrls.isNotEmpty() ->

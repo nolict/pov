@@ -18,7 +18,7 @@ internal class PageChrome(
 ) : WebChromeClient() {
     override fun onReceivedIcon(view: WebView, icon: Bitmap?) {
         if (icon != null) {
-            browser.onIcon(tabId, view.url ?: browser.tabs.firstOrNull { it.id == tabId }?.url, icon)
+            browser.onIcon(view.url ?: browser.tabs.firstOrNull { it.id == tabId }?.url, icon)
         }
     }
 

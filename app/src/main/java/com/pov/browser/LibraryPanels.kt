@@ -241,7 +241,7 @@ private fun PageRow(
                 .padding(start = 16.dp, top = 10.dp, bottom = 10.dp, end = 4.dp),
             verticalAlignment = Alignment.CenterVertically,
         ) {
-            TabFavicon(controller.siteIconFor(url), isHome = false, title = name, size = 28.dp)
+            TabFavicon(controller.siteIconFor(url), isHome = false, size = 28.dp)
             Column(Modifier.weight(1f).padding(start = 14.dp, end = 8.dp)) {
                 Text(name, style = MaterialTheme.typography.bodyLarge, maxLines = 1, overflow = TextOverflow.Ellipsis)
                 Text(

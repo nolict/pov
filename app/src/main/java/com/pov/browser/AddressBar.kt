@@ -370,7 +370,7 @@ internal fun BrowserBar(
                                         tint = scheme.primary,
                                         modifier = Modifier.size(18.dp),
                                     )
-                                    site != null -> TabFavicon(icon = favicon, isHome = false, title = site, size = 20.dp)
+                                    site != null -> TabFavicon(icon = favicon, isHome = false, size = 20.dp)
                                     else -> Icon(
                                         Icons.Filled.Search,
                                         contentDescription = null,
