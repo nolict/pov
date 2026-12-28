@@ -22,7 +22,7 @@ val TRANSLATION_LANGUAGES: List<String> = listOf(
     "ps", "sd", "xh", "sn", "st", "mi", "sm", "la", "eo",
 )
 
-enum class TranslationPhase { IDLE, OFFERED, TRANSLATING, TRANSLATED, ERROR }
+enum class TranslationPhase { IDLE, TRANSLATING, TRANSLATED, ERROR }
 
 enum class TranslationFailure { FAILED, NO_TEXT }
 
@@ -43,8 +43,6 @@ internal data class TranslationSession(
     var sourceLanguage: String? = null,
     val cancelled: AtomicBoolean = AtomicBoolean(false),
 )
-
-internal data class DetectedPage(val lang: String?, val sample: String)
 
 internal data class TranslatableItem(val id: Int, val text: String)
 
@@ -75,70 +73,6 @@ fun normalizeLanguageCode(raw: String?): String? {
         "fil" -> "tl"
         else -> if (primary.length in 2..3) primary else null
     }
-}
-
-fun sameLanguage(first: String?, second: String?): Boolean {
-    val a = primaryLanguage(first) ?: return false
-    val b = primaryLanguage(second) ?: return false
-    return a == b
-}
-
-private fun primaryLanguage(code: String?): String? {
-    val normalized = normalizeLanguageCode(code) ?: return null
-    return when (normalized) {
-        "zh-CN", "zh-TW", "zh" -> "zh"
-        else -> normalized.substringBefore('-')
-    }
-}
-
-/**
- * The language to offer a translation from, or null if the user knows it. Many sites declare the English of their
- * template whatever they are written in, so there the text decides.
- */
-internal fun foreignLanguage(lang: String?, sample: String, known: List<String>): String? {
-    val written = latinLanguage(sample)
-    val declared = normalizeLanguageCode(lang).takeUnless { it == "en" && written != null }
-    val detected = declared ?: written ?: detectLanguageFromSample(null, sample) ?: return null
-    return detected.takeIf { known.none { sameLanguage(it, detected) || sameLanguage(it, written) } }
-}
-
-fun detectLanguageFromSample(lang: String?, sample: String): String? {
-    normalizeLanguageCode(lang)?.let { return it }
-    val text = sample.trim()
-    if (text.isEmpty()) return null
-    when {
-        text.any { it in '\u3040'..'\u30FF' } -> return "ja"
-        text.any { it in '\uAC00'..'\uD7AF' } -> return "ko"
-        text.any { it in '\u4E00'..'\u9FFF' } -> return "zh"
-        text.any { it in '\u0600'..'\u06FF' } -> return "ar"
-        text.any { it in '\u0590'..'\u05FF' } -> return "he"
-        text.any { it in '\u0400'..'\u04FF' } -> return "ru"
-        text.any { it in '\u0E00'..'\u0E7F' } -> return "th"
-        text.any { it in '\u0900'..'\u097F' } -> return "hi"
-        text.any { it in '\u0370'..'\u03FF' } -> return "el"
-    }
-    return latinLanguage(text)
-}
-
-/** Guessed by the most common words. */
-private fun latinLanguage(text: String): String? {
-    val words = Regex("[A-Za-z]+").findAll(text.lowercase()).map { it.value }.toList()
-    if (words.isEmpty()) return null
-    val stopwords = mapOf(
-        "en" to setOf("the", "and", "is", "of", "to", "in", "that", "for", "with", "you", "this", "are", "was", "have"),
-        "id" to setOf("yang", "dan", "di", "ke", "dari", "untuk", "dengan", "ini", "itu", "tidak", "ada", "akan", "pada", "dalam"),
-        "es" to setOf("el", "la", "los", "las", "de", "que", "y", "en", "un", "una", "por", "para", "con"),
-        "fr" to setOf("le", "la", "les", "de", "que", "et", "en", "un", "une", "pour", "avec", "dans", "est"),
-        "de" to setOf("der", "die", "das", "und", "ist", "in", "zu", "den", "von", "mit", "für", "nicht"),
-        "pt" to setOf("o", "a", "os", "as", "de", "que", "e", "em", "um", "uma", "para", "com", "não"),
-        "it" to setOf("il", "la", "gli", "le", "di", "che", "e", "in", "un", "una", "per", "con", "non"),
-        "nl" to setOf("de", "het", "een", "en", "van", "in", "is", "op", "voor", "met", "niet"),
-    )
-    val scores = stopwords.mapValues { (_, list) -> words.count { it in list } }
-        .filterValues { it >= 2 }
-    val best = scores.maxByOrNull { it.value } ?: return null
-    val tied = scores.values.count { it == best.value } > 1
-    return if (tied) null else best.key
 }
 
 internal object GoogleTranslateClient {
@@ -193,17 +127,6 @@ internal fun decodeJavascriptResult(result: String?): String? {
     } else {
         result
     }
-}
-
-internal fun parseDetectedPage(result: String?): DetectedPage? {
-    val raw = decodeJavascriptResult(result) ?: return null
-    return runCatching {
-        val obj = JSONObject(raw)
-        DetectedPage(
-            lang = obj.optString("lang").takeIf { it.isNotBlank() },
-            sample = obj.optString("sample"),
-        )
-    }.getOrNull()
 }
 
 internal fun parseTranslationPayload(payloadJson: String): List<TranslatableItem>? = runCatching {
@@ -414,27 +337,6 @@ internal const val DESKTOP_MODE_JS = """
       try {
         Object.defineProperty(window, 'ontouchstart', { value: undefined });
       } catch (e) {}
-    })()
-"""
-
-/** Null unless the page is one to read, by the check of reader mode: not a start page, a search, a sign-in, a shop or an app. */
-internal fun translationDetectJs(readerable: String): String = """
-    (function() {
-      var module;
-      $readerable
-      if (location.pathname === '/' || !isProbablyReaderable(document)) return null;
-      // Pages to sign in may carry long terms; hidden forms of articles do not count.
-      if ([].some.call(document.querySelectorAll('input[type=password]'), function(e) { return e.getClientRects().length; })) return null;
-      var lang = document.documentElement ? (document.documentElement.getAttribute('lang') || '') : '';
-      var sample = '';
-      if (document.body) {
-        // The article itself, as menus are often in another language.
-        document.querySelectorAll('p').forEach(function(p) {
-          if (sample.length < 1500 && p.textContent.trim().length >= 80) sample += p.textContent + ' ';
-        });
-        sample = (sample || document.body.innerText || '').replace(/\s+/g, ' ').trim().slice(0, 1500);
-      }
-      return { lang: lang, sample: sample };
     })()
 """
 

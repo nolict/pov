@@ -198,10 +198,7 @@
     <string name="translate">Terjemahkan</string>
     <string name="show_original">Tampilkan asli</string>
     <string name="translating">Menerjemahkan...</string>
-    <string name="translate_prompt_title">Terjemahkan halaman ini?</string>
-    <string name="translate_target">Ke %1$s</string>
     <string name="translate_translating">Menerjemahkan ke %1$s...</string>
-    <string name="translate_done">Halaman diterjemahkan ke %1$s</string>
     <string name="translate_failed">Gagal menerjemahkan halaman</string>
     <string name="translate_no_text">Tidak ada teks yang bisa diterjemahkan</string>
     <string name="translate_retry">Coba lagi</string>

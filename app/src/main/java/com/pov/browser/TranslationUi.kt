@@ -52,9 +52,7 @@ import java.util.Locale
 fun TranslationBanner(
     state: TranslationUiState,
     targetLanguage: String,
-    onTranslate: () -> Unit,
     onRetry: () -> Unit,
-    onRestore: () -> Unit,
     onDismiss: () -> Unit,
     modifier: Modifier = Modifier,
 ) {
@@ -78,21 +76,6 @@ fun TranslationBanner(
                     .padding(vertical = 2.dp),
             ) {
                 when (state.phase) {
-                    TranslationPhase.OFFERED -> {
-                        Text(
-                            text = stringResource(R.string.translate_prompt_title),
-                            style = MaterialTheme.typography.bodyMedium,
-                            color = scheme.onSurface,
-                        )
-                        Text(
-                            text = stringResource(
-                                R.string.translate_target,
-                                languageLabel(targetLanguage),
-                            ),
-                            style = MaterialTheme.typography.labelLarge,
-                            color = scheme.primary,
-                        )
-                    }
                     TranslationPhase.TRANSLATING -> Row(verticalAlignment = Alignment.CenterVertically) {
                         CircularProgressIndicator(
                             modifier = Modifier.size(16.dp),
@@ -108,14 +91,6 @@ fun TranslationBanner(
                             color = scheme.onSurface,
                         )
                     }
-                    TranslationPhase.TRANSLATED -> Text(
-                        text = stringResource(
-                            R.string.translate_done,
-                            languageLabel(targetLanguage),
-                        ),
-                        style = MaterialTheme.typography.bodyMedium,
-                        color = scheme.onSurface,
-                    )
                     TranslationPhase.ERROR -> Text(
                         text = stringResource(
                             if (state.failure == TranslationFailure.NO_TEXT) {
@@ -127,20 +102,13 @@ fun TranslationBanner(
                         style = MaterialTheme.typography.bodyMedium,
                         color = scheme.onSurface,
                     )
-                    TranslationPhase.IDLE -> Unit
+                    TranslationPhase.IDLE, TranslationPhase.TRANSLATED -> Unit
                 }
             }
-            when (state.phase) {
-                TranslationPhase.OFFERED -> TextButton(onClick = onTranslate) {
-                    Text(stringResource(R.string.translate))
-                }
-                TranslationPhase.TRANSLATED -> TextButton(onClick = onRestore) {
-                    Text(stringResource(R.string.show_original))
-                }
-                TranslationPhase.ERROR -> TextButton(onClick = onRetry) {
+            if (state.phase == TranslationPhase.ERROR) {
+                TextButton(onClick = onRetry) {
                     Text(stringResource(R.string.translate_retry))
                 }
-                else -> Unit
             }
             IconButton(
                 onClick = onDismiss,

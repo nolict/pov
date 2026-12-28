@@ -1,17 +1,14 @@
 package com.pov.browser
 
 import android.app.Activity
-import android.content.res.Resources
 import android.webkit.JavascriptInterface
 import android.webkit.WebView
 import androidx.compose.runtime.getValue
 import androidx.compose.runtime.mutableStateMapOf
 import androidx.compose.runtime.mutableStateOf
 import androidx.compose.runtime.setValue
-import com.pov.browser.adblock.SiteKey
 import java.util.UUID
 import java.util.concurrent.Executors
-import kotlin.concurrent.thread
 
 /**
  * Translates the page of a tab in place. The user's language is remembered in [store], which is null for incognito.
@@ -22,15 +19,10 @@ class PageTranslator(
     private val store: BrowserStore?,
     private val urlOf: (Long) -> String?,
     private val viewOf: (Long) -> WebView?,
-    readerable: () -> String,
 ) {
-    private val detectJs by lazy { translationDetectJs(readerable()) }
-    /** Sites where the user closed the offer, until Pov is closed. */
-    private val declinedSites = mutableSetOf<String>()
     private val executor = Executors.newFixedThreadPool(3)
     private val sessions = mutableMapOf<Long, TranslationSession>()
     private val states = mutableStateMapOf<Long, TranslationUiState>()
-    private val generations = mutableMapOf<Long, Long>()
     @Volatile private var disposed = false
     private var chosenTarget by mutableStateOf(store?.loadTranslateTarget()?.takeIf(::isSupportedLanguage))
     val target: String get() = chosenTarget ?: defaultTranslateTarget()
@@ -38,23 +30,13 @@ class PageTranslator(
     fun stateOf(tabId: Long?): TranslationUiState =
         if (tabId == null) TranslationUiState() else states[tabId] ?: TranslationUiState()
 
-    fun pickTarget(tabId: Long?, code: String) {
-        val normalized = normalizeLanguageCode(code) ?: return
-        if (!isSupportedLanguage(normalized)) return
-        chosenTarget = normalized
-        store?.saveTranslateTarget(normalized)
-        val state = states[tabId ?: return] ?: return
-        if (state.phase == TranslationPhase.OFFERED && state.targetLanguage != normalized) {
-            states[tabId] = state.copy(targetLanguage = normalized)
-        }
-    }
-
     fun translate(tabId: Long, targetCode: String? = null) {
         if (!isWebUrl(urlOf(tabId) ?: return)) return
         val target = normalizeLanguageCode(targetCode ?: this.target) ?: return
         if (!isSupportedLanguage(target)) return
         val webView = viewOf(tabId) ?: return
-        pickTarget(tabId, target)
+        chosenTarget = target
+        store?.saveTranslateTarget(target)
         sessions.remove(tabId)?.cancelled?.set(true)
         val sessionId = UUID.randomUUID().toString()
         sessions[tabId] = TranslationSession(id = sessionId, target = target)
@@ -77,8 +59,8 @@ class PageTranslator(
         val state = states[tabId] ?: return
         if (state.phase == TranslationPhase.TRANSLATED) {
             states[tabId] = state.copy(
-                phase = TranslationPhase.OFFERED,
-                bannerDismissed = true,
+                phase = TranslationPhase.IDLE,
+                bannerDismissed = false,
                 failure = null,
             )
         }
@@ -86,7 +68,6 @@ class PageTranslator(
 
     fun dismissBanner(tabId: Long) {
         val state = states[tabId] ?: return
-        if (state.phase == TranslationPhase.OFFERED) SiteKey.fromUrl(urlOf(tabId))?.let(declinedSites::add)
         states[tabId] = state.copy(bannerDismissed = true)
     }
 
@@ -95,33 +76,9 @@ class PageTranslator(
         translate(tabId, state.targetLanguage.ifBlank { target })
     }
 
-    fun detect(tabId: Long, view: WebView) {
-        val url = urlOf(tabId) ?: return
-        if (!isWebUrl(url) || SiteKey.fromUrl(url) in declinedSites) return
-        val generation = generations[tabId] ?: 0L
-        view.evaluateJavascript(detectJs) { result ->
-            if (disposed) return@evaluateJavascript
-            if ((generations[tabId] ?: 0L) != generation) return@evaluateJavascript
-            if (!isWebUrl(urlOf(tabId) ?: return@evaluateJavascript)) return@evaluateJavascript
-            val existing = states[tabId]
-            if (existing != null && existing.phase != TranslationPhase.IDLE) return@evaluateJavascript
-            val page = parseDetectedPage(result) ?: return@evaluateJavascript
-            // The languages of the phone, not of Pov, are the ones the user reads.
-            val phone = Resources.getSystem().configuration.locales
-            val known = List(phone.size()) { phone[it].toLanguageTag() } + target
-            val detected = foreignLanguage(page.lang, page.sample, known) ?: return@evaluateJavascript
-            states[tabId] = TranslationUiState(
-                phase = TranslationPhase.OFFERED,
-                sourceLanguage = detected,
-                targetLanguage = target,
-            )
-        }
-    }
-
     fun reset(tabId: Long) {
         sessions.remove(tabId)?.cancelled?.set(true)
         states.remove(tabId)
-        generations[tabId] = (generations[tabId] ?: 0L) + 1L
     }
 
     private fun fail(tabId: Long, sessionId: String, failure: TranslationFailure) {
@@ -235,7 +192,6 @@ class PageTranslator(
         disposed = true
         sessions.clear()
         states.clear()
-        generations.clear()
         executor.shutdownNow()
     }
 }

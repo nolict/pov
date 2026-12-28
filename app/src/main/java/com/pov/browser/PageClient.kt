@@ -190,9 +190,6 @@ internal class PageClient(private val tabId: Long, private val browser: BrowserC
         if (current != null && isWebUrl(current)) {
             browser.applyDesktopOverrides(tabId, view)
         }
-        if (current != null && isWebUrl(current) && tabId !in browser.mainFrameErrors) {
-            browser.detectLanguage(tabId, view)
-        }
         browser.persistTabs()
     }
 
@@ -204,7 +201,6 @@ internal class PageClient(private val tabId: Long, private val browser: BrowserC
         }
         if (isWebUrl(url)) browser.rememberSafePage(tabId, url)
         val previousUrl = browser.tabs.firstOrNull { it.id == tabId }?.url
-        val isLoading = browser.tabs.firstOrNull { it.id == tabId }?.loading == true
         if (isWebUrl(url)) browser.tabPageUrls[tabId] = url
         val origin = SiteKey.originRule(url)
         browser.sitePermissions.onVisit(tabId, origin)
@@ -216,12 +212,7 @@ internal class PageClient(private val tabId: Long, private val browser: BrowserC
                 canGoForward = view.canGoForward(),
             )
         }
-        if (url != previousUrl && isWebUrl(url)) {
-            browser.translator.reset(tabId)
-            if (!isLoading) {
-                view.postDelayed({ browser.detectLanguage(tabId, view) }, 400L)
-            }
-        }
+        if (url != previousUrl && isWebUrl(url)) browser.translator.reset(tabId)
     }
 
     override fun onReceivedHttpAuthRequest(view: WebView, handler: HttpAuthHandler, host: String, realm: String) {

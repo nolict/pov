@@ -27,10 +27,10 @@ Browser Android milik sendiri: UI Jetpack Compose (Kotlin), engine Chromium dari
 - Tema Material 3 dengan warna dinamis Android (ikut wallpaper dan mode terang/gelap); chrome UI bergaya Ardia (pill bar bawah dengan tab counter, address pill + load wash, tombol plus).
 
 ## Fitur terjemahan dan mode desktop
-- Terjemahan halaman in-page: deteksi bahasa lokal dari atribut `lang` + heuristik, prompt hanya di halaman bacaan (artikel) yang bahasanya bukan target dan bukan salah satu bahasa di HP. Menekan "Terjemahkan" (dari prompt atau menu) langsung menerjemahkan ke target aktif tanpa memilih bahasa dulu; target default mengikuti locale perangkat dengan fallback Indonesia. Setelah selesai muncul bar notifikasi di atas halaman berisi "Diterjemahkan ke <bahasa>", tombol "Lihat asli", dan tombol gear untuk membuka pemilih bahasa dengan pencarian; mengganti bahasa dari gear langsung menerjemahkan ulang.
+- Terjemahan halaman in-page: dimulai manual dari menu "Terjemahkan" (tidak ada deteksi bahasa atau banner tawaran otomatis saat halaman dibuka). Menekan "Terjemahkan" (dari menu) langsung menerjemahkan ke target aktif tanpa memilih bahasa dulu; target default mengikuti locale perangkat dengan fallback Indonesia. Setelah selesai muncul bar notifikasi di atas halaman berisi "Diterjemahkan ke <bahasa>", tombol "Lihat asli", dan tombol gear untuk membuka pemilih bahasa dengan pencarian; mengganti bahasa dari gear langsung menerjemahkan ulang.
 - Translator DOM: JS bridge `PovTranslate` mengirim text node per batch ke `BrowserController`, Kotlin memanggil endpoint publik Google `clients5.google.com/translate_a/t?client=dict-chrome-ex` (tanpa API key), lalu JS mengganti teks dan menyimpan teks asli untuk toggle "Tampilkan asli".
-- Batas terjemahan: teks awal halaman saja (maks 2000 text node / 80.000 karakter), tanpa `MutationObserver`. Hanya batch yang berada di viewport (+ margin 300px) yang dikirim lebih dulu; scroll/resize memicu scan ulang dan mengirim batch berikutnya. Navigasi atau perubahan URL SPA mereset terjemahan dan memicu deteksi ulang. Endpoint tidak resmi bisa berubah atau kena limit; teks halaman dikirim ke Google hanya setelah user menekan tombol terjemahkan.
-- Aturan terjemahan minimal: prompt per halaman, menutup prompt berlaku untuk situs itu sampai aplikasi ditutup, tidak ada aturan persisten "selalu/jangan terjemahkan"; menu manual selalu tersedia.
+- Batas terjemahan: teks awal halaman saja (maks 2000 text node / 80.000 karakter), tanpa `MutationObserver`. Hanya batch yang berada di viewport (+ margin 300px) yang dikirim lebih dulu; scroll/resize memicu scan ulang dan mengirim batch berikutnya. Navigasi atau perubahan URL SPA mereset terjemahan. Endpoint tidak resmi bisa berubah atau kena limit; teks halaman dikirim ke Google hanya setelah user menekan tombol terjemahkan.
+- Aturan terjemahan minimal: tidak ada prompt/tawaran otomatis; terjemahan selalu dimulai dari menu. Banner status hanya untuk proses menerjemahkan/gagal dan bar notifikasi hasil, keduanya bisa ditutup; menu manual selalu tersedia.
 - Mode desktop per situs, default mati, tersimpan per profil sampai dimatikan atau data situs dihapus; toggle di menu langsung memuat ulang halaman. Di beranda toggle nonaktif karena tidak ada situs.
 - Mode desktop best-effort: user-agent Chrome desktop dengan versi Chromium dari WebView + `useWideViewPort` + `loadWithOverviewMode` + injeksi JS (meta viewport `width=1280`, `html { min-width: 1280px }`, override `navigator.platform`, `maxTouchPoints`, `userAgentData`, dan resize event). Client hints/header sisi server tidak bisa diubah dari WebView, sehingga sebagian situs masih bisa mendeteksi perangkat mobile atau tampil rusak.
 
@@ -39,7 +39,7 @@ Browser Android milik sendiri: UI Jetpack Compose (Kotlin), engine Chromium dari
 - Fork/build Chromium sendiri, CEF, desktop/iOS.
 - Notifikasi situs, panggilan di background, upload folder, penyimpan kata sandi sendiri (Pov memakai pengelola kata sandi pilihan pengguna di Android).
 - Publikasi rilis GitHub lewat GitHub Actions; build lokal memakai keystore sementara.
-- Terjemahan konten dinamis/SPA berkelanjutan, aturan "selalu/jangan terjemahkan" per situs atau bahasa, spoof client hints/header untuk mode desktop.
+- Terjemahan konten dinamis/SPA berkelanjutan, deteksi/tawaran terjemahan otomatis, aturan "selalu terjemahkan" per bahasa, spoof client hints/header untuk mode desktop.
 
 ## Asumsi
 - `applicationId` / namespace: `com.pov.browser`; label "Pov Browser".

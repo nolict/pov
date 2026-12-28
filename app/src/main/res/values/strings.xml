@@ -200,10 +200,7 @@
     <string name="translate">Translate</string>
     <string name="show_original">Show original</string>
     <string name="translating">Translating...</string>
-    <string name="translate_prompt_title">Translate this page?</string>
-    <string name="translate_target">To %1$s</string>
     <string name="translate_translating">Translating to %1$s...</string>
-    <string name="translate_done">Page translated to %1$s</string>
     <string name="translate_failed">Could not translate the page</string>
     <string name="translate_no_text">There is no text to translate</string>
     <string name="translate_retry">Try again</string>

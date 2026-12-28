@@ -205,8 +205,7 @@ fun BrowserScreen(
     val translation = controller.translationFor(activeTab?.id)
     val translationTarget = translation.targetLanguage.ifBlank { controller.translateTarget }
     val showTranslationBanner = canBookmark && !translation.bannerDismissed &&
-        (translation.phase == TranslationPhase.OFFERED ||
-            translation.phase == TranslationPhase.TRANSLATING ||
+        (translation.phase == TranslationPhase.TRANSLATING ||
             translation.phase == TranslationPhase.ERROR)
     val showTranslationNotice = canBookmark && !translation.bannerDismissed && translation.phase == TranslationPhase.TRANSLATED
 
@@ -306,9 +305,7 @@ fun BrowserScreen(
                                 TranslationBanner(
                                     state = translation,
                                     targetLanguage = translationTarget,
-                                    onTranslate = { controller.translateActiveTab() },
                                     onRetry = { controller.retryTranslation() },
-                                    onRestore = { controller.restoreActiveTranslation() },
                                     onDismiss = { controller.dismissTranslationBanner() },
                                     modifier = Modifier.fillMaxWidth(),
                                 )

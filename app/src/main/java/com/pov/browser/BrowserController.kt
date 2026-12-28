@@ -132,7 +132,6 @@ class BrowserController(
         store = store.takeUnless { incognito },
         urlOf = { id -> tabs.firstOrNull { it.id == id }?.url },
         viewOf = { id -> webViews[id] },
-        readerable = { readerAsset("Readability-readerable.js") },
     )
     val translateTarget: String get() = translator.target
     private val siteIcons = SiteIcons(activity, keeps = !incognito) { Profiles.iconDir(activity, profile.id) }
@@ -1383,8 +1382,6 @@ class BrowserController(
 
     fun translationFor(tabId: Long?): TranslationUiState = translator.stateOf(tabId)
 
-    fun selectTranslateTarget(code: String) = translator.pickTarget(activeTab?.id, code)
-
     fun translateActiveTab(targetCode: String? = null) {
         activeTab?.let { translator.translate(it.id, targetCode) }
     }
@@ -1697,11 +1694,6 @@ class BrowserController(
     internal fun onIcon(tabId: Long, url: String?, icon: Bitmap) {
         tabIcons[tabId] = icon
         siteIcons.record(url, icon)
-    }
-
-    /** An app does not offer translations. */
-    internal fun detectLanguage(tabId: Long, view: WebView) {
-        if (!disposed && webApp == null) translator.detect(tabId, view)
     }
 
     internal fun captureThumbnail(tabId: Long, view: WebView) {
